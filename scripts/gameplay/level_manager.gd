@@ -152,7 +152,7 @@ func _setup_camera() -> void:
 	camera = Camera2D.new()
 	camera.name = "GameCamera"
 	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 8.0
+	camera.position_smoothing_speed = 9.0
 	camera.process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
 	add_child(camera)
 	if robot != null and is_instance_valid(robot):
@@ -173,13 +173,18 @@ func _on_viewport_resized() -> void:
 	if vp.x < 10.0 or vp.y < 10.0:
 		return
 	var tile := Room.TILE
-	# Show about 7.2 tiles vertically (≈11–16 tiles across on landscape phones,
-	# 12.8 tiles at 1280x720), while keeping 10–16 tiles horizontally on any aspect.
-	var want_zoom_h := vp.y / (7.2 * tile)
-	var zoom_max_width := vp.x / (10.0 * tile)
-	var zoom_min_width := vp.x / (16.0 * tile)
-	var z := minf(want_zoom_h, zoom_max_width)
-	z = clampf(z, maxf(zoom_min_width, 1.4), 4.2)
+	# Closer gameplay framing: target ~6.6 tiles vertically (≈11.7 tiles across
+	# at 1280x720), strictly bounded to 10–14 tiles horizontally on any aspect.
+	# Camera position stays smoothed and clamped to the 32x18 room bounds.
+	var want_zoom_h := vp.y / (6.6 * tile)
+	var zoom_for_min_width := vp.x / (14.0 * tile)  # widest view: 14 tiles
+	var zoom_for_max_width := vp.x / (10.0 * tile)  # tightest view: 10 tiles
+	var z := want_zoom_h
+	if zoom_for_min_width < zoom_for_max_width:
+		z = clampf(z, zoom_for_min_width, zoom_for_max_width)
+	else:
+		z = zoom_for_max_width
+	z = clampf(z, 1.6, 4.2)
 	camera.zoom = Vector2(z, z)
 	camera.limit_left = int(ROOM_OFFSET.x)
 	camera.limit_top = int(ROOM_OFFSET.y)

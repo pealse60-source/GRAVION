@@ -1,12 +1,10 @@
 class_name Robot
 extends CharacterBody2D
-## Service robot "07": sprite cutout of the real reference art
-## (assets/characters/robot_07.png) with the reference's white/black segmented
-## armour, dark visor with cyan eyes, twin antennas, ear sensors, diamond core,
-## "07" shoulder marking and flowing scarf/cape. The sprite is rotated on the
-## four gravity axes, mirrored by facing and animated with squash, bob, tilt,
-## hurt/win feedback and a subtle world-tinted glow (always cyan-leaning, never
-## poisonous green). Collision remains 24x26 so one-tile corridors stay passable.
+## Compact service robot: surface walking, 4-direction gravity adaptation, procedural animation.
+## Vector mechanical body (no scarf/cape): chamfered boxy head, dark visor with two vertical
+## glowing eyes, round side sensors, antenna, segmented torso with glowing core, articulated
+## limbs, heavy contour/shadow and neon highlights tinted by the current world palette.
+## Visual footprint is about 0.9 of a 36px tile; collision stays 24x26 (<= 1 tile).
 
 signal hp_changed(hp: int, max_hp: int)
 signal died
@@ -21,13 +19,11 @@ const FALL_GRAVITY := 1250.0
 const MAX_FALL := 560.0
 const JUMP_IMPULSE := 0.0
 const COLLISION_SIZE := Vector2(24, 26)
+## Visual footprint stays inside one 36px tile (about 0.9 of a tile tall).
 const FOOT_Y := 13.0
-const GRAVITY_FX_TIME := 0.26
-const SPRITE_TEX := preload("res://assets/characters/robot_07.png")
-const SPRITE_HEIGHT := 34.0
-# The cutout includes the flowing cape to the right, so the body centre sits a
-# little left of the texture centre. Anchor the torso on the collision body.
-const BODY_ANCHOR_X := 0.37
+const HEAD_Y := -9.5
+const VISUAL_SCALE := 1.10
+const VISUAL_LIFT := -0.8
 
 var gravity: GravityController
 var max_hp := 3
@@ -40,16 +36,17 @@ var state := "idle"
 var facing := 1.0
 var visual_angle := 0.0
 var anim_time := 0.0
-var palette: Dictionary = {}
 var _state_timer := 0.0
 var _was_on_floor := false
 var _trail: Array[Vector2] = []
+var palette: Dictionary = {}
+var _blink_timer := 2.2
+var _blink_left := 0.0
 var _turn_timer := 0.0
 var _land_squash := 0.0
 var _gravity_fx := 0.0
 var _gravity_fx_dir := Vector2(0, 1)
-var _step_timer := 0.0
-var _step_side := 1.0
+const GRAVITY_FX_TIME := 0.26
 
 func _ready() -> void:
 	collision_layer = 2
@@ -65,6 +62,7 @@ func _ready() -> void:
 	shape.shape = rect
 	add_child(shape)
 	_set_state("idle")
+	_blink_timer = randf_range(1.8, 3.4)
 
 func setup(grav: GravityController, pal: Dictionary) -> void:
 	gravity = grav
@@ -82,12 +80,15 @@ func setup(grav: GravityController, pal: Dictionary) -> void:
 func _on_gravity_start() -> void:
 	if dead:
 		return
+	# Physical gravity is already switched: kill all residual inertia so the robot
+	# never drifts diagonally into the new direction.
 	velocity = Vector2.ZERO
 	_gravity_fx = GRAVITY_FX_TIME
 	_land_squash = 0.0
 	_set_state("gravity")
 
 func _on_gravity_changed(dir: Vector2) -> void:
+	# Update orientation immediately, before the next move_and_slide().
 	up_direction = -dir
 	visual_angle = atan2(-dir.x, dir.y)
 	_gravity_fx_dir = dir
@@ -128,6 +129,12 @@ func _physics_process(delta: float) -> void:
 		_land_squash = maxf(0.0, _land_squash - delta)
 	if _gravity_fx > 0.0:
 		_gravity_fx = maxf(0.0, _gravity_fx - delta)
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_timer = randf_range(2.2, 4.8)
+		_blink_left = 0.11
+	if _blink_left > 0.0:
+		_blink_left = maxf(0.0, _blink_left - delta)
 	if _state_timer > 0.0:
 		_state_timer -= delta
 		if _state_timer <= 0.0 and state in ["hurt", "gravity", "interact"]:
@@ -150,8 +157,12 @@ func _physics_process(delta: float) -> void:
 		if new_facing != facing:
 			facing = new_facing
 			_turn_timer = 0.15
-	# Discrete orientation: snap to one of the four axis angles.
+	# Visual orientation snaps strictly to one of the four axis angles. Never lerp:
+	# gravity is discrete, so the robot must face the new surface immediately.
 	visual_angle = atan2(-g.x, g.y)
+	# During the short gravity lock the old "on floor" flag is stale (the previous
+	# surface is no longer underneath). Treat it as air so the robot cleanly starts
+	# falling along the new axis and never inherits a wrong floor velocity.
 	if is_on_floor() and not gravity.transitioning:
 		var tv := tangent.dot(velocity)
 		if want_axis != 0.0:
@@ -162,19 +173,12 @@ func _physics_process(delta: float) -> void:
 		velocity = tangent * tv + n * (-8.0)
 		if state != "hurt" and state != "gravity" and state != "win" and state != "interact":
 			_set_state("move" if absf(want_axis) > 0.05 else "idle")
-		if absf(want_axis) > 0.05:
-			_step_timer -= delta
-			if _step_timer <= 0.0:
-				_step_timer = 0.27
-				_step_side = -_step_side
-				Audio.play_sfx("sfx_step", 0.94 + (0.06 if _step_side > 0.0 else 0.0))
-			if randf() < delta * 6.0:
-				_trail.append(global_position + g * 12.0 + tangent * (-facing * 6.0))
-				if _trail.size() > 8:
-					_trail.pop_front()
-		else:
-			_step_timer = 0.0
+		if absf(want_axis) > 0.05 and randf() < delta * 7.0:
+			_trail.append(global_position + g * 12.0 + tangent * (-facing * 6.0))
+			if _trail.size() > 10:
+				_trail.pop_front()
 	else:
+		# air / free fall along gravity with slight tangential control
 		velocity += g * FALL_GRAVITY * delta
 		if want_axis != 0.0:
 			var tv2 := tangent.dot(velocity)
@@ -256,38 +260,98 @@ func interact_flash() -> void:
 	Audio.play_sfx("sfx_robot", 1.2)
 
 # ---------------------------------------------------------------------------
-# Sprite rendering (reference cutout + state animation/FX)
+# Procedural vector art
 # ---------------------------------------------------------------------------
 
-func _draw_ellipse(center: Vector2, radii: Vector2, fill: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in range(24):
-		var a := TAU * float(i) / 24.0
-		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
+func _draw_chamfer_rect(center: Vector2, box: Vector2, cut: float, fill: Color, border: Color, bw := 1.0) -> void:
+	var hx := box.x * 0.5
+	var hy := box.y * 0.5
+	var c := minf(cut, minf(hx, hy) * 0.9)
+	var pts := PackedVector2Array([
+		center + Vector2(-hx + c, -hy), center + Vector2(hx - c, -hy),
+		center + Vector2(hx, -hy + c), center + Vector2(hx, hy - c),
+		center + Vector2(hx - c, hy), center + Vector2(-hx + c, hy),
+		center + Vector2(-hx, hy - c), center + Vector2(-hx, -hy + c),
+	])
 	draw_colored_polygon(pts, fill)
+	if bw > 0.0:
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, border, bw, true)
+
+func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(20):
+		var a := TAU * float(i) / 20.0
+		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
+	draw_colored_polygon(pts, color)
+
+func _draw_limb(from: Vector2, elbow: Vector2, hand: Vector2, outline: Color, metal: Color, joint: Color, accent2: Color, glow: bool, claw_open := 0.0) -> void:
+	# dark under-stroke acts as a readable contour/shadow
+	draw_line(from, elbow, outline, 5.4, true)
+	draw_line(elbow, hand, outline, 4.8, true)
+	draw_line(from, elbow, metal, 3.4, true)
+	draw_line(elbow, hand, metal, 2.8, true)
+	draw_circle(elbow, 2.3, joint)
+	draw_circle(elbow, 1.0, accent2.darkened(0.15))
+	# hand / manipulator pincer
+	draw_circle(hand, 2.6, outline)
+	draw_circle(hand, 1.9, joint)
+	draw_circle(hand, 0.9, accent2)
+	var dir := (hand - elbow).normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2(0, 1)
+	var side := Vector2(-dir.y, dir.x)
+	var prong := 3.0 + claw_open
+	draw_line(hand, hand + dir * prong + side * 1.4, outline, 2.0, true)
+	draw_line(hand, hand + dir * prong - side * 1.4, outline, 2.0, true)
+	if glow:
+		draw_circle(hand, 3.6, Color(accent2.r, accent2.g, accent2.b, 0.16))
+
+func _draw_leg(hip: Vector2, knee: Vector2, foot: Vector2, outline: Color, metal_dark: Color, metal_light: Color, joint: Color, accent2: Color, is_back: bool) -> void:
+	var body_col := metal_dark.darkened(0.12) if is_back else metal_dark
+	draw_line(hip, knee, outline, 5.6, true)
+	draw_line(knee, foot + Vector2(0, -1.5), outline, 5.8, true)
+	draw_line(hip, knee, body_col, 3.6, true)
+	draw_line(knee, foot + Vector2(0, -1.5), body_col, 3.8, true)
+	draw_circle(knee, 2.4, outline)
+	draw_circle(knee, 1.5, joint)
+	# boot (toe extends forward along local +x)
+	var boot := Rect2(foot + Vector2(-3.2, -2.4), Vector2(7.6, 3.6))
+	draw_rect(Rect2(boot.position - Vector2(0.6, 0.6), boot.size + Vector2(1.2, 1.2)), outline, true)
+	draw_rect(boot, metal_light if not is_back else metal_light.darkened(0.18), true)
+	draw_line(Vector2(foot.x - 1.8, foot.y - 2.2), Vector2(foot.x + 3.6, foot.y - 2.2), Color(1, 1, 1, 0.35), 1.0, true)
+	draw_line(Vector2(foot.x + 3.0, foot.y - 1.0), Vector2(foot.x + 3.0, foot.y + 0.9), Color(accent2.r, accent2.g, accent2.b, 0.8), 1.0, true)
 
 func _draw() -> void:
 	if palette.is_empty():
 		palette = UITheme.WORLD_DEFAULT
-	var accent2 := UITheme.col(palette, "accent2")
+	var accent := UITheme.col(palette, "accent")
+	var raw_glow := UITheme.col(palette, "accent2")
+	# Keep the robot's glow clean: acid-green/yellow accents are pulled toward
+	# luminous cyan-white so the hero never reads as a green blob in W4.
+	if raw_glow.g > raw_glow.r * 1.05 and raw_glow.g > raw_glow.b * 1.05 and raw_glow.r < 0.85:
+		raw_glow = raw_glow.lerp(Color("#8ee8ff"), 0.62)
+	var glow_col := raw_glow.lerp(Color("#ffffff"), 0.18)
+	var accent2 := glow_col
+	var core_col := accent
+	if core_col.g > core_col.r * 1.15 and core_col.g > core_col.b * 1.15:
+		core_col = glow_col
 	var glow_on := bool(GameState.settings.get("glow", true))
 
 	# --- dust trail drawn in unrotated local/world space ---
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for i in range(_trail.size()):
-		var tp := to_local(_trail[i])
-		var ta := 0.20 * float(i + 1) / float(maxi(1, _trail.size()))
-		var tc := accent2.lerp(Color("#56dcff"), 0.70)
-		draw_circle(tp, 1.8, Color(tc.r, tc.g, tc.b, ta))
+		var p := to_local(_trail[i])
+		var a := 0.25 * float(i + 1) / float(maxi(1, _trail.size()))
+		draw_circle(p, 2.0, Color(accent2.r, accent2.g, accent2.b, a))
 
-	# invulnerability blink
+	# blink while invulnerable
 	if invuln > 0.0 and int(invuln * 14.0) % 2 == 0 and state != "hurt":
 		return
 
-	# --- subtle gravity shift cue (world-space) ---
-	# Always cyan/white leaning: a world tint is only a faint hint (W4 has an
-	# acid-green accent in worlds.json, which must not turn the robot green).
-	var glow_col := accent2.lerp(Color("#59dcff"), 0.88)
+	# --- subtle gravity shift cue (world-space, drawn before body transform) ---
+	# Short thin trace lines + small chevron along the new gravity vector only.
 	if _gravity_fx > 0.0:
 		var fxk := 1.0 - clampf(_gravity_fx / GRAVITY_FX_TIME, 0.0, 1.0)
 		var fxa := (1.0 - fxk) * 0.40
@@ -297,17 +361,19 @@ func _draw() -> void:
 				gd = Vector2(0, 1)
 			gd = gd.normalized()
 			var perp := Vector2(-gd.y, gd.x)
+			# three tiny parallel trace dashes trailing from the robot
 			for i in range(3):
 				var off := (float(i) - 1.0) * 4.6
 				var base := perp * off
-				var p_from := base + gd * (9.0 + fxk * 8.0)
-				var p_to := base + gd * (17.0 + fxk * 14.0)
-				draw_line(p_from, p_to, Color(glow_col.r, glow_col.g, glow_col.b, fxa * 0.85), 1.5, true)
+				var p0 := base + gd * (9.0 + fxk * 8.0)
+				var p1 := base + gd * (17.0 + fxk * 14.0)
+				draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.85), 1.5, true)
+			# small chevron pointing in the new gravity direction
 			var tip := gd * (27.0 + fxk * 8.0)
 			var back := tip - gd * 7.0
 			draw_polyline(PackedVector2Array([
 				back + perp * 4.2, tip, back - perp * 4.2
-			]), Color(glow_col.r, glow_col.g, glow_col.b, fxa), 1.6, true)
+			]), Color(accent2.r, accent2.g, accent2.b, fxa), 1.6, true)
 
 	var is_walk := state == "move"
 	var is_fall := state == "fall"
@@ -318,13 +384,20 @@ func _draw() -> void:
 	var is_interact := state == "interact"
 	var t := anim_time
 
+	# soft ambient halo behind the robot (screen-space circle)
+	if glow_on:
+		var halo_a := 0.08 + (0.12 if is_win or is_shift else 0.0)
+		draw_circle(Vector2(0, 1), 22.0, Color(core_col.r, core_col.g, core_col.b, halo_a))
+		draw_circle(Vector2(0, 1), 13.0, Color(accent2.r, accent2.g, accent2.b, 0.07))
+
+	# --- body motion ---
 	var bob := 0.0
 	if state == "idle":
 		bob = sin(t * 2.6) * 0.55
 	elif is_walk:
-		bob = absf(sin(t * 13.0)) * 0.9 - 0.35
+		bob = absf(sin(t * 13.0)) * 0.85 - 0.35
 	elif is_win:
-		bob = -absf(sin(t * 7.5)) * 3.0
+		bob = -absf(sin(t * 7.5)) * 3.2
 	elif is_shift:
 		bob = sin(t * 22.0) * 0.35
 	elif is_interact:
@@ -334,8 +407,6 @@ func _draw() -> void:
 	var shake := Vector2.ZERO
 	if is_hurt:
 		shake = Vector2(sin(t * 72.0) * 1.25, cos(t * 61.0) * 0.75)
-	if is_dead:
-		bob = 1.8
 
 	var turn_scale := 1.0
 	if _turn_timer > 0.0:
@@ -346,68 +417,290 @@ func _draw() -> void:
 	if _land_squash > 0.0:
 		squash -= 0.16 * sin((_land_squash / 0.22) * PI)
 	if is_dead:
-		squash = 0.80
+		squash = 0.78
 	elif is_shift:
 		squash = 0.92 + sin(t * 24.0) * 0.02
 	elif is_fall:
 		squash = 1.04
 	elif is_hurt:
 		squash = 0.94
+	# No body lean rotation: visual_angle stays an exact multiple of 90 degrees so
+	# gravity orientation never reads as an angled/intermediate rotation.
+	var transform_origin := Vector2(shake.x, VISUAL_LIFT + bob + (FOOT_Y * (1.0 - squash)) * VISUAL_SCALE)
+	var transform_scale := Vector2(facing * turn_scale * VISUAL_SCALE * (1.0 + (1.0 - squash) * 0.22), squash * VISUAL_SCALE)
+	draw_set_transform(transform_origin, visual_angle, transform_scale)
 
-	var walk_tilt := 0.0
-	if is_walk:
-		walk_tilt = sin(t * 13.0) * 0.045
-	elif is_hurt or is_dead:
-		walk_tilt = sin(t * 30.0) * 0.06
+	# --- palette / materials ---
+	var metal_dark := Color(0.14, 0.13, 0.31).lerp(glow_col, 0.05)
+	var metal_mid := Color(0.31, 0.29, 0.56).lerp(glow_col, 0.07)
+	var metal_light := Color(0.48, 0.45, 0.78).lerp(glow_col, 0.08)
+	var metal_hi := Color(0.66, 0.63, 0.93).lerp(glow_col, 0.08)
+	var outline := Color(0.84, 0.81, 1.0, 0.92)
+	var visor := Color(0.045, 0.04, 0.12)
+	var joint := Color(0.20, 0.19, 0.42)
+	var eye_col := glow_col.lerp(Color("#f6ecff"), 0.42)
+	if is_hurt or is_dead:
+		eye_col = Color("#ff5c8a")
 	elif is_win:
-		walk_tilt = sin(t * 7.5) * 0.05
-	elif is_interact:
-		walk_tilt = sin(t * 18.0) * 0.03
-	var transform_origin := Vector2(shake.x, bob + (FOOT_Y * (1.0 - squash)))
-	var transform_scale := Vector2(facing * turn_scale * (1.0 + (1.0 - squash) * 0.22), squash)
-	draw_set_transform(transform_origin, visual_angle + walk_tilt, transform_scale)
+		eye_col = Color("#7dffcb")
 
-	# --- shadow / soft accent glow under the feet ---
+	# ground contact shadow / glow (local down is +Y after gravity rotation)
 	if not is_fall:
-		_draw_ellipse(Vector2(0.0, FOOT_Y + 0.8), Vector2(11.0, 2.1), Color(0.0, 0.0, 0.0, 0.30))
+		var shadow_c := Vector2(0, FOOT_Y)
+		var shadow_r := Vector2(11.0, 2.2)
+		_draw_ellipse(shadow_c, shadow_r, Color(0.0, 0.0, 0.0, 0.32))
 		if glow_on:
-			_draw_ellipse(Vector2(0.0, FOOT_Y + 0.9), Vector2(9.0, 1.35),
-				Color(glow_col.r, glow_col.g, glow_col.b, 0.14))
+			_draw_ellipse(shadow_c, Vector2(9.5, 1.4), Color(accent2.r, accent2.g, accent2.b, 0.14))
 
-	# --- the real reference sprite ---
-	var spr_h := SPRITE_HEIGHT
-	var spr_w := spr_h * float(SPRITE_TEX.get_width()) / float(maxi(1, SPRITE_TEX.get_height()))
-	var spr_rect := Rect2(-spr_w * BODY_ANCHOR_X, FOOT_Y - spr_h, spr_w, spr_h)
-	var tint := Color(1.0, 1.0, 1.0, 1.0).lerp(glow_col, 0.035)
-	if is_hurt:
-		tint = Color(1.16, 0.72, 0.80, 1.0)
-	elif is_dead:
-		tint = Color(0.56, 0.60, 0.70, 0.86)
-	elif is_win:
-		tint = glow_col.lerp(Color(1.0, 1.0, 1.0), 0.62)
-	draw_texture_rect(SPRITE_TEX, spr_rect, false, tint)
-
-	# --- landing dust puffs (under the boots) ---
+	# landing dust puffs
 	if _land_squash > 0.0:
 		var lk := 1.0 - _land_squash / 0.22
 		for side in [-1.0, 1.0]:
-			var dust_x: float = float(side) * (7.0 + lk * 8.0)
-			draw_circle(Vector2(dust_x, FOOT_Y - 1.0), 1.3,
-				Color(glow_col.r, glow_col.g, glow_col.b, (1.0 - lk) * 0.40))
+			var px: float = float(side) * (7.0 + lk * 8.0)
+			draw_circle(Vector2(px, FOOT_Y - 1.0), 1.4, Color(accent2.r, accent2.g, accent2.b, (1.0 - lk) * 0.42))
 
-	# --- state effects: restrained celebration / hurt sparks ---
+	# --- limb animation parameters ---
+	var phase := t * 13.0
+	var swing := sin(phase)
+	var leg_lift_a := 0.0
+	var leg_lift_b := 0.0
+	var leg_dx_a := 0.0
+	var leg_dx_b := 0.0
+	if is_walk:
+		leg_dx_a = swing * 2.3
+		leg_dx_b = -swing * 2.3
+		leg_lift_a = maxf(0.0, swing) * 1.7
+		leg_lift_b = maxf(0.0, -swing) * 1.7
+	elif is_fall:
+		leg_dx_a = -1.4
+		leg_dx_b = 1.4
+		leg_lift_a = 0.8
+		leg_lift_b = 0.8
+	elif is_win:
+		leg_dx_a = sin(t * 14.0) * 1.4
+		leg_dx_b = -sin(t * 14.0) * 1.4
+		leg_lift_a = absf(sin(t * 14.0)) * 1.2
+	elif is_shift:
+		leg_dx_a = -0.8
+		leg_dx_b = 0.8
+		leg_lift_a = 0.5
+		leg_lift_b = 0.5
+
+	var arm_swing := 0.0
+	if is_walk:
+		arm_swing = -swing * 1.9
+	elif is_fall:
+		arm_swing = 1.2
+	elif is_win:
+		arm_swing = sin(t * 14.0) * 1.2
+	if is_dead:
+		arm_swing = 0.0
+
+	# --- backpack (behind torso) ---
+	_draw_chamfer_rect(Vector2(-9.6, 1.8), Vector2(5.4, 8.8), 1.2, metal_dark, outline, 0.9)
+	draw_line(Vector2(-11.4, -1.6), Vector2(-11.4, 4.8), Color(accent.r, accent.g, accent.b, 0.75), 1.2, true)
+	draw_circle(Vector2(-9.6, 4.6), 1.0, accent2)
+
+	# --- back arm ---
+	var back_arm_claw := 0.0
+	var back_hand := Vector2(-11.0, 7.2 + arm_swing * 0.55)
+	if is_fall:
+		back_hand = Vector2(-12.8, 2.0)
+	elif is_win:
+		back_hand = Vector2(-12.0, 4.0)
+	elif is_shift:
+		back_hand = Vector2(-10.4, 4.6)
+	_draw_limb(Vector2(-8.8, 0.6), Vector2(-10.2, 4.0), back_hand, outline.darkened(0.25), metal_mid.darkened(0.18), joint.darkened(0.15), accent2, false, back_arm_claw)
+
+	# --- back leg ---
+	_draw_leg(
+		Vector2(-4.8, 6.0),
+		Vector2(-4.8 + leg_dx_b * 0.55, 9.2 - leg_lift_b * 0.6),
+		Vector2(-4.8 + leg_dx_b, 11.4 - leg_lift_b),
+		outline.darkened(0.25), metal_dark, metal_light, joint, accent2, true)
+
+	# --- torso ---
+	_draw_chamfer_rect(Vector2(0, 2.0), Vector2(16.0, 9.6), 2.1, metal_mid, outline, 1.1)
+	# upper torso highlight bevel
+	draw_line(Vector2(-6.6, -2.0), Vector2(5.0, -2.0), Color(1, 1, 1, 0.32), 1.1, true)
+	draw_line(Vector2(6.4, -1.4), Vector2(6.4, 4.8), Color(1, 1, 1, 0.14), 1.0, true)
+	# chest inset panel
+	_draw_chamfer_rect(Vector2(0, 2.2), Vector2(11.6, 6.2), 1.4, metal_dark, Color(accent.r, accent.g, accent.b, 0.45), 0.9)
+	# panel seams
+	draw_line(Vector2(-4.6, -2.0), Vector2(-4.6, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, true)
+	draw_line(Vector2(4.2, -1.6), Vector2(4.2, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, true)
+	# chest core (diamond)
+	var core_pulse := 0.72 + 0.28 * sin(t * 4.2)
+	if is_interact:
+		core_pulse = 1.0
+	if is_dead:
+		core_pulse = 0.18
+	var core_c := Vector2(0, 1.9)
+	if glow_on:
+		draw_circle(core_c, 5.0, Color(core_col.r, core_col.g, core_col.b, 0.18 * core_pulse))
+	var core_pts := PackedVector2Array([
+		core_c + Vector2(0, -3.2), core_c + Vector2(2.7, 0),
+		core_c + Vector2(0, 3.2), core_c + Vector2(-2.7, 0),
+	])
+	draw_colored_polygon(core_pts, Color(core_col.r, core_col.g, core_col.b, core_pulse))
+	var core_in := PackedVector2Array([
+		core_c + Vector2(0, -1.7), core_c + Vector2(1.35, 0),
+		core_c + Vector2(0, 1.7), core_c + Vector2(-1.35, 0),
+	])
+	draw_colored_polygon(core_in, Color(1, 1, 1, 0.72 * core_pulse))
+	if is_hurt or is_dead:
+		# crack sparks on damaged torso
+		draw_line(Vector2(-6, 0), Vector2(-2, 2), Color("#ff5c8a"), 1.0, true)
+		draw_line(Vector2(5, 4), Vector2(2, 3), Color("#ff5c8a"), 1.0, true)
+
+	# hip belt
+	draw_rect(Rect2(-7.4, 6.1, 14.8, 1.6), Color(0.08, 0.07, 0.22, 0.85), true)
+	draw_circle(Vector2(-5.2, 6.9), 1.2, joint)
+	draw_circle(Vector2(5.2, 6.9), 1.2, joint)
+
+	# shoulders
+	for side in [-1.0, 1.0]:
+		var sf: float = float(side)
+		_draw_chamfer_rect(Vector2(sf * 9.6, 0.1), Vector2(4.6, 5.0), 1.1, metal_light, outline, 0.9)
+		draw_circle(Vector2(sf * 9.6, 0.1), 1.2, accent2 if sf > 0.0 else joint)
+
+	# --- front leg ---
+	_draw_leg(
+		Vector2(4.4, 6.0),
+		Vector2(4.4 + leg_dx_a * 0.55, 9.2 - leg_lift_a * 0.6),
+		Vector2(4.4 + leg_dx_a, 11.4 - leg_lift_a),
+		outline, metal_dark, metal_light, joint, accent2, false)
+
+	# --- neck ---
+	draw_rect(Rect2(-2.8, -4.0, 5.6, 2.0), metal_dark, true)
+	draw_line(Vector2(-2.8, -2.6), Vector2(2.8, -2.6), Color(accent.r, accent.g, accent.b, 0.5), 0.9, true)
+
+	# --- head ---
+	var head_off := Vector2(0, HEAD_Y)
+	if is_interact:
+		head_off.y += sin(t * 26.0) * 0.7 - 0.5
+	elif is_shift:
+		head_off.y += 0.4
+	elif is_fall:
+		head_off.y -= 0.4
+	elif is_dead:
+		head_off.y += 0.8
+	if is_hurt:
+		head_off.x += sin(t * 50.0) * 0.5
+	# round side sensors (signature ears from refs)
+	for side in [-1.0, 1.0]:
+		var esf: float = float(side)
+		var ear := head_off + Vector2(esf * 11.3, 0.2)
+		draw_circle(ear, 3.1, outline.darkened(0.15))
+		draw_circle(ear, 2.5, metal_dark)
+		draw_arc(ear, 1.6, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.85 if not is_dead else 0.2), 1.1, true)
+		if glow_on and not is_dead:
+			draw_circle(ear, 1.0, Color(accent2.r, accent2.g, accent2.b, 0.85))
+	# antenna
+	var ant_sway := sin(t * 5.0) * 0.35
+	var ant_base := head_off + Vector2(5.2, -5.7)
+	var ant_tip := head_off + Vector2(6.6 + ant_sway, -7.1)
+	draw_line(ant_base, ant_tip, outline.darkened(0.2), 2.3, true)
+	draw_line(ant_base, ant_tip, metal_hi, 1.3, true)
+	if glow_on and not is_dead:
+		draw_circle(ant_tip, 3.0, Color(accent2.r, accent2.g, accent2.b, 0.20))
+	draw_circle(ant_tip, 1.35, accent2 if not is_dead else Color(0.3, 0.25, 0.4))
+	# head shell
+	_draw_chamfer_rect(head_off, Vector2(20.0, 12.2), 2.3, metal_light, outline, 1.2)
+	# top ridge highlight + brow bevel
+	draw_line(head_off + Vector2(-6.8, -5.2), head_off + Vector2(5.6, -5.2), Color(1, 1, 1, 0.36), 1.1, true)
+	draw_line(head_off + Vector2(-8.0, -3.4), head_off + Vector2(-8.0, 3.0), Color(1, 1, 1, 0.14), 1.0, true)
+	# face visor
+	_draw_chamfer_rect(head_off + Vector2(0, 0.1), Vector2(15.4, 8.2), 1.6, visor, Color(accent.r, accent.g, accent.b, 0.5), 0.9)
+	# visor inner scanline
+	draw_line(head_off + Vector2(-6.4, 3.0), head_off + Vector2(6.4, 3.0), Color(accent.r, accent.g, accent.b, 0.16), 0.8, true)
+
+	# --- eyes / emotions ---
+	var eye_glow := 0.22 if glow_on else 0.0
+	if is_dead:
+		for side in [-1.0, 1.0]:
+			var esf1: float = float(side)
+			var ec := head_off + Vector2(esf1 * 3.4, 0.0)
+			draw_line(ec + Vector2(-2.2, -2.4), ec + Vector2(2.2, 2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, true)
+			draw_line(ec + Vector2(-2.2, 2.4), ec + Vector2(2.2, -2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, true)
+	elif is_hurt:
+		for side in [-1.0, 1.0]:
+			var esf2: float = float(side)
+			var ec2 := head_off + Vector2(esf2 * 3.4, 0.0)
+			if glow_on:
+				draw_circle(ec2, 4.2, Color(1.0, 0.3, 0.45, 0.22))
+			draw_line(ec2 + Vector2(-2.4, -2.6), ec2 + Vector2(2.4, 2.6), eye_col, 2.0, true)
+			draw_line(ec2 + Vector2(-2.4, 2.6), ec2 + Vector2(2.4, -2.6), eye_col, 2.0, true)
+	elif is_win:
+		for side in [-1.0, 1.0]:
+			var esf3: float = float(side)
+			var ec3 := head_off + Vector2(esf3 * 3.5, 0.4)
+			if glow_on:
+				draw_circle(ec3, 4.6, Color(accent2.r, accent2.g, accent2.b, 0.22))
+			draw_polyline(PackedVector2Array([
+				ec3 + Vector2(-2.8, 1.6), ec3 + Vector2(0.0, -2.0), ec3 + Vector2(2.8, 1.6)
+			]), eye_col, 2.1, true)
+	elif is_shift:
+		# narrow determined eyes
+		for side in [-1.0, 1.0]:
+			var esf4: float = float(side)
+			var ec4 := head_off + Vector2(esf4 * 3.4, 0.0)
+			if glow_on:
+				draw_circle(ec4, 3.8, Color(accent2.r, accent2.g, accent2.b, eye_glow))
+			draw_rect(Rect2(ec4 + Vector2(-1.8, -1.5), Vector2(3.6, 3.0)), eye_col, true)
+	else:
+		var blink_k := 1.0
+		if _blink_left > 0.0:
+			blink_k = 0.16
+		var eye_h := 6.0 * blink_k
+		var eye_y := -3.0 + (6.0 - eye_h) * 0.5
+		var look_x := 0.45 if state == "idle" or is_walk or is_fall else 0.2
+		for side in [-1.0, 1.0]:
+			var esf5: float = float(side)
+			var ex: float = esf5 * 3.4 + look_x - 1.5
+			var er := Rect2(head_off + Vector2(ex, eye_y), Vector2(3.0, eye_h))
+			if glow_on:
+				draw_circle(er.position + er.size * 0.5, 4.4, Color(accent2.r, accent2.g, accent2.b, eye_glow))
+			draw_rect(er, eye_col, true)
+			if eye_h > 3.0:
+				draw_rect(Rect2(er.position + Vector2(0.7, 0.4), Vector2(1.2, eye_h - 0.8)), Color(1, 1, 1, 0.82), true)
+
+	# --- front arm (in front of torso) ---
+	var front_hand := Vector2(11.2, 7.2 - arm_swing * 0.55)
+	var front_elbow := Vector2(10.2, 4.0)
+	var front_claw := 0.0
+	if is_fall:
+		front_hand = Vector2(13.2, 1.8)
+		front_elbow = Vector2(10.6, 3.6)
+	elif is_win:
+		front_hand = Vector2(12.8, -3.4 + sin(t * 12.0) * 1.4)
+		front_elbow = Vector2(11.4, 2.0)
+		front_claw = 0.6
+	elif is_interact:
+		front_hand = Vector2(13.4, 3.2 + sin(t * 18.0) * 0.8)
+		front_elbow = Vector2(11.2, 3.6)
+		front_claw = 0.8
+	elif is_shift:
+		front_hand = Vector2(11.0, 4.8)
+		front_elbow = Vector2(10.0, 3.2)
+	elif is_dead:
+		front_hand = Vector2(11.4, 9.0)
+		front_elbow = Vector2(10.4, 5.0)
+	_draw_limb(Vector2(9.0, 0.6), front_elbow, front_hand, outline, metal_mid, joint, accent2, glow_on, front_claw)
+
+	# --- state effects ---
 	if is_win:
 		for i in range(5):
-			var wa := t * 2.6 + TAU * float(i) / 5.0
-			var sp := Vector2(cos(wa), sin(wa)) * (17.0 + sin(t * 7.0 + float(i)) * 2.0)
-			var sc := glow_col if i % 2 == 0 else Color("#c9f3ff")
+			var a := t * 2.6 + TAU * float(i) / 5.0
+			var sp := Vector2(cos(a), sin(a)) * (17.0 + sin(t * 7.0 + i) * 2.0)
+			var sc := accent2 if i % 2 == 0 else accent
 			draw_line(sp, sp * 1.18, Color(sc.r, sc.g, sc.b, 0.75), 1.4, true)
-			draw_circle(sp, 1.2, Color(sc.r, sc.g, sc.b, 0.9))
+			draw_circle(sp, 1.3, Color(sc.r, sc.g, sc.b, 0.9))
 	if is_hurt:
 		for i in range(4):
 			var sa := t * 9.0 + float(i) * 1.6
-			var p_start := Vector2(cos(sa), sin(sa)) * 13.0
-			var p_end := p_start + Vector2(cos(sa), sin(sa)) * 4.0
-			draw_line(p_start, p_end, Color(1.0, 0.48, 0.64, 0.75), 1.2, true)
+			var p0 := Vector2(cos(sa), sin(sa)) * 13.0
+			var p1 := p0 + Vector2(cos(sa), sin(sa)) * 4.0
+			draw_line(p0, p1, Color(1.0, 0.45, 0.6, 0.75), 1.2, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

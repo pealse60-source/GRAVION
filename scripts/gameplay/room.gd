@@ -94,37 +94,61 @@ class RoomArt:
 			_:
 				_draw_backdrop_w5(room_size, bg, bg2, wall, edge_col, accent, accent2, glow_on)
 
-	func _draw_backdrop_w1(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge_col: Color, _accent: Color, accent2: Color, glow_on: bool) -> void:
-		var white := Color(1.0, 1.0, 1.0)
-		var shade := wall.lerp(edge_col, 0.22)
+	func _draw_backdrop_w1(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge_col: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		# Dark indigo abandoned station: cold nebula haze, distant ruined spans and
+		# tiny lit windows. No white sky / white clouds (those belong to the menu).
+		var far := wall.darkened(0.30)
+		var steel := wall.lightened(0.05)
 		if glow_on:
-			_soft_glow(Vector2(room_size.x * 0.74, room_size.y * 0.20), 250.0, Color(1.0, 1.0, 1.0, 0.28), 5)
-		draw_circle(Vector2(room_size.x * 0.74, room_size.y * 0.20), 42.0, Color(1.0, 1.0, 1.0, 0.62))
+			_soft_glow(Vector2(room_size.x * 0.72, room_size.y * 0.20), 290.0, Color(accent.r, accent.g, accent.b, 0.16), 6)
+			_soft_glow(Vector2(room_size.x * 0.20, room_size.y * 0.72), 250.0, Color(accent2.r, accent2.g, accent2.b, 0.10), 5)
+		# faint distant starfield
+		for st in stars:
+			var sp: Vector2 = st["p"]
+			var sr: float = float(st["r"])
+			var sa: float = float(st["a"])
+			draw_circle(sp, sr * 0.85, Color(accent2.r, accent2.g, accent2.b, sa * 0.55))
+		# huge broken station ring / gravity arch in the deep background
+		var arch_c := Vector2(room_size.x * 0.58, room_size.y * 0.52)
+		var arch_r := 178.0
+		draw_arc(arch_c, arch_r, PI * 0.94, PI * 1.86, 44, Color(edge_col.r, edge_col.g, edge_col.b, 0.13), 18.0, true)
+		draw_arc(arch_c, arch_r - 12.0, PI * 0.98, PI * 1.82, 40, Color(edge_col.r, edge_col.g, edge_col.b, 0.34), 2.0, true)
+		draw_arc(arch_c, arch_r - 28.0, PI * 1.02, PI * 1.78, 36, Color(accent.r, accent.g, accent.b, 0.24), 2.2, true)
+		for k in range(7):
+			var ka := PI * (1.02 + float(k) * 0.125)
+			var kp := arch_c + Vector2(cos(ka), sin(ka)) * (arch_r - 20.0)
+			draw_circle(kp, 2.2, Color(accent2.r, accent2.g, accent2.b, 0.42))
+		# ruined station towers / gantries with neon rims
 		for i in range(7):
-			var cx := room_size.x * (0.08 + float(i) * 0.145)
-			var cy := room_size.y * (0.13 + float((i * 37) % 6) * 0.115)
-			var cs := 34.0 + float((i * 17) % 4) * 13.0
-			_room_cloud(Vector2(cx, cy), cs, white, shade, 0.62)
-		# distant white ruin arch and floating islands
-		var arch_c := Vector2(room_size.x * 0.57, room_size.y * 0.50)
-		var arch_r := 116.0
-		draw_arc(arch_c, arch_r, PI * 0.96, PI * 2.04, 38, Color(shade.r, shade.g, shade.b, 0.55), 20.0, true)
-		draw_arc(arch_c, arch_r, PI * 0.96, PI * 2.04, 38, Color(1.0, 1.0, 1.0, 0.88), 14.0, true)
-		draw_arc(arch_c, arch_r - 12.0, PI * 1.02, PI * 1.98, 32, Color(accent2.r, accent2.g, accent2.b, 0.30), 2.0, true)
-		var far := shade.darkened(0.10)
-		for i in range(8):
-			var bx := room_size.x * (0.04 + float(i) * 0.13)
-			var bw := 30.0 + float((i * 11) % 4) * 11.0
-			var bh := 70.0 + float((i * 43) % 5) * 24.0
+			var bx := room_size.x * (0.03 + float(i) * 0.145)
+			var bw := 36.0 + float((i * 11) % 4) * 13.0
+			var bh := 86.0 + float((i * 43) % 5) * 34.0
 			var by := room_size.y - bh
-			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.42))
-			draw_rect(Rect2(bx, by, bw, 4.0), Color(white.r, white.g, white.b, 0.58))
-			draw_line(Vector2(bx + bw * 0.5, by), Vector2(bx + bw * 0.5, by - 13.0), Color(white.r, white.g, white.b, 0.42), 2.0, true)
-		if glow_on:
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(room_size.x * 0.50, 0.0), Vector2(room_size.x * 0.78, 0.0),
-				Vector2(room_size.x * 0.62, room_size.y), Vector2(room_size.x * 0.26, room_size.y)
-			]), Color(1.0, 1.0, 1.0, 0.08))
+			var body := PackedVector2Array([
+				Vector2(bx, room_size.y + 2.0), Vector2(bx + 5.0, by),
+				Vector2(bx + bw - 6.0, by + 10.0), Vector2(bx + bw, room_size.y + 2.0),
+			])
+			draw_colored_polygon(body, Color(far.r, far.g, far.b, 0.62))
+			draw_polyline(PackedVector2Array([
+				Vector2(bx + 5.0, by), Vector2(bx + bw - 6.0, by + 10.0)
+			]), Color(edge_col.r, edge_col.g, edge_col.b, 0.36), 1.8, true)
+			# antenna mast + lit windows
+			draw_line(Vector2(bx + bw * 0.5, by + 4.0), Vector2(bx + bw * 0.5, by - 22.0),
+				Color(steel.r, steel.g, steel.b, 0.55), 1.6, true)
+			draw_circle(Vector2(bx + bw * 0.5, by - 23.0), 1.5,
+				Color(accent2.r, accent2.g, accent2.b, 0.72))
+			for j in range(3):
+				var wy := by + 28.0 + float(j) * 20.0
+				draw_rect(Rect2(bx + 10.0, wy, 5.0, 3.0),
+					Color(accent2.r, accent2.g, accent2.b, 0.30 + 0.10 * float((i + j) % 3)))
+				draw_rect(Rect2(bx + bw - 15.0, wy, 5.0, 3.0),
+					Color(accent.r, accent.g, accent.b, 0.34))
+		# suspended cable lines and horizon haze
+		for i in range(3):
+			var ly := room_size.y * (0.34 + float(i) * 0.16)
+			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(edge_col.r, edge_col.g, edge_col.b, 0.05), 2.0, true)
+		draw_rect(Rect2(0.0, room_size.y * 0.88, room_size.x, room_size.y * 0.12),
+			Color(accent.r, accent.g, accent.b, 0.045), true)
 
 	func _draw_backdrop_w2(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, _edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
 		var far := wall.darkened(0.42)
@@ -170,39 +194,49 @@ class RoomArt:
 			draw_circle(p, rr * 1.15, Color(accent2.r, accent2.g, accent2.b, aa * 0.75))
 
 	func _draw_backdrop_w3(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge_col: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
-		var white := Color(1.0, 1.0, 1.0)
-		var shade := wall.lerp(edge_col, 0.18)
+		# Dark blue-green science complex: cold teal containment rings, glass servers
+		# and thin scan lines. No white clouds/lab-white backdrop.
+		var far := wall.darkened(0.32)
+		var steel := wall.lightened(0.06)
 		if glow_on:
-			_soft_glow(Vector2(room_size.x * 0.26, room_size.y * 0.28), 260.0, Color(1.0, 1.0, 1.0, 0.26), 5)
-			_soft_glow(Vector2(room_size.x * 0.82, room_size.y * 0.74), 230.0, Color(accent2.r, accent2.g, accent2.b, 0.18), 5)
-		for i in range(5):
-			var cx := room_size.x * (0.10 + float(i) * 0.20)
-			var cy := room_size.y * (0.15 + float((i * 29) % 5) * 0.13)
-			_room_cloud(Vector2(cx, cy), 30.0 + float((i * 13) % 3) * 12.0, white, shade, 0.44)
-		# clean laboratory rings / portal
-		var lc := Vector2(room_size.x * 0.60, room_size.y * 0.50)
-		draw_arc(lc, 142.0, 0.0, TAU, 48, Color(edge_col.r, edge_col.g, edge_col.b, 0.18), 2.4, true)
-		draw_arc(lc, 112.0, -0.5, PI + 0.9, 40, Color(accent.r, accent.g, accent.b, 0.24), 3.0, true)
-		draw_arc(lc, 84.0, 0.4, PI * 1.6, 36, Color(accent2.r, accent2.g, accent2.b, 0.26), 2.0, true)
-		for i in range(8):
-			var ang := TAU * float(i) / 8.0
-			draw_circle(lc + Vector2(cos(ang), sin(ang)) * 142.0, 3.4, Color(edge_col.r, edge_col.g, edge_col.b, 0.34))
-		# horizon lab towers
-		var far := shade.darkened(0.08)
+			_soft_glow(Vector2(room_size.x * 0.28, room_size.y * 0.26), 290.0, Color(accent2.r, accent2.g, accent2.b, 0.11), 6)
+			_soft_glow(Vector2(room_size.x * 0.80, room_size.y * 0.72), 250.0, Color(accent.r, accent.g, accent.b, 0.14), 5)
+		for st in stars:
+			var sp: Vector2 = st["p"]
+			var sr: float = float(st["r"])
+			var sa: float = float(st["a"])
+			draw_circle(sp, sr * 0.8, Color(accent2.r, accent2.g, accent2.b, sa * 0.42))
+		# glass server/lab towers with thin teal strips
 		for i in range(7):
 			var bx := room_size.x * (0.04 + float(i) * 0.145)
-			var bw := 36.0 + float((i * 7) % 3) * 12.0
-			var bh := 56.0 + float((i * 31) % 5) * 22.0
+			var bw := 34.0 + float((i * 7) % 3) * 12.0
+			var bh := 84.0 + float((i * 31) % 5) * 30.0
 			var by := room_size.y - bh
-			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.34))
-			draw_rect(Rect2(bx, by, bw, 3.0), Color(white.r, white.g, white.b, 0.55))
-			draw_rect(Rect2(bx + 7.0, by + 12.0, bw - 14.0, 3.0), Color(accent.r, accent.g, accent.b, 0.40))
-		draw_line(Vector2(0.0, room_size.y * 0.88), Vector2(room_size.x, room_size.y * 0.88), Color(edge_col.r, edge_col.g, edge_col.b, 0.22), 2.0, true)
-		for st in stars:
-			var p: Vector2 = st["p"]
-			var rr: float = float(st["r"])
-			var aa: float = float(st["a"])
-			draw_circle(p, rr * 0.85, Color(accent.r, accent.g, accent.b, aa * 0.55))
+			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.64), true)
+			draw_rect(Rect2(bx, by, bw, 3.0), Color(accent2.r, accent2.g, accent2.b, 0.34), true)
+			draw_line(Vector2(bx, by), Vector2(bx, by + bh), Color(edge_col.r, edge_col.g, edge_col.b, 0.28), 1.4, true)
+			for j in range(3):
+				draw_rect(Rect2(bx + 8.0, by + 18.0 + float(j) * 22.0, bw - 16.0, 3.0),
+					Color(accent.r, accent.g, accent.b, 0.34))
+		# holographic containment rings / portal apparatus
+		var lc := Vector2(room_size.x * 0.58, room_size.y * 0.48)
+		draw_arc(lc, 178.0, 0.0, TAU, 54, Color(edge_col.r, edge_col.g, edge_col.b, 0.11), 2.4, true)
+		draw_arc(lc, 144.0, -0.55, PI + 0.95, 44, Color(accent.r, accent.g, accent.b, 0.26), 3.0, true)
+		draw_arc(lc, 110.0, 0.40, PI * 1.62, 40, Color(accent2.r, accent2.g, accent2.b, 0.26), 2.2, true)
+		draw_arc(lc, 76.0, -0.2, PI * 1.4, 32, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), 1.8, true)
+		for i in range(12):
+			var ang := TAU * float(i) / 12.0
+			var p0 := lc + Vector2(cos(ang), sin(ang)) * 176.0
+			var p1 := lc + Vector2(cos(ang), sin(ang)) * 166.0
+			draw_line(p0, p1, Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.6, true)
+			if i % 3 == 0:
+				draw_circle(p0, 2.4, Color(accent2.r, accent2.g, accent2.b, 0.46))
+		# scan lines & horizon
+		for i in range(5):
+			var ly := room_size.y * (0.20 + float(i) * 0.15)
+			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(accent.r, accent.g, accent.b, 0.045), 1.4, true)
+		draw_line(Vector2(0.0, room_size.y * 0.88), Vector2(room_size.x, room_size.y * 0.88),
+			Color(edge_col.r, edge_col.g, edge_col.b, 0.16), 2.0, true)
 
 	func _draw_backdrop_w4(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge_col: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
 		var far := wall.darkened(0.46)
@@ -278,79 +312,124 @@ class RoomArt:
 		var base := wall
 		match variant:
 			0:
-				base = wall.lightened(0.045)
+				base = wall.lightened(0.055)
 			1:
-				base = wall.darkened(0.06)
+				base = wall.darkened(0.07)
 			2:
-				base = wall.lerp(edge_col, 0.05)
+				base = wall.lerp(edge_col, 0.06)
 			3:
-				base = wall.lerp(accent, 0.035)
+				base = wall.lerp(accent, 0.05)
 			_:
 				base = wall
 		var r := Rect2(px, py, TILE, TILE)
+		# dark metal panel with top-lit / bottom-shaded gradient bands
 		draw_rect(r, base, true)
-		draw_rect(Rect2(px, py, TILE, 2.0), Color(1, 1, 1, 0.10), true)
-		draw_rect(Rect2(px, py, 2.0, TILE), Color(1, 1, 1, 0.065), true)
-		draw_rect(Rect2(px, py + TILE - 2.0, TILE, 2.0), Color(0, 0, 0, 0.28), true)
-		draw_rect(Rect2(px + TILE - 2.0, py, 2.0, TILE), Color(0, 0, 0, 0.22), true)
-		var inset_alpha := 0.055 if variant % 2 == 0 else 0.0
-		var inset := Rect2(px + 3.5, py + 3.5, TILE - 7.0, TILE - 7.0)
-		if inset_alpha > 0.0:
-			draw_rect(inset, Color(1, 1, 1, inset_alpha), true)
-		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.10), false, 1.0)
-		if hsh % 11 == 0:
-			draw_rect(Rect2(px + 8.0, py + 10.0, 20.0, 14.0), Color(0, 0, 0, 0.32), true)
-			draw_rect(Rect2(px + 8.0, py + 10.0, 20.0, 14.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0)
-			for i in range(3):
-				draw_line(Vector2(px + 11.0, py + 13.0 + float(i) * 4.0), Vector2(px + 25.0, py + 13.0 + float(i) * 4.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.28), 1.2, true)
-		elif hsh % 13 == 0:
-			var c_pts := PackedVector2Array([
-				Vector2(px + 5.0, py + 26.0), Vector2(px + 3.0 + float(hsh % 11), py + 26.0),
-				Vector2(px + 12.0, py + 14.0), Vector2(px + 30.0, py + 14.0)
-			])
-			draw_polyline(c_pts, Color(accent.r, accent.g, accent.b, 0.30), 1.3, true)
-			draw_circle(Vector2(px + 30.0, py + 14.0), 1.6, Color(accent2.r, accent2.g, accent2.b, 0.55))
-		elif hsh % 17 == 0:
-			draw_rect(Rect2(px + 12.0, py + 23.0, 12.0, 6.0), Color(0, 0, 0, 0.28), true)
-			for i in range(3):
-				draw_line(Vector2(px + 13.0 + float(i) * 4.0, py + 28.0), Vector2(px + 16.0 + float(i) * 4.0, py + 24.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.32), 1.0, true)
-		if hsh % 3 == 0:
-			draw_circle(Vector2(px + 6.0, py + 6.0), 1.1, Color(1, 1, 1, 0.18))
-			draw_circle(Vector2(px + TILE - 6.0, py + TILE - 6.0), 1.1, Color(0, 0, 0, 0.30))
-		if hsh % 19 == 0:
+		draw_rect(Rect2(px, py, TILE, TILE * 0.46), Color(1, 1, 1, 0.045), true)
+		draw_rect(Rect2(px, py + TILE * 0.68, TILE, TILE * 0.32), Color(0, 0, 0, 0.12), true)
+		# outer bevel frame (light top/left, shadow bottom/right)
+		draw_rect(Rect2(px, py, TILE, 2.0), Color(1, 1, 1, 0.14), true)
+		draw_rect(Rect2(px, py, 2.0, TILE), Color(1, 1, 1, 0.085), true)
+		draw_rect(Rect2(px, py + TILE - 2.0, TILE, 2.0), Color(0, 0, 0, 0.38), true)
+		draw_rect(Rect2(px + TILE - 2.0, py, 2.0, TILE), Color(0, 0, 0, 0.28), true)
+		# inner recessed panel + seam highlight
+		var inset := Rect2(px + 4.5, py + 4.5, TILE - 9.0, TILE - 9.0)
+		draw_rect(inset, Color(0, 0, 0, 0.12), true)
+		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0)
+		draw_line(Vector2(px + 6.0, py + TILE - 5.5), Vector2(px + TILE - 6.0, py + TILE - 5.5),
+			Color(1, 1, 1, 0.06), 1.0, true)
+		# corner rivets / bolts
+		for corner in [Vector2(px + 6.5, py + 6.5), Vector2(px + TILE - 6.5, py + 6.5),
+				Vector2(px + 6.5, py + TILE - 6.5), Vector2(px + TILE - 6.5, py + TILE - 6.5)]:
+			var cp: Vector2 = corner
+			draw_circle(cp, 1.15, Color(0, 0, 0, 0.36))
+			draw_circle(cp + Vector2(-0.3, -0.3), 0.65, Color(1, 1, 1, 0.22))
+		# technical details vary per tile: vent, hatch, conduit, hazard ticks
+		match hsh % 4:
+			0:
+				# vent grille
+				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0), Color(0, 0, 0, 0.36), true)
+				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0),
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.24), false, 1.0)
+				for i in range(3):
+					draw_line(Vector2(px + 12.0, py + 14.0 + float(i) * 3.6),
+						Vector2(px + 24.0, py + 14.0 + float(i) * 3.6),
+						Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.2, true)
+			1:
+				# service hatch with neon status strip
+				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0), Color(0, 0, 0, 0.22), true)
+				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0),
+					Color(1, 1, 1, 0.10), false, 1.0)
+				draw_rect(Rect2(px + 12.0, py + 12.0, 12.0, 2.2),
+					Color(accent.r, accent.g, accent.b, 0.46), true)
+				draw_circle(Vector2(px + 24.0, py + 23.0), 1.1, Color(accent2.r, accent2.g, accent2.b, 0.62))
+			2:
+				# elbow conduit with joint collars
+				var cpts := PackedVector2Array([
+					Vector2(px + 6.0, py + 24.0), Vector2(px + 12.0, py + 24.0),
+					Vector2(px + 17.0, py + 17.0), Vector2(px + 30.0, py + 17.0),
+				])
+				draw_polyline(cpts, Color(0, 0, 0, 0.34), 4.2, true)
+				draw_polyline(cpts, Color(edge_col.r, edge_col.g, edge_col.b, 0.24), 1.8, true)
+				draw_circle(Vector2(px + 12.0, py + 24.0), 2.2, Color(0, 0, 0, 0.4))
+				draw_circle(Vector2(px + 30.0, py + 17.0), 1.8, Color(accent2.r, accent2.g, accent2.b, 0.55))
+			3:
+				# hazard / data tick marks
+				for i in range(3):
+					draw_line(Vector2(px + 12.0 + float(i) * 5.0, py + 25.0),
+						Vector2(px + 15.5 + float(i) * 5.0, py + 20.0),
+						Color(accent.r, accent.g, accent.b, 0.34), 1.6, true)
+				draw_rect(Rect2(px + 10.0, py + 11.0, 14.0, 5.0), Color(0, 0, 0, 0.26), true)
+		# occasional glowing status node
+		if hsh % 17 == 0:
+			var np := Vector2(px + TILE - 9.0, py + 9.0)
 			if glow_on:
-				draw_circle(Vector2(px + TILE - 8.0, py + 8.0), 4.2, Color(accent2.r, accent2.g, accent2.b, 0.16))
-			draw_circle(Vector2(px + TILE - 8.0, py + 8.0), 1.8, Color(accent2.r, accent2.g, accent2.b, 0.85))
-
+				draw_circle(np, 4.6, Color(accent2.r, accent2.g, accent2.b, 0.16))
+			draw_circle(np, 1.8, Color(accent2.r, accent2.g, accent2.b, 0.88))
+		# exposed edges facing walkable cells: neon trim + corner brackets
 		var open_up := _cell(x, y - 1) != "#"
 		var open_down := _cell(x, y + 1) != "#"
 		var open_left := _cell(x - 1, y) != "#"
 		var open_right := _cell(x + 1, y) != "#"
 		if open_up:
-			draw_rect(Rect2(px + 2.0, py + 1.0, TILE - 4.0, 2.0), Color(0, 0, 0, 0.30), true)
+			draw_rect(Rect2(px + 2.0, py + 1.0, TILE - 4.0, 2.4), Color(0, 0, 0, 0.34), true)
 			if glow_on:
-				draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.16), 6.0, true)
-			draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.88), 2.0, true)
+				draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0),
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.18), 6.0, true)
+			draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0),
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.92), 2.0, true)
 		if open_down:
 			if glow_on:
-				draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.07), 4.0, true)
-			draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 1.6, true)
+				draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0),
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+			draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0),
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
 		if open_left:
 			if glow_on:
-				draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.07), 4.0, true)
-			draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 1.6, true)
+				draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0),
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+			draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0),
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
 		if open_right:
 			if glow_on:
-				draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.07), 4.0, true)
-			draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 1.6, true)
+				draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0),
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+			draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0),
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
 		if open_up and open_left:
-			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + 9.0), Vector2(px + 2.0, py + 2.0), Vector2(px + 9.0, py + 2.0)]), Color(accent2.r, accent2.g, accent2.b, 0.85), 1.8, true)
+			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + 9.0), Vector2(px + 2.0, py + 2.0),
+				Vector2(px + 9.0, py + 2.0)]), Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, true)
 		if open_up and open_right:
-			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + 2.0), Vector2(px + TILE - 2.0, py + 2.0), Vector2(px + TILE - 2.0, py + 9.0)]), Color(accent2.r, accent2.g, accent2.b, 0.85), 1.8, true)
+			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + 2.0),
+				Vector2(px + TILE - 2.0, py + 2.0), Vector2(px + TILE - 2.0, py + 9.0)]),
+				Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, true)
 		if open_down and open_left:
-			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + TILE - 9.0), Vector2(px + 2.0, py + TILE - 2.0), Vector2(px + 9.0, py + TILE - 2.0)]), Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
+			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + TILE - 9.0),
+				Vector2(px + 2.0, py + TILE - 2.0), Vector2(px + 9.0, py + TILE - 2.0)]),
+				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
 		if open_down and open_right:
-			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + TILE - 2.0), Vector2(px + TILE - 2.0, py + TILE - 2.0), Vector2(px + TILE - 2.0, py + TILE - 9.0)]), Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
+			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + TILE - 2.0),
+				Vector2(px + TILE - 2.0, py + TILE - 2.0), Vector2(px + TILE - 2.0, py + TILE - 9.0)]),
+				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
 
 var level: Dictionary = {}
 var palette: Dictionary = {}

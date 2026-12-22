@@ -1,10 +1,11 @@
 extends Control
 ## Main menu built on the prepared reference artwork.
 ## World 1 is the clean light-blue sky / white clouds / white arch / ruins / platform
-## composition cropped from refs/IMG_20261222_193638.png; worlds 2-5 are the same
-## clean composition retinted with restrained cold palettes (assets/ui/menu_bg_w*.png).
-## The GRAVION wordmark is a transparent crop of the reference logo. No procedural
-## sky/cloud/arch/robot painting happens here any more.
+## composition from refs; worlds 2-5 are the same clean composition retinted with the
+## dark, distinct world palettes (steel+orange, teal lab, purple+acid, core blue/purple).
+## The sitting cape-wearing robot is split into cape/body/head PNG layers so it can
+## breathe, turn its head and flutter its cape live over the drifting clouds, birds and
+## particles. The GRAVION wordmark pulses gently. All animation is procedural here.
 
 const LOGO_TEX := preload("res://assets/ui/logo_gravion.png")
 const BG_TEX := [
@@ -14,6 +15,10 @@ const BG_TEX := [
 	preload("res://assets/ui/menu_bg_w4.png"),
 	preload("res://assets/ui/menu_bg_w5.png"),
 ]
+const ROBOT_CAPE_TEX := preload("res://assets/ui/menu_robot_cape.png")
+const ROBOT_BODY_TEX := preload("res://assets/ui/menu_robot_body.png")
+const ROBOT_HEAD_TEX := preload("res://assets/ui/menu_robot_head.png")
+const ROBOT_CROP := Rect2(700.0, 230.0, 580.0, 470.0)
 
 class GravionMenuButton:
 	extends Button
@@ -207,29 +212,59 @@ func _ready() -> void:
 	call_deferred("_play_intro")
 
 func _theme() -> Dictionary:
-	# Buttons stay white like the reference; only the small accent marker and the
-	# footer pick up a restrained world tint (no muddy brown/green clouds).
+	# White typography like the reference; the veil, cloud drift, birds, particles and
+	# accent marker follow the current world's distinct palette.
 	var th := {
 		"veil": Color("#06142e"), "accent": Color("#8fd2ff"), "accent2": Color("#d8f3ff"),
 		"ink": Color("#ffffff"), "ink_soft": Color("#dcecff"), "footer": Color("#c6dcf7"),
+		"cloud": Color("#ffffff"), "cloud_a": 0.11, "bird": Color(0.05, 0.12, 0.28, 0.48),
+		"particle": Color("#e8f6ff"), "robot_tint": Color(1.0, 1.0, 1.0),
 	}
 	match _world:
 		2:
-			th["accent"] = Color("#ffd39a")
-			th["accent2"] = Color("#ffe7c4")
-			th["footer"] = Color("#ffe3c8")
+			# Industrial: dark steel/smoke base, orange-yellow furnace accents.
+			th["veil"] = Color("#080a0d")
+			th["accent"] = Color("#ff8a2b")
+			th["accent2"] = Color("#ffd45c")
+			th["footer"] = Color("#ffe0b0")
+			th["cloud"] = Color("#c9d2de")
+			th["cloud_a"] = 0.055
+			th["bird"] = Color(1.0, 0.66, 0.28, 0.42)
+			th["particle"] = Color("#ffb85c")
+			th["robot_tint"] = Color(1.0, 0.94, 0.86)
 		3:
-			th["accent"] = Color("#84f0d8")
-			th["accent2"] = Color("#d2fff5")
+			# Science: dark blue-green base, cold turquoise-green/white light.
+			th["veil"] = Color("#031417")
+			th["accent"] = Color("#2ee6c8")
+			th["accent2"] = Color("#c8fff4")
 			th["footer"] = Color("#cdf8ee")
+			th["cloud"] = Color("#9fe8dc")
+			th["cloud_a"] = 0.055
+			th["bird"] = Color(0.72, 1.0, 0.95, 0.46)
+			th["particle"] = Color("#9dffea")
+			th["robot_tint"] = Color(0.86, 1.0, 0.96)
 		4:
-			th["accent"] = Color("#c5b1ff")
-			th["accent2"] = Color("#ece3ff")
-			th["footer"] = Color("#ded4ff")
+			# Infected: dark purple/black base, acid-green + crimson/magenta accents.
+			th["veil"] = Color("#0a0414")
+			th["accent"] = Color("#ff3d8f")
+			th["accent2"] = Color("#c6ff5c")
+			th["footer"] = Color("#f2d8ff")
+			th["cloud"] = Color("#8a4fc4")
+			th["cloud_a"] = 0.07
+			th["bird"] = Color(0.82, 1.0, 0.48, 0.44)
+			th["particle"] = Color("#d2ff6a")
+			th["robot_tint"] = Color(0.94, 0.82, 1.0)
 		5:
-			th["accent"] = Color("#9db9ff")
-			th["accent2"] = Color("#dfe9ff")
+			# Core: deep blue/purple base, blue/violet/magenta/white glow.
+			th["veil"] = Color("#030524")
+			th["accent"] = Color("#6d7bff")
+			th["accent2"] = Color("#f2ecff")
 			th["footer"] = Color("#d6e2ff")
+			th["cloud"] = Color("#8f86ff")
+			th["cloud_a"] = 0.065
+			th["bird"] = Color(0.86, 0.9, 1.0, 0.46)
+			th["particle"] = Color("#e6e1ff")
+			th["robot_tint"] = Color(0.82, 0.88, 1.0)
 	return th
 
 func _build_ui() -> void:
@@ -487,6 +522,82 @@ func _process(delta: float) -> void:
 	_parallax = _parallax.lerp(_parallax_target, clampf(delta * 2.4, 0.0, 1.0))
 	queue_redraw()
 
+func _draw_cloud_puff(c: Vector2, s: float, col: Color, a: float) -> void:
+	draw_circle(c + Vector2(-s * 0.62, s * 0.10), s * 0.34, Color(col.r, col.g, col.b, a * 0.72))
+	draw_circle(c + Vector2(s * 0.50, s * 0.14), s * 0.30, Color(col.r, col.g, col.b, a * 0.72))
+	draw_circle(c + Vector2(-s * 0.26, -s * 0.10), s * 0.42, Color(col.r, col.g, col.b, a * 0.88))
+	draw_circle(c + Vector2(s * 0.24, -s * 0.16), s * 0.48, Color(col.r, col.g, col.b, a))
+	draw_circle(c + Vector2(s * 0.70, s * 0.04), s * 0.30, Color(col.r, col.g, col.b, a * 0.90))
+
+func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
+	var col: Color = th["cloud"]
+	var base_a: float = float(th["cloud_a"])
+	var span := vp.x * 0.82
+	var left := vp.x * 0.24
+	# Two depth layers drift at different speeds with a subtle mouse parallax.
+	for i in range(7):
+		var depth := 0.55 + 0.45 * float(i % 3) / 2.0
+		var speed := 5.0 + float(i % 4) * 2.2
+		var drift := fposmod(float(i) * 0.163 * span + _t * speed, span)
+		var cx := left + drift - _parallax.x * 26.0 * depth
+		# wrap softly near the left edge of the cloud band
+		if cx < left - 80.0:
+			cx += span
+		var cy := vp.y * (0.06 + float(i % 5) * 0.085) + sin(_t * 0.21 + float(i) * 1.4) * 7.0
+		var cs := vp.y * (0.055 + float(i % 3) * 0.018) * depth
+		_draw_cloud_puff(Vector2(cx, cy), cs, col, base_a * depth)
+
+func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
+	var bird_col: Color = th["bird"]
+	var span := vp.x * 0.56
+	var left := vp.x * 0.32
+	for i in range(4):
+		var bx := left + fposmod(float(i) * 131.0 + _t * (11.0 + float(i) * 3.2), span)
+		var by := vp.y * (0.15 + float(i) * 0.045) + sin(_t * 0.62 + float(i) * 1.7) * 11.0
+		var flap := sin(_t * 5.2 + float(i) * 1.3) * 0.62
+		var s := 5.5 + float(i % 2) * 2.4
+		draw_polyline(PackedVector2Array([
+			Vector2(bx - s, by - s * 0.42 * flap), Vector2(bx, by + s * 0.12),
+			Vector2(bx + s, by - s * 0.50 * flap)
+		]), bird_col, 1.5, true)
+	var pcol: Color = th["particle"]
+	for i in range(18):
+		var px := left + fposmod(float(i) * 73.1 + sin(_t * 0.4 + float(i)) * 26.0
+			+ _t * (4.0 + float(i % 5) * 2.0), vp.x - left)
+		var py := fposmod(float(i) * 59.7 - _t * (7.0 + float(i % 4) * 3.0), vp.y)
+		var twinkle := 0.5 + 0.5 * sin(_t * 1.9 + float(i) * 2.1)
+		var a := 0.16 + 0.30 * twinkle
+		var r := 1.1 + float(i % 3) * 0.65
+		draw_circle(Vector2(px, py), r * 2.8, Color(pcol.r, pcol.g, pcol.b, a * 0.16))
+		draw_circle(Vector2(px, py), r, Color(pcol.r, pcol.g, pcol.b, a))
+
+func _draw_robot_layer(tex: Texture2D, dx: float, dy: float, cover: float,
+		pivot: Vector2, rot: float, offset: Vector2, modulate_col: Color) -> void:
+	var origin_screen := Vector2(dx, dy) + (pivot + offset) * cover
+	draw_set_transform(origin_screen, rot, Vector2(cover, cover))
+	var local_pos := ROBOT_CROP.position - pivot
+	draw_texture_rect(tex, Rect2(local_pos, ROBOT_CROP.size), false, modulate_col)
+
+func _draw_robot_layers(dx: float, dy: float, cover: float, th: Dictionary) -> void:
+	var tint: Color = th["robot_tint"]
+	var breath := sin(_t * 1.5)
+	var bob := Vector2(0.0, breath * 1.7)
+	# Cape flutters from the shoulders; layers overlap slightly so no seams open.
+	var cape_rot := sin(_t * 1.9) * 0.022 + sin(_t * 3.3 + 0.7) * 0.010
+	var cape_off := bob + Vector2(sin(_t * 2.3) * 1.3, -sin(_t * 1.7) * 0.9)
+	_draw_robot_layer(ROBOT_CAPE_TEX, dx, dy, cover, Vector2(1004.0, 396.0),
+		cape_rot, cape_off, tint)
+	# Torso breathes subtly around the hips.
+	var body_rot := sin(_t * 0.9) * 0.0035
+	_draw_robot_layer(ROBOT_BODY_TEX, dx, dy, cover, Vector2(902.0, 686.0),
+		body_rot, bob * 0.7, tint)
+	# Head turns gently and follows the pointer parallax a little.
+	var head_rot := sin(_t * 1.15) * 0.026 + _parallax.x * 0.030
+	var head_off := bob * 1.15 + Vector2(_parallax.x * 2.4, _parallax.y * 1.2)
+	_draw_robot_layer(ROBOT_HEAD_TEX, dx, dy, cover, Vector2(996.0, 398.0),
+		head_rot, head_off, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _draw() -> void:
 	var vp := size
 	if vp.x < 10.0:
@@ -511,6 +622,9 @@ func _draw() -> void:
 	var dx := (vp.x - dw) * 0.5 - _parallax.x * 10.0
 	var dy := (vp.y - dh) * 0.5 - _parallax.y * 7.0
 	draw_texture_rect(bg, Rect2(dx, dy, dw, dh), false)
+	_draw_drifting_clouds(vp, th)
+	_draw_robot_layers(dx, dy, cover, th)
+	_draw_birds_and_motes(vp, th)
 
 	# --- 2. clean left readability gradient (deep reference navy, no blobs) ---
 	var veil_w := minf(vp.x * 0.66, col_x + col_w + vp.x * 0.19)
@@ -531,15 +645,24 @@ func _draw() -> void:
 			Color(veil.r, veil.g, veil.b, 0.0), Color(veil.r, veil.g, veil.b, 0.0)
 		]))
 
-	# --- 3. reference wordmark (transparent crop of the real logo) ---
+	# --- 3. reference wordmark (transparent crop of the real logo), gently pulsing ---
 	var reveal_raw := clampf((_t - 0.02) / 0.50, 0.0, 1.0)
 	var reveal := 1.0 - pow(1.0 - reveal_raw, 3.0)
 	if reveal > 0.001:
+		var logo_pulse := 0.5 + 0.5 * sin(_t * 1.6)
 		var logo_pos := Vector2(col_x + 2.0, logo_top + (1.0 - reveal) * 10.0)
-		draw_texture_rect(LOGO_TEX, Rect2(logo_pos + Vector2(2.0, 3.0), Vector2(logo_w, logo_h)),
-			false, Color(0.0, 0.02, 0.08, 0.42 * reveal))
-		draw_texture_rect(LOGO_TEX, Rect2(logo_pos, Vector2(logo_w, logo_h)),
+		var logo_center := logo_pos + Vector2(logo_w, logo_h) * 0.5
+		var logo_s := 1.0 + 0.006 * logo_pulse
+		draw_set_transform(logo_center + Vector2(0.0, 2.0), 0.0, Vector2(logo_s, logo_s))
+		# soft accent halo behind the wordmark
+		draw_texture_rect(LOGO_TEX, Rect2(Vector2(-logo_w, -logo_h) * 0.5 - Vector2(logo_w * 0.028, logo_h * 0.028),
+			Vector2(logo_w * 1.056, logo_h * 1.056)), false,
+			Color(accent2.r, accent2.g, accent2.b, (0.08 + 0.12 * logo_pulse) * reveal))
+		draw_texture_rect(LOGO_TEX, Rect2(Vector2(-logo_w, -logo_h) * 0.5 + Vector2(2.0, 3.0),
+			Vector2(logo_w, logo_h)), false, Color(0.0, 0.02, 0.08, 0.42 * reveal))
+		draw_texture_rect(LOGO_TEX, Rect2(Vector2(-logo_w, -logo_h) * 0.5, Vector2(logo_w, logo_h)),
 			false, Color(1.0, 1.0, 1.0, reveal))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# --- 4. small world accent rule under the logo (matches the reference line) ---
 	var line_y := logo_top + logo_h + clampf(vp.y * 0.012, 4.0, 12.0)

@@ -7,16 +7,16 @@
    "desc_ru": "Повреждённые коридоры и первые гравитационные загадки.",
    "desc_en": "Damaged corridors and the first gravity puzzles.",
    "palette": {
-    "bg": "#a9d4ff",
-    "bg2": "#e4f3ff",
-    "wall": "#dcebfb",
-    "wall_edge": "#2f7fe6",
+    "bg": "#070a1c",
+    "bg2": "#121a44",
+    "wall": "#1a2450",
+    "wall_edge": "#4fb7ff",
     "accent": "#3d8bff",
     "accent2": "#66e0ff",
-    "glow": "#ffffff",
+    "glow": "#8fdcff",
     "hazard": "#ff4d7d",
-    "text": "#0e2347",
-    "panel": "#f1f8ffe0"
+    "text": "#e6f0ff",
+    "panel": "#0b1030d9"
    }
   },
   {
@@ -26,16 +26,16 @@
    "desc_ru": "Тяжёлые механизмы, конвейеры и раскалённые цеха.",
    "desc_en": "Heavy machinery, conveyors and scorching workshops.",
    "palette": {
-    "bg": "#28221d",
-    "bg2": "#5a3514",
-    "wall": "#463b32",
+    "bg": "#141110",
+    "bg2": "#241812",
+    "wall": "#2c2826",
     "wall_edge": "#ffb347",
     "accent": "#ff8a2b",
     "accent2": "#ffe066",
     "glow": "#ff6b35",
     "hazard": "#ff3b3b",
     "text": "#fff3e0",
-    "panel": "#241910d9"
+    "panel": "#140d08e6"
    }
   },
   {
@@ -45,16 +45,16 @@
    "desc_ru": "Лаборатории, экспериментальные установки и порталы.",
    "desc_en": "Laboratories, experimental rigs and portals.",
    "palette": {
-    "bg": "#a8e9de",
-    "bg2": "#e8fffa",
-    "wall": "#dff8f2",
-    "wall_edge": "#129b8d",
-    "accent": "#16b5a2",
-    "accent2": "#7dffea",
-    "glow": "#d6fff8",
+    "bg": "#04141a",
+    "bg2": "#092a2c",
+    "wall": "#103236",
+    "wall_edge": "#4fe8d0",
+    "accent": "#1fd6b8",
+    "accent2": "#a8fff0",
+    "glow": "#e8fffb",
     "hazard": "#ff5d73",
-    "text": "#063a36",
-    "panel": "#f0fffbdc"
+    "text": "#dcfff9",
+    "panel": "#06181cd9"
    }
   },
   {
@@ -64,16 +64,16 @@
    "desc_ru": "Нестабильная энергия и кислотные системы защиты.",
    "desc_en": "Unstable energy and acid-green defense systems.",
    "palette": {
-    "bg": "#14061f",
-    "bg2": "#37104d",
-    "wall": "#332048",
+    "bg": "#0c0416",
+    "bg2": "#220a36",
+    "wall": "#2a1742",
     "wall_edge": "#b6ff4a",
-    "accent": "#9dff3c",
-    "accent2": "#d4ff72",
+    "accent": "#a8ff3e",
+    "accent2": "#ff4d9a",
     "glow": "#b24dff",
     "hazard": "#ff2e55",
     "text": "#f5ffe9",
-    "panel": "#1d0f2ccc"
+    "panel": "#1d0f2ce6"
    }
   },
   {
@@ -83,16 +83,16 @@
    "desc_ru": "Финальные испытания и центральный искусственный интеллект.",
    "desc_en": "Final trials and the central artificial intelligence.",
    "palette": {
-    "bg": "#070b2e",
-    "bg2": "#201268",
-    "wall": "#2b2472",
-    "wall_edge": "#9c97ff",
-    "accent": "#6d5dff",
-    "accent2": "#e6e1ff",
+    "bg": "#050828",
+    "bg2": "#19105a",
+    "wall": "#231d68",
+    "wall_edge": "#b07cff",
+    "accent": "#5d6bff",
+    "accent2": "#f0ebff",
     "glow": "#ffffff",
     "hazard": "#ff2e55",
     "text": "#f2efff",
-    "panel": "#0e1046cc"
+    "panel": "#0a0c3ad9"
    }
   }
  ]

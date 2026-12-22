@@ -23,9 +23,9 @@ const GLASS_CARD := Color(0.050, 0.078, 0.195, 0.62)
 const GLASS_CARD_HOVER := Color(0.085, 0.130, 0.310, 0.78)
 
 const WORLD_DEFAULT := {
-	"bg": "#a9d4ff", "bg2": "#e4f3ff", "wall": "#dcebfb", "wall_edge": "#2f7fe6",
-	"accent": "#3d8bff", "accent2": "#66e0ff", "glow": "#ffffff",
-	"hazard": "#ff4d7d", "text": "#0e2347", "panel": "#f1f8ffe0"
+	"bg": "#070a1c", "bg2": "#121a44", "wall": "#1a2450", "wall_edge": "#4fb7ff",
+	"accent": "#3d8bff", "accent2": "#66e0ff", "glow": "#8fdcff",
+	"hazard": "#ff4d7d", "text": "#e6f0ff", "panel": "#0b1030d9"
 }
 
 static func palette(world: int) -> Dictionary:
