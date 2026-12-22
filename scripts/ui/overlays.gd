@@ -1,33 +1,38 @@
 class_name Overlays
 extends RefCounted
 ## Modal overlays: pause, results, boss intro, story records, final ending, confirms.
+## Unified dark glass sci-fi style (indigo/violet/cyan glass, custom neon buttons).
 
-static func _make_layer(parent: Node, dim := Color(0.02, 0.03, 0.10, 0.72)) -> Dictionary:
+static func _make_layer(parent: Node, dim := 0.80, accent := UITheme.ACCENT_VIOLET, width := 580.0) -> Dictionary:
 	var layer := CanvasLayer.new()
 	layer.layer = 60
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	parent.add_child(layer)
-	var dimmer := ColorRect.new()
-	dimmer.color = dim
-	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dimmer.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(dimmer)
+	var bg := UIBackdrop.new()
+	bg.overlay_mode = true
+	bg.dim_alpha = dim
+	bg.accent = accent
+	bg.accent2 = UITheme.ACCENT_CYAN
+	layer.add_child(bg)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.light_panel_style())
-	panel.custom_minimum_size = Vector2(560, 0)
+	panel.add_theme_stylebox_override("panel", UITheme.glass_panel_style(accent, 22))
+	panel.custom_minimum_size = Vector2(width, 0.0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 26)
-	margin.add_theme_constant_override("margin_right", 26)
-	margin.add_theme_constant_override("margin_top", 22)
-	margin.add_theme_constant_override("margin_bottom", 22)
+	margin.add_theme_constant_override("margin_left", 28)
+	margin.add_theme_constant_override("margin_right", 28)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
 	panel.add_child(margin)
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
 	margin.add_child(vbox)
+	UITheme.fade_in(panel, 0.0, 0.22)
 	return {"layer": layer, "vbox": vbox, "panel": panel}
 
 static func _close(layer: CanvasLayer) -> void:
@@ -39,18 +44,34 @@ static func _close_and_call(layer: CanvasLayer, cb: Callable) -> void:
 	if cb.is_valid():
 		cb.call()
 
-static func _title(vbox: VBoxContainer, text: String) -> Label:
-	var l := UITheme.label(text, 30, UITheme.TEXT_LIGHT)
+static func _tag(vbox: VBoxContainer, text: String, color := UITheme.ACCENT_CYAN) -> Label:
+	var l := UITheme.label(text, 12, Color(color.r, color.g, color.b, 0.90))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(l)
 	return l
 
-static func _body(vbox: VBoxContainer, text: String, size := 18) -> Label:
-	var l := UITheme.label(text, size, UITheme.TEXT_LIGHT)
+static func _accent_line(vbox: VBoxContainer, accent: Color) -> void:
+	var line := ColorRect.new()
+	line.color = Color(accent.r, accent.g, accent.b, 0.42)
+	line.custom_minimum_size = Vector2(0, 1)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(line)
+
+static func _title(vbox: VBoxContainer, text: String, accent := UITheme.ACCENT_CYAN, color := UITheme.TEXT_WHITE) -> Label:
+	var l := UITheme.label(text, 30, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(500, 0)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	vbox.add_child(l)
+	_accent_line(vbox, accent)
+	return l
+
+static func _body(vbox: VBoxContainer, text: String, size := 18, color := UITheme.TEXT_LIGHT, width := 500.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := UITheme.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(width, 0)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = align
 	vbox.add_child(l)
 	return l
 
@@ -61,19 +82,25 @@ static func _button_row(vbox: VBoxContainer) -> HBoxContainer:
 	vbox.add_child(row)
 	return row
 
-static func _button(text: String, primary := false) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(150, 46)
-	UITheme.apply_button(b, primary)
+static func _button(text: String, primary := false, variant := "", icon := "") -> NeonButton:
+	var b := NeonButton.new()
+	b.label_text = text
+	b.variant = variant if variant != "" else ("primary" if primary else "glass")
+	b.icon_kind = icon
+	b.font_size = 17
+	b.accent = UITheme.ACCENT_VIOLET
+	b.accent2 = UITheme.ACCENT_CYAN
+	b.custom_minimum_size = Vector2(160, 50)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return b
 
 static func confirm(parent: Node, title: String, text: String, on_yes: Callable, yes_text := "", no_text := "") -> CanvasLayer:
-	var ui := _make_layer(parent)
+	var ui := _make_layer(parent, 0.80, UITheme.ACCENT_VIOLET, 560.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
-	_title(vbox, title)
-	_body(vbox, text)
+	_tag(vbox, "GRAVION // ПОДТВЕРЖДЕНИЕ", UITheme.ACCENT_CYAN)
+	_title(vbox, title, UITheme.ACCENT_VIOLET)
+	_body(vbox, text, 17, Color(0.80, 0.88, 1.0, 0.92), 486.0)
 	var row := _button_row(vbox)
 	var yes := _button(yes_text if yes_text != "" else GameState.txt("Подтвердить", "Confirm"), true)
 	var no := _button(no_text if no_text != "" else GameState.txt("Отмена", "Cancel"))
@@ -84,11 +111,12 @@ static func confirm(parent: Node, title: String, text: String, on_yes: Callable,
 	return layer
 
 static func failure(parent: Node, text: String, on_retry: Callable, on_menu: Callable) -> CanvasLayer:
-	var ui := _make_layer(parent)
+	var ui := _make_layer(parent, 0.82, UITheme.DANGER, 560.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
-	_title(vbox, GameState.txt("Сбой системы", "System Failure"))
-	_body(vbox, text)
+	_tag(vbox, "GRAVION // СИСТЕМНЫЙ СБОЙ", UITheme.DANGER)
+	_title(vbox, GameState.txt("Сбой системы", "System Failure"), UITheme.DANGER, Color(1.0, 0.86, 0.92, 0.98))
+	_body(vbox, text, 17, Color(0.84, 0.88, 1.0, 0.92), 486.0)
 	var row := _button_row(vbox)
 	var retry := _button(GameState.txt("Перезапуск", "Retry"), true)
 	var menu := _button(GameState.txt("В меню", "Menu"))
@@ -99,51 +127,83 @@ static func failure(parent: Node, text: String, on_retry: Callable, on_menu: Cal
 	return layer
 
 static func pause_menu(parent: Node, on_resume: Callable, on_restart: Callable, on_menu: Callable) -> CanvasLayer:
-	var ui := _make_layer(parent)
+	var ui := _make_layer(parent, 0.78, UITheme.ACCENT_VIOLET, 560.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
-	_title(vbox, GameState.txt("Пауза", "Paused"))
-	_body(vbox, GameState.txt("Гравитация ждёт. Выберите действие.", "Gravity waits. Choose an action."), 17)
-	var resume := _button(GameState.txt("Продолжить", "Resume"), true)
-	var restart := _button(GameState.txt("Заново", "Restart"))
-	var menu := _button(GameState.txt("В меню", "Main Menu"))
+	_tag(vbox, "GRAVION // ПАУЗА", UITheme.ACCENT_CYAN)
+	_title(vbox, GameState.txt("Пауза", "Paused"), UITheme.ACCENT_VIOLET)
+	var sub := _body(vbox, GameState.txt("Гравитация ждёт. Выберите действие.", "Gravity waits. Choose an action."), 16, Color(0.72, 0.82, 0.98, 0.86), 486.0, HORIZONTAL_ALIGNMENT_CENTER)
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var resume := _button(GameState.txt("Продолжить", "Resume"), true, "", "play")
+	var restart := _button(GameState.txt("Заново", "Restart"), false, "glass", "reset")
+	var menu := _button(GameState.txt("В меню", "Main Menu"), false, "glass")
 	for b in [resume, restart, menu]:
-		b.custom_minimum_size = Vector2(360, 48)
-		vbox.add_child(b)
+		var nb: NeonButton = b
+		nb.custom_minimum_size = Vector2(420, 54)
+		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if nb.icon_kind != "":
+			nb.align_left = true
+		vbox.add_child(nb)
 	resume.pressed.connect(_close_and_call.bind(layer, on_resume))
 	restart.pressed.connect(_close_and_call.bind(layer, on_restart))
 	menu.pressed.connect(_close_and_call.bind(layer, on_menu))
+	var hint := UITheme.label("Esc / P — " + GameState.txt("продолжить", "resume"), 13, Color(0.58, 0.70, 0.92, 0.70))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(hint)
 	return layer
 
+static func _add_stat(grid: GridContainer, caption: String, value: String, accent: Color) -> void:
+	var cell := VBoxContainer.new()
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cell.add_theme_constant_override("separation", 3)
+	var val := UITheme.label(value, 24, accent)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.add_child(val)
+	var cap := UITheme.label(caption, 12, Color(0.68, 0.79, 0.96, 0.78))
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cap.custom_minimum_size = Vector2(140, 0)
+	cell.add_child(cap)
+	grid.add_child(cell)
+
 static func results(parent: Node, level: Dictionary, stats: Dictionary, on_next: Callable, on_replay: Callable, on_menu: Callable) -> CanvasLayer:
-	var ui := _make_layer(parent)
+	var ui := _make_layer(parent, 0.80, UITheme.ACCENT_CYAN, 620.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
-	_title(vbox, GameState.txt("Уровень пройден!", "Level Complete!"))
-	var name_label := UITheme.label(str(level.get("name_ru" if is_ru else "name_en", "")), 20, UITheme.TEXT_MUTED)
+	_tag(vbox, "GRAVION // РЕЗУЛЬТАТ", UITheme.ACCENT_CYAN)
+	_title(vbox, GameState.txt("Уровень пройден!", "Level Complete!"), UITheme.ACCENT_CYAN)
+	var name_label := UITheme.label(str(level.get("name_ru" if is_ru else "name_en", "")), 19, UITheme.TEXT_MUTED)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(name_label)
 	var deaths := int(stats.get("deaths", 0))
 	var stars := 3 if deaths == 0 else (2 if deaths <= 1 else 1)
-	var stars_label := UITheme.label("★ ★ ★".substr(0, stars * 2 - 1) if stars > 0 else "★", 32, UITheme.GOLD)
-	stars_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(stars_label)
+	var star_row := HBoxContainer.new()
+	star_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	star_row.add_theme_constant_override("separation", 14)
+	for si in range(3):
+		var star_lbl := UITheme.label("★" if (3 - si) <= stars else "☆", 34, UITheme.GOLD if (3 - si) <= stars else Color(0.46, 0.55, 0.78, 0.55))
+		star_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		star_row.add_child(star_lbl)
+	vbox.add_child(star_row)
 	var cols_found := int(stats.get("collectibles_found", 0))
 	var cols_total := int(stats.get("collectibles_total", 0))
 	var time_s := float(stats.get("time", 0.0))
 	var mins := int(time_s) / 60
 	var secs := int(time_s) % 60
-	var info := "%s  %02d:%02d\n%s  %d / %d\n%s  %d" % [
-		GameState.txt("Время:", "Time:"), mins, secs,
-		GameState.txt("Находки:", "Collectibles:"), cols_found, cols_total,
-		GameState.txt("Свайпов гравитации:", "Gravity swipes:"), int(stats.get("swipes", 0))
-	]
-	var body := _body(vbox, info, 19)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var stats_card := PanelContainer.new()
+	stats_card.add_theme_stylebox_override("panel", UITheme.glass_card_style(UITheme.ACCENT_VIOLET, 16, false))
+	vbox.add_child(stats_card)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 16)
+	stats_card.add_child(grid)
+	_add_stat(grid, GameState.txt("Время", "Time"), "%02d:%02d" % [mins, secs], UITheme.TEXT_WHITE)
+	_add_stat(grid, GameState.txt("Находки", "Collectibles"), "%d / %d" % [cols_found, cols_total], UITheme.ACCENT_CYAN)
+	_add_stat(grid, GameState.txt("Свайпов гравитации", "Gravity swipes"), "%d" % int(stats.get("swipes", 0)), Color(0.80, 0.68, 1.0, 0.98))
 	if bool(stats.get("secret_unlocked", false)):
-		var secret_lbl := UITheme.label(GameState.txt("Открыта секретная комната!", "A secret room is unlocked!"), 18, UITheme.ACCENT_VIOLET)
+		var secret_lbl := UITheme.label(GameState.txt("Открыта секретная комната!", "A secret room is unlocked!"), 17, UITheme.ACCENT_CYAN)
 		secret_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(secret_lbl)
 	var row := _button_row(vbox)
@@ -160,43 +220,45 @@ static func results(parent: Node, level: Dictionary, stats: Dictionary, on_next:
 	return layer
 
 static func boss_intro(parent: Node, level: Dictionary, on_start: Callable) -> CanvasLayer:
-	var ui := _make_layer(parent, Color(0.04, 0.02, 0.10, 0.86))
+	var ui := _make_layer(parent, 0.86, UITheme.ACCENT_VIOLET, 600.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
 	var boss: Dictionary = level.get("boss", {})
 	var rec := GameState.get_record("boss_%d" % int(level.get("id", 20)))
-	_title(vbox, GameState.txt("БОСС", "BOSS"))
-	var name_lbl := UITheme.label(str(boss.get("name_ru" if is_ru else "name_en", "")), 34, UITheme.TEXT_LIGHT)
+	_tag(vbox, "GRAVION // БОСС", UITheme.DANGER)
+	var name_lbl := UITheme.label(str(boss.get("name_ru" if is_ru else "name_en", "")), 34, Color(0.95, 0.92, 1.0, 0.99))
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(name_lbl)
-	var desc := UITheme.label(str(rec.get("text_ru" if is_ru else "text_en", "")), 17, UITheme.TEXT_MUTED)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.custom_minimum_size = Vector2(520, 0)
-	vbox.add_child(desc)
+	_accent_line(vbox, UITheme.ACCENT_VIOLET)
+	var desc_text := str(rec.get("text_ru" if is_ru else "text_en", ""))
+	if desc_text != "":
+		_body(vbox, desc_text, 16, Color(0.78, 0.86, 1.0, 0.90), 526.0)
+	var hint_card := PanelContainer.new()
+	hint_card.add_theme_stylebox_override("panel", UITheme.glass_card_style(UITheme.ACCENT_CYAN, 14, false))
+	vbox.add_child(hint_card)
 	var hint := UITheme.label(GameState.txt(
 		"Цель: коснитесь всех энергетических ядер босса, уклоняясь от атак, затем доберитесь до выхода.",
-		"Goal: touch all boss energy cores while dodging attacks, then reach the exit."), 17, UITheme.TEXT_LIGHT)
+		"Goal: touch all boss energy cores while dodging attacks, then reach the exit."), 16, Color(0.86, 0.94, 1.0, 0.95))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(520, 0)
-	vbox.add_child(hint)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint_card.add_child(hint)
 	var row := _button_row(vbox)
-	var start := _button(GameState.txt("Начать бой", "Start Battle"), true)
+	var start := _button(GameState.txt("Начать бой", "Start Battle"), true, "", "play")
 	row.add_child(start)
 	start.pressed.connect(_close_and_call.bind(layer, on_start))
 	return layer
 
 static func story_popup(parent: Node, record: Dictionary, on_close: Callable, already_viewed := false) -> CanvasLayer:
-	var ui := _make_layer(parent)
+	var ui := _make_layer(parent, 0.78, UITheme.ACCENT_VIOLET, 600.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
-	var kind_label := UITheme.label(GameState.txt("ЗАПИСЬ СТАНЦИИ", "STATION LOG"), 14, UITheme.TEXT_MUTED)
-	kind_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(kind_label)
-	_title(vbox, str(record.get("title_ru" if is_ru else "title_en", "")))
-	_body(vbox, str(record.get("text_ru" if is_ru else "text_en", "")), 18)
+	_tag(vbox, GameState.txt("ЗАПИСЬ СТАНЦИИ", "STATION LOG"), UITheme.ACCENT_CYAN)
+	_title(vbox, str(record.get("title_ru" if is_ru else "title_en", "")), UITheme.ACCENT_VIOLET)
+	_body(vbox, str(record.get("text_ru" if is_ru else "text_en", "")), 18, Color(0.86, 0.92, 1.0, 0.94), 526.0)
 	var row := _button_row(vbox)
 	var close := _button(GameState.txt("Закрыть", "Close"), true)
 	row.add_child(close)
@@ -208,17 +270,14 @@ static func story_popup(parent: Node, record: Dictionary, on_close: Callable, al
 	return layer
 
 static func ending(parent: Node, on_close: Callable) -> CanvasLayer:
-	var ui := _make_layer(parent, Color(0.0, 0.0, 0.0, 0.95))
+	var ui := _make_layer(parent, 0.94, UITheme.ACCENT_VIOLET, 600.0)
 	var layer: CanvasLayer = ui["layer"]
 	var vbox: VBoxContainer = ui["vbox"]
-	ui["panel"].add_theme_stylebox_override("panel", UITheme.style(Color(0.03, 0.04, 0.09, 0.96), Color(0.6, 0.55, 1.0, 0.5), 18, 2))
 	var rec := GameState.get_record("final")
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
-	_title(vbox, str(rec.get("title_ru" if is_ru else "title_en", "Тишина ядра")))
-	var l := UITheme.label(str(rec.get("text_ru" if is_ru else "text_en", "")), 18, UITheme.TEXT_WHITE)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(540, 0)
-	vbox.add_child(l)
+	_tag(vbox, "GRAVION // ФИНАЛ", UITheme.ACCENT_CYAN)
+	_title(vbox, str(rec.get("title_ru" if is_ru else "title_en", "Тишина ядра")), UITheme.ACCENT_VIOLET)
+	_body(vbox, str(rec.get("text_ru" if is_ru else "text_en", "")), 18, Color(0.90, 0.95, 1.0, 0.96), 526.0)
 	var row := _button_row(vbox)
 	var close := _button(GameState.txt("В главное меню", "To Main Menu"), true)
 	row.add_child(close)

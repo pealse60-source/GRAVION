@@ -56,20 +56,33 @@ func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityControl
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_pause_btn = Button.new()
-	_pause_btn.text = "II"
-	_pause_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	_pause_btn.focus_mode = Control.FOCUS_NONE
-	_style_hud_button(_pause_btn)
-	_pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
+	var pal_c := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
+	var p_accent := UITheme.col(pal_c, "accent")
+	var p_accent2 := UITheme.col(pal_c, "accent2")
+	var pb := NeonButton.new()
+	pb.label_text = "II"
+	pb.variant = "glass"
+	pb.accent = p_accent
+	pb.accent2 = p_accent2
+	pb.font_size = 20
+	pb.mouse_filter = Control.MOUSE_FILTER_STOP
+	pb.focus_mode = Control.FOCUS_NONE
+	pb.pressed.connect(func() -> void: pause_pressed.emit())
+	_pause_btn = pb
 	add_child(_pause_btn)
-	_hint_btn = Button.new()
-	_hint_btn.text = "?"
-	_hint_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	_hint_btn.focus_mode = Control.FOCUS_NONE
-	_style_hud_button(_hint_btn)
-	_hint_btn.pressed.connect(func() -> void: hint_pressed.emit())
+	_pause_btn.focus_mode = Control.FOCUS_NONE
+	var hb := NeonButton.new()
+	hb.label_text = "?"
+	hb.variant = "glass"
+	hb.accent = p_accent
+	hb.accent2 = p_accent2
+	hb.font_size = 22
+	hb.mouse_filter = Control.MOUSE_FILTER_STOP
+	hb.focus_mode = Control.FOCUS_NONE
+	hb.pressed.connect(func() -> void: hint_pressed.emit())
+	_hint_btn = hb
 	add_child(_hint_btn)
+	_hint_btn.focus_mode = Control.FOCUS_NONE
 	collectibles_total = level_data.get("collectibles", []).size()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -98,9 +111,13 @@ func _layout() -> void:
 	_pause_btn.size = bsz
 	_pause_btn.position = Vector2(vp.x - bsz.x - 18 * s, 16 * s)
 	_pause_btn.add_theme_font_size_override("font_size", int(19 * s))
+	if _pause_btn is NeonButton:
+		(_pause_btn as NeonButton).font_size = int(19 * s)
 	_hint_btn.size = bsz
 	_hint_btn.position = Vector2(vp.x - bsz.x * 2.0 - 28 * s, 16 * s)
 	_hint_btn.add_theme_font_size_override("font_size", int(22 * s))
+	if _hint_btn is NeonButton:
+		(_hint_btn as NeonButton).font_size = int(22 * s)
 	_hint_btn.visible = not bool(GameState.settings.get("hide_optional", false))
 	_update_arrow_rects()
 	queue_redraw()
