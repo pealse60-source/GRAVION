@@ -72,3 +72,6 @@ HUD / Overlays ◄── сигналы ────────────┤
 
 ## Проверки без Godot
 В Termux Godot CLI отсутствует. Статические проверки: `tools/validate_project.py` (структура, JSON, ссылки, баланс скобок GDScript, наличие autoload-скриптов, ассеты) и `tools/verify_levels.py` (BFS-решатель гравитационных комнат: достижимость выхода/целей/коллекций для всех 150+15+10 уровней).
+
+## Контрольный прогон NIGHT_1
+Все пункты `NIGHT_1_MENU_HUD_CHAR.md` реализованы в модулях `main_menu.gd`, `robot.gd`, `hud.gd`, `overlays.gd` и `level_manager.gd`; ассеты меню и кадр моргания готовятся `tools/prepare_reference_assets.py`. Статические проверки (`tools/validate_project.py`, `tools/verify_levels.py`, `gdparse`) проходят; подробности — в `TASK_LOG.md` и `KNOWN_ISSUES.md` (п. 17).
