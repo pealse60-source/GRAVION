@@ -19,6 +19,7 @@ class RoomArt:
 	var palette: Dictionary = {}
 	var grid: Array = []
 	var stars: Array = []
+	var world := 1
 	const TILE := 36.0
 	const COLS := 32
 	const ROWS := 18
@@ -43,40 +44,17 @@ class RoomArt:
 		var glow_on := bool(GameState.settings.get("glow", true))
 		var room_size := Vector2(COLS * TILE, ROWS * TILE)
 
-		# --- deep space / station backdrop ---
-		draw_rect(Rect2(Vector2.ZERO, room_size), bg, true)
-		for i in range(14):
-			var t := float(i) / 14.0
-			var band := Rect2(0, t * room_size.y, room_size.x, room_size.y / 14.0 + 1.0)
-			draw_rect(band, Color(bg2.r, bg2.g, bg2.b, 0.08 + 0.26 * (1.0 - t)))
-		if glow_on:
-			draw_circle(Vector2(room_size.x * 0.74, room_size.y * 0.24), 250.0, Color(accent.r, accent.g, accent.b, 0.06))
-			draw_circle(Vector2(room_size.x * 0.22, room_size.y * 0.74), 220.0, Color(edge.r, edge.g, edge.b, 0.045))
-			draw_circle(Vector2(room_size.x * 0.50, room_size.y * 0.52), 330.0, Color(accent2.r, accent2.g, accent2.b, 0.025))
-		var far := wall.darkened(0.34)
-		for i in range(9):
-			var bx := room_size.x * (0.06 + float(i) * 0.112)
-			var bw := 38.0 + float((i * 13) % 4) * 12.0
-			var bh := 90.0 + float((i * 47) % 190)
-			var by := room_size.y - bh
-			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.55))
-			draw_rect(Rect2(bx, by, 2.0, bh), Color(edge.r, edge.g, edge.b, 0.10))
-			for j in range(int(bh / 34.0)):
-				var wy := by + 14.0 + float(j) * 30.0
-				var lit := (i * 5 + j * 3) % 5 == 0
-				var wc := Color(accent2.r, accent2.g, accent2.b, 0.22) if lit else Color(0, 0, 0, 0.16)
-				draw_rect(Rect2(bx + 9.0, wy, bw - 18.0, 3.0), wc)
-		draw_arc(Vector2(room_size.x * 0.64, room_size.y * 0.42), 270.0, PI * 0.12, PI * 0.88, 48, Color(edge.r, edge.g, edge.b, 0.055), 8.0, true)
-		for st in stars:
-			draw_circle(st["p"], st["r"], Color(0.8, 0.86, 1.0, st["a"]))
+		_draw_backdrop(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+
+		# --- subtle world grid over the backdrop, under the walls ---
 		for x in range(0, COLS + 1, 4):
-			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge.r, edge.g, edge.b, 0.030), 1.0)
+			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge.r, edge.g, edge.b, 0.040), 1.0)
 		for y in range(0, ROWS + 1, 4):
-			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge.r, edge.g, edge.b, 0.030), 1.0)
+			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge.r, edge.g, edge.b, 0.040), 1.0)
 		for x in range(1, COLS):
-			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge.r, edge.g, edge.b, 0.012), 1.0)
+			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge.r, edge.g, edge.b, 0.016), 1.0)
 		for y in range(1, ROWS):
-			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge.r, edge.g, edge.b, 0.012), 1.0)
+			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge.r, edge.g, edge.b, 0.016), 1.0)
 
 		# --- detailed wall panels ---
 		for y in range(grid.size()):
@@ -85,6 +63,214 @@ class RoomArt:
 				if row[x] != "#":
 					continue
 				_draw_wall_tile(x, y, x * TILE, y * TILE, wall, edge, accent, accent2, glow_on)
+
+	func _soft_glow(c: Vector2, r: float, col: Color, steps := 5) -> void:
+		for i in range(steps, 0, -1):
+			var k := float(i) / float(steps)
+			draw_circle(c, r * (0.35 + 0.65 * k), Color(col.r, col.g, col.b, col.a / float(steps)))
+
+	func _room_cloud(c: Vector2, s: float, col: Color, shade: Color, a: float) -> void:
+		draw_circle(c + Vector2(-s * 0.55, s * 0.10), s * 0.34, Color(shade.r, shade.g, shade.b, a * 0.85))
+		draw_circle(c + Vector2(s * 0.45, s * 0.10), s * 0.28, Color(shade.r, shade.g, shade.b, a * 0.85))
+		draw_circle(c + Vector2(-s * 0.25, -s * 0.12), s * 0.42, Color(col.r, col.g, col.b, a))
+		draw_circle(c + Vector2(s * 0.22, -s * 0.18), s * 0.48, Color(col.r, col.g, col.b, a))
+		draw_circle(c + Vector2(s * 0.65, s * 0.02), s * 0.30, Color(col.r, col.g, col.b, a * 0.96))
+
+	func _draw_backdrop(room_size: Vector2, bg: Color, bg2: Color, wall: Color, edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		# vertical sky/atmosphere gradient
+		for i in range(18):
+			var k := float(i) / 17.0
+			var c := bg.lerp(bg2, smoothstep(0.0, 1.0, k))
+			draw_rect(Rect2(0.0, room_size.y * k, room_size.x, room_size.y / 17.0 + 1.0), c)
+		match world:
+			1:
+				_draw_backdrop_w1(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+			3:
+				_draw_backdrop_w3(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+			2:
+				_draw_backdrop_w2(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+			4:
+				_draw_backdrop_w4(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+			_:
+				_draw_backdrop_w5(room_size, bg, bg2, wall, edge, accent, accent2, glow_on)
+
+	func _draw_backdrop_w1(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge: Color, _accent: Color, accent2: Color, glow_on: bool) -> void:
+		var white := Color(1.0, 1.0, 1.0)
+		var shade := wall.lerp(edge, 0.22)
+		if glow_on:
+			_soft_glow(Vector2(room_size.x * 0.74, room_size.y * 0.20), 250.0, Color(1.0, 1.0, 1.0, 0.28), 5)
+		draw_circle(Vector2(room_size.x * 0.74, room_size.y * 0.20), 42.0, Color(1.0, 1.0, 1.0, 0.62))
+		for i in range(7):
+			var cx := room_size.x * (0.08 + float(i) * 0.145)
+			var cy := room_size.y * (0.13 + float((i * 37) % 6) * 0.115)
+			var cs := 34.0 + float((i * 17) % 4) * 13.0
+			_room_cloud(Vector2(cx, cy), cs, white, shade, 0.62)
+		# distant white ruin arch and floating islands
+		var arch_c := Vector2(room_size.x * 0.57, room_size.y * 0.50)
+		var arch_r := 116.0
+		draw_arc(arch_c, arch_r, PI * 0.96, PI * 2.04, 38, Color(shade.r, shade.g, shade.b, 0.55), 20.0, true)
+		draw_arc(arch_c, arch_r, PI * 0.96, PI * 2.04, 38, Color(1.0, 1.0, 1.0, 0.88), 14.0, true)
+		draw_arc(arch_c, arch_r - 12.0, PI * 1.02, PI * 1.98, 32, Color(accent2.r, accent2.g, accent2.b, 0.30), 2.0, true)
+		var far := shade.darkened(0.10)
+		for i in range(8):
+			var bx := room_size.x * (0.04 + float(i) * 0.13)
+			var bw := 30.0 + float((i * 11) % 4) * 11.0
+			var bh := 70.0 + float((i * 43) % 5) * 24.0
+			var by := room_size.y - bh
+			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.42))
+			draw_rect(Rect2(bx, by, bw, 4.0), Color(white.r, white.g, white.b, 0.58))
+			draw_line(Vector2(bx + bw * 0.5, by), Vector2(bx + bw * 0.5, by - 13.0), Color(white.r, white.g, white.b, 0.42), 2.0, true)
+		if glow_on:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(room_size.x * 0.50, 0.0), Vector2(room_size.x * 0.78, 0.0),
+				Vector2(room_size.x * 0.62, room_size.y), Vector2(room_size.x * 0.26, room_size.y)
+			]), Color(1.0, 1.0, 1.0, 0.08))
+
+	func _draw_backdrop_w2(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, _edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		var far := wall.darkened(0.42)
+		var steel := wall.darkened(0.18)
+		if glow_on:
+			_soft_glow(Vector2(room_size.x * 0.62, room_size.y * 0.82), 300.0, Color(accent.r, accent.g, accent.b, 0.26), 6)
+			_soft_glow(Vector2(room_size.x * 0.14, room_size.y * 0.30), 190.0, Color(accent2.r, accent2.g, accent2.b, 0.12), 4)
+		# gantry beams and steel supports
+		draw_rect(Rect2(0.0, room_size.y * 0.24, room_size.x, 10.0), Color(steel.r, steel.g, steel.b, 0.72))
+		draw_rect(Rect2(0.0, room_size.y * 0.24, room_size.x, 2.0), Color(accent2.r, accent2.g, accent2.b, 0.35))
+		for i in range(6):
+			var gx := room_size.x * (0.08 + float(i) * 0.17)
+			draw_line(Vector2(gx, room_size.y * 0.24), Vector2(gx, room_size.y), Color(steel.r, steel.g, steel.b, 0.55), 5.0, true)
+			draw_line(Vector2(gx - 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, true)
+			draw_line(Vector2(gx + 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, true)
+		# smokestacks and machinery silhouettes
+		for i in range(6):
+			var sx := room_size.x * (0.06 + float(i) * 0.16)
+			var sh := 120.0 + float((i * 53) % 5) * 32.0
+			var sw := 34.0 + float(i % 3) * 8.0
+			var sy := room_size.y - sh
+			draw_rect(Rect2(sx, sy, sw, sh), Color(far.r, far.g, far.b, 0.74))
+			draw_rect(Rect2(sx - 5.0, sy - 7.0, sw + 10.0, 9.0), Color(steel.r, steel.g, steel.b, 0.82))
+			for j in range(3):
+				var py := sy + 24.0 + float(j) * 38.0
+				draw_rect(Rect2(sx + 7.0, py, sw - 14.0, 4.0), Color(accent.r, accent.g, accent.b, 0.34))
+		# slow industrial gear silhouette
+		var gc := Vector2(room_size.x * 0.84, room_size.y * 0.62)
+		var gr := 82.0
+		draw_arc(gc, gr, 0.0, TAU, 30, Color(accent.r, accent.g, accent.b, 0.20), 10.0, true)
+		for i in range(12):
+			var ang := TAU * float(i) / 12.0 + 0.22
+			draw_line(gc + Vector2(cos(ang), sin(ang)) * gr, gc + Vector2(cos(ang), sin(ang)) * (gr + 16.0), Color(accent.r, accent.g, accent.b, 0.18), 7.0, true)
+		draw_circle(gc, 20.0, Color(far.r, far.g, far.b, 0.55))
+		# pipes
+		for i in range(3):
+			var py2 := room_size.y * (0.40 + float(i) * 0.17)
+			draw_line(Vector2(0.0, py2), Vector2(room_size.x, py2), Color(steel.r, steel.g, steel.b, 0.25), 4.0, true)
+		for st in stars:
+			var p: Vector2 = st["p"]
+			var rr: float = float(st["r"])
+			var aa: float = float(st["a"])
+			draw_circle(p, rr * 1.15, Color(accent2.r, accent2.g, accent2.b, aa * 0.75))
+
+	func _draw_backdrop_w3(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		var white := Color(1.0, 1.0, 1.0)
+		var shade := wall.lerp(edge, 0.18)
+		if glow_on:
+			_soft_glow(Vector2(room_size.x * 0.26, room_size.y * 0.28), 260.0, Color(1.0, 1.0, 1.0, 0.26), 5)
+			_soft_glow(Vector2(room_size.x * 0.82, room_size.y * 0.74), 230.0, Color(accent2.r, accent2.g, accent2.b, 0.18), 5)
+		for i in range(5):
+			var cx := room_size.x * (0.10 + float(i) * 0.20)
+			var cy := room_size.y * (0.15 + float((i * 29) % 5) * 0.13)
+			_room_cloud(Vector2(cx, cy), 30.0 + float((i * 13) % 3) * 12.0, white, shade, 0.44)
+		# clean laboratory rings / portal
+		var lc := Vector2(room_size.x * 0.60, room_size.y * 0.50)
+		draw_arc(lc, 142.0, 0.0, TAU, 48, Color(edge.r, edge.g, edge.b, 0.18), 2.4, true)
+		draw_arc(lc, 112.0, -0.5, PI + 0.9, 40, Color(accent.r, accent.g, accent.b, 0.24), 3.0, true)
+		draw_arc(lc, 84.0, 0.4, PI * 1.6, 36, Color(accent2.r, accent2.g, accent2.b, 0.26), 2.0, true)
+		for i in range(8):
+			var ang := TAU * float(i) / 8.0
+			draw_circle(lc + Vector2(cos(ang), sin(ang)) * 142.0, 3.4, Color(edge.r, edge.g, edge.b, 0.34))
+		# horizon lab towers
+		var far := shade.darkened(0.08)
+		for i in range(7):
+			var bx := room_size.x * (0.04 + float(i) * 0.145)
+			var bw := 36.0 + float((i * 7) % 3) * 12.0
+			var bh := 56.0 + float((i * 31) % 5) * 22.0
+			var by := room_size.y - bh
+			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.34))
+			draw_rect(Rect2(bx, by, bw, 3.0), Color(white.r, white.g, white.b, 0.55))
+			draw_rect(Rect2(bx + 7.0, by + 12.0, bw - 14.0, 3.0), Color(accent.r, accent.g, accent.b, 0.40))
+		draw_line(Vector2(0.0, room_size.y * 0.88), Vector2(room_size.x, room_size.y * 0.88), Color(edge.r, edge.g, edge.b, 0.22), 2.0, true)
+		for st in stars:
+			var p: Vector2 = st["p"]
+			var rr: float = float(st["r"])
+			var aa: float = float(st["a"])
+			draw_circle(p, rr * 0.85, Color(accent.r, accent.g, accent.b, aa * 0.55))
+
+	func _draw_backdrop_w4(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		var far := wall.darkened(0.46)
+		if glow_on:
+			_soft_glow(Vector2(room_size.x * 0.30, room_size.y * 0.64), 290.0, Color(accent.r, accent.g, accent.b, 0.13), 6)
+			_soft_glow(Vector2(room_size.x * 0.80, room_size.y * 0.30), 250.0, Color(accent2.r, accent2.g, accent2.b, 0.14), 5)
+			_soft_glow(Vector2(room_size.x * 0.52, room_size.y * 0.44), 330.0, Color(0.55, 0.18, 0.95, 0.14), 6)
+		# corrupted twisted spires
+		for i in range(7):
+			var sx := room_size.x * (0.04 + float(i) * 0.15)
+			var sh := 150.0 + float((i * 61) % 6) * 32.0
+			var pts := PackedVector2Array([
+				Vector2(sx - 22.0, room_size.y + 12.0), Vector2(sx - 11.0, room_size.y - sh * 0.52),
+				Vector2(sx - 26.0, room_size.y - sh), Vector2(sx + 10.0, room_size.y - sh * 0.74),
+				Vector2(sx + 18.0, room_size.y - sh * 0.38), Vector2(sx + 25.0, room_size.y + 12.0)
+			])
+			draw_colored_polygon(pts, Color(far.r, far.g, far.b, 0.74))
+			draw_line(Vector2(sx, room_size.y - sh * 0.7), Vector2(sx + 16.0, room_size.y - sh * 0.92), Color(edge.r, edge.g, edge.b, 0.34), 2.0, true)
+		# acid-green veins + crimson warning nodes
+		for i in range(6):
+			var y0 := room_size.y * (0.22 + float(i) * 0.12)
+			var pts2 := PackedVector2Array()
+			for j in range(7):
+				var x := room_size.x * float(j) / 6.0
+				pts2.append(Vector2(x, y0 + sin(float(j) * 1.7 + float(i) * 2.1) * 26.0))
+			draw_polyline(pts2, Color(accent.r, accent.g, accent.b, 0.13), 1.6, true)
+		for i in range(5):
+			var nx := room_size.x * (0.14 + float(i) * 0.18)
+			var ny := room_size.y * (0.30 + float((i * 41) % 5) * 0.12)
+			if glow_on:
+				draw_circle(Vector2(nx, ny), 12.0, Color(accent2.r, accent2.g, accent2.b, 0.10))
+			draw_circle(Vector2(nx, ny), 2.4, Color(accent2.r, accent2.g, accent2.b, 0.62))
+		for st in stars:
+			var p: Vector2 = st["p"]
+			var rr: float = float(st["r"])
+			var aa: float = float(st["a"])
+			draw_circle(p, rr, Color(0.82, 1.0, 0.55, aa * 0.72))
+
+	func _draw_backdrop_w5(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
+		var far := wall.darkened(0.38)
+		var cc := Vector2(room_size.x * 0.52, room_size.y * 0.48)
+		if glow_on:
+			_soft_glow(cc, 320.0, Color(accent.r, accent.g, accent.b, 0.22), 6)
+			_soft_glow(cc, 170.0, Color(accent2.r, accent2.g, accent2.b, 0.18), 5)
+		# concentric core rings
+		for i in range(4):
+			var rr := 78.0 + float(i) * 56.0
+			draw_arc(cc, rr, 0.0, TAU, 54, Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.07 * (3 - i) * 0.4), 2.2 + float(3 - i) * 0.5, true)
+			draw_arc(cc, rr, -0.9 + float(i) * 0.5, 0.5 + float(i) * 0.5, 26, Color(accent.r, accent.g, accent.b, 0.30), 2.6, true)
+		draw_circle(cc, 18.0, Color(1.0, 1.0, 1.0, 0.72))
+		if glow_on:
+			draw_circle(cc, 40.0, Color(1.0, 1.0, 1.0, 0.14))
+		# crystalline spires
+		for i in range(6):
+			var sx := room_size.x * (0.04 + float(i) * 0.19)
+			var sh := 120.0 + float((i * 59) % 5) * 34.0
+			var cp := PackedVector2Array([
+				Vector2(sx, room_size.y - sh), Vector2(sx + 24.0, room_size.y + 10.0),
+				Vector2(sx - 24.0, room_size.y + 10.0)
+			])
+			draw_colored_polygon(cp, Color(far.r, far.g, far.b, 0.72))
+			draw_polyline(PackedVector2Array([cp[0], cp[1], cp[2], cp[0]]), Color(edge.r, edge.g, edge.b, 0.40), 2.0, true)
+			draw_line(Vector2(sx, room_size.y - sh), Vector2(sx, room_size.y - sh - 44.0), Color(1.0, 1.0, 1.0, 0.46), 2.0, true)
+		for st in stars:
+			var p: Vector2 = st["p"]
+			var rr: float = float(st["r"])
+			var aa: float = float(st["a"])
+			draw_circle(p, rr, Color(0.95, 0.94, 1.0, aa * 0.90))
 
 	func _draw_wall_tile(x: int, y: int, px: float, py: float, wall: Color, edge: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
 		var hsh := absi(x * 73 + y * 151 + x * y * 7)
@@ -231,6 +417,7 @@ func _build_art() -> void:
 	art.palette = palette
 	art.grid = grid
 	art.stars = _stars
+	art.world = clampi(int(level.get("world", 1)), 1, 5)
 	art.z_index = -1
 	add_child(art)
 	_art = art

@@ -1,8 +1,9 @@
 extends Control
-## Main menu: cold blue / teal / violet sci-fi station title screen (refs/*.png).
-## Layered parallax space background (stars, nebula, planet, orbital rings, station fragments,
-## holo grid, energy arcs, scanning beam, particles, pointer glow), clean animated GRAVION
-## emblem, large minimal text buttons (no heavy boxes) and a big detailed menu robot.
+## Main menu: reference-driven composition for every world.
+## World 1 (reference): light blue sky, white clouds, white stone ruins/arch, white platform,
+## clean white/neon GRAVION emblem with compass star, large white/black "07" robot with scarf
+## sitting on the right. Worlds 2-5 keep the same layout but retheme sky, ruins and accents.
+## All visuals are procedural vector art (no baked reference text/buttons).
 
 class GravionMenuButton:
 	extends Button
@@ -10,8 +11,11 @@ class GravionMenuButton:
 	var action_id := ""
 	var icon_kind := "play"
 	var primary := false
-	var accent := Color("#7b5cff")
-	var accent2 := Color("#39d5ff")
+	var accent := Color("#3aa0ff")
+	var accent2 := Color("#8fe6ff")
+	var ink := Color("#ffffff")
+	var ink_soft := Color("#d9ecff")
+	var shadow_col := Color(0.01, 0.05, 0.16, 0.6)
 	var t := 0.0
 	var hover := 0.0
 	var held := false
@@ -62,89 +66,89 @@ class GravionMenuButton:
 			return
 		var font := ThemeDB.fallback_font
 		var hv := hover
-		var live := 1.0 if not disabled else 0.42
+		var live := 1.0 if not disabled else 0.40
 		var pulse := 0.5 + 0.5 * sin(t * 2.1)
 		var slide := 0.0
 		if not disabled:
 			slide = lerpf(0.0, 16.0, hv) - (5.0 if held else 0.0)
 		var row_y := h * 0.5
-		var fs := int(clampf(h * 0.39, 22.0, 31.0))
+		var fs := int(clampf(h * 0.40, 22.0, 31.0))
 		var txt := label_text
-		# icon (thin outline glyph, no plate)
+		# icon (clean blue glyph like the reference list, no plate)
 		var ir := minf(h * 0.20, 19.0)
 		var ic_c := Vector2(16.0 + slide * 0.65, row_y)
-		var icon_live := live * (0.74 + 0.26 * hv)
+		var icon_live := live * (0.76 + 0.24 * hv)
 		if primary and not disabled:
-			icon_live = minf(1.0, 0.88 + 0.12 * pulse)
-		var fg := Color(0.84, 0.93, 1.0, 0.90 * icon_live)
-		var neon := Color(accent2.r, accent2.g, accent2.b, (0.62 + 0.38 * hv) * icon_live)
+			icon_live = minf(1.0, 0.86 + 0.14 * pulse)
+		var fg := Color(ink.r, ink.g, ink.b, 0.92 * icon_live)
+		var neon := Color(accent2.r, accent2.g, accent2.b, (0.68 + 0.32 * hv) * icon_live)
 		if disabled:
-			fg = Color(0.52, 0.62, 0.84, 0.34)
-			neon = Color(0.52, 0.62, 0.84, 0.24)
+			fg = Color(ink_soft.r, ink_soft.g, ink_soft.b, 0.34)
+			neon = Color(accent2.r, accent2.g, accent2.b, 0.20)
 		_draw_icon(ic_c, ir, fg, neon)
-		# label (big modern typography)
+		# label (big modern typography, subtle dark lift for light skies)
 		var tx := 46.0 + slide
 		var max_tw := w - tx - 46.0
 		var est := float(txt.length()) * float(fs) * 0.60
 		if est > max_tw and max_tw > 24.0:
 			fs = maxi(16, int(float(fs) * max_tw / est))
 		var ty := row_y + float(fs) * 0.36
-		var tc := Color(0.74, 0.84, 1.0, 0.88)
+		var tc := Color(ink_soft.r, ink_soft.g, ink_soft.b, 0.90)
 		if disabled:
-			tc = Color(0.53, 0.62, 0.83, 0.42)
+			tc = Color(ink_soft.r, ink_soft.g, ink_soft.b, 0.42)
 		elif primary:
-			tc = Color(0.96, 0.98, 1.0, 0.99)
+			tc = Color(ink.r, ink.g, ink.b, 0.99)
 		elif hv > 0.01:
-			tc = tc.lerp(Color(1, 1, 1, 0.99), hv)
-		# soft neon text glow on hover / active row
+			tc = tc.lerp(Color(ink.r, ink.g, ink.b, 1.0), hv)
+		# soft neon glow on hover / active row
 		if not disabled and (hv > 0.02 or primary):
-			var ga := (0.10 + 0.20 * hv) + (0.05 * pulse if primary else 0.0)
+			var ga := (0.12 + 0.20 * hv) + (0.05 * pulse if primary else 0.0)
 			var gc := Color(accent2.r, accent2.g, accent2.b, ga)
 			for off in [Vector2(-1.6, 0), Vector2(1.6, 0), Vector2(0, -1.6), Vector2(0, 1.6)]:
 				var offv: Vector2 = off
 				draw_string(font, Vector2(tx, ty) + offv, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gc)
 		if not disabled:
-			draw_string(font, Vector2(tx + 1.4, ty + 1.8), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.0, 0.0, 0.05, 0.48))
+			draw_string(font, Vector2(tx + 1.3, ty + 2.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, shadow_col)
 		draw_string(font, Vector2(tx, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 		# minimal accent: thin vertical line on the left
 		var bar_h := h * lerpf(0.30, 0.62, hv)
 		if primary and not disabled:
 			bar_h = maxf(bar_h, h * 0.50)
 		var bar_x := 2.0 + slide * 0.30
-		var bar_col := Color(accent2.r, accent2.g, accent2.b, (0.26 + 0.66 * hv) * live)
+		var bar_col := Color(accent2.r, accent2.g, accent2.b, (0.30 + 0.62 * hv) * live)
 		if primary and not disabled:
-			bar_col = accent2.lerp(Color(0.92, 0.99, 1.0, 1.0), 0.35 + 0.20 * pulse)
+			bar_col = accent2.lerp(Color(1.0, 1.0, 1.0, 1.0), 0.35 + 0.20 * pulse)
 		elif disabled:
-			bar_col = Color(0.45, 0.55, 0.80, 0.22)
+			bar_col = Color(accent2.r, accent2.g, accent2.b, 0.22)
 		if hv > 0.02 or primary or not disabled:
 			draw_line(Vector2(bar_x, row_y - bar_h * 0.5), Vector2(bar_x, row_y + bar_h * 0.5), bar_col, 2.8, true)
 			if not disabled and (hv > 0.02 or primary):
-				draw_line(Vector2(bar_x + 2.0, row_y - bar_h * 0.5), Vector2(bar_x + 2.0, row_y + bar_h * 0.5), Color(accent2.r, accent2.g, accent2.b, (0.10 + 0.18 * hv) * live), 4.5, true)
+				draw_line(Vector2(bar_x + 2.0, row_y - bar_h * 0.5), Vector2(bar_x + 2.0, row_y + bar_h * 0.5), Color(accent2.r, accent2.g, accent2.b, (0.12 + 0.18 * hv) * live), 4.5, true)
 		# thin separator + animated underline (no box)
 		var line_x0 := 46.0
 		var line_x1 := w - 30.0
 		var line_y := h - 6.0
-		draw_line(Vector2(line_x0, line_y), Vector2(line_x1, line_y), Color(0.56, 0.72, 1.0, 0.11 * live), 1.0, true)
+		draw_line(Vector2(line_x0, line_y), Vector2(line_x1, line_y), Color(ink.r, ink.g, ink.b, 0.13 * live), 1.0, true)
 		var fill_ratio := hv
 		if primary and not disabled:
 			fill_ratio = maxf(0.34 + 0.10 * pulse, hv)
 		if not disabled and fill_ratio > 0.01:
 			var ux1 := line_x0 + (line_x1 - line_x0) * fill_ratio * 0.82
-			draw_line(Vector2(line_x0, line_y), Vector2(ux1, line_y), Color(accent2.r, accent2.g, accent2.b, 0.58 + 0.30 * hv), 2.0, true)
-			draw_circle(Vector2(ux1, line_y), 2.2 + 0.6 * hv, Color(0.88, 0.98, 1.0, 0.85 * maxf(hv, 0.55 if primary else 0.0)))
+			draw_line(Vector2(line_x0, line_y), Vector2(ux1, line_y), Color(accent2.r, accent2.g, accent2.b, 0.60 + 0.28 * hv), 2.0, true)
+			draw_circle(Vector2(ux1, line_y), 2.2 + 0.6 * hv, Color(1, 1, 1, 0.88 * maxf(hv, 0.55 if primary else 0.0)))
 		# right affordance: lock or chevron
 		var ax := w - 22.0 + hv * 4.0
 		var ay := row_y
 		if disabled:
-			var lc := Color(0.55, 0.64, 0.85, 0.40)
+			var lc := Color(ink_soft.r, ink_soft.g, ink_soft.b, 0.40)
 			draw_arc(Vector2(ax, ay - 2.5), 4.6, PI, TAU, 12, lc, 1.8, true)
 			draw_rect(Rect2(ax - 6.2, ay - 2.5, 12.4, 9.0), lc, false, 1.8)
 			draw_circle(Vector2(ax, ay + 2.0), 1.3, lc)
 		else:
-			var ac := Color(accent2.r, accent2.g, accent2.b, 0.24 + 0.62 * hv)
+			var ac := Color(accent2.r, accent2.g, accent2.b, 0.28 + 0.58 * hv)
 			var off := 0.0
 			if primary:
-				ac = Color(accent2.r, accent2.g, accent2.b, 0.72 + 0.20 * pulse)
+				ac = Color(accent2.r, accent2.g, accent2.b, 0.74 + 0.20 * pulse)
 				off = sin(t * 2.4) * 1.8
 			draw_polyline(PackedVector2Array([
 				Vector2(ax - 4.5 + off, ay - 5.5), Vector2(ax + 2.0 + off, ay), Vector2(ax - 4.5 + off, ay + 5.5)
@@ -242,28 +246,96 @@ func _ready() -> void:
 		GameState.language_changed.connect(_rebuild_labels)
 	call_deferred("_play_intro")
 
-func _menu_palette() -> Dictionary:
-	# Strictly cold reference palette (deep indigo + cyan/blue/violet neon).
-	# World progression may shift the cold accent slightly, never to warm/brown.
-	var pal: Dictionary = UITheme.WORLD_DEFAULT.duplicate(true)
+func _theme() -> Dictionary:
+	# Full menu art direction per world; composition stays identical (logo top-left,
+	# buttons left, ruins/arch centre, large robot on platform right).
+	var th := {
+		"sky_top": Color("#174fb8"), "sky_mid": Color("#3b8fe6"), "sky_low": Color("#b8e6ff"),
+		"sun": Color("#f2fbff"), "cloud": Color("#ffffff"), "cloud_shade": Color("#b9d9f4"),
+		"far": Color("#9fc2e8"), "mid": Color("#c8dcf2"), "stone": Color("#f5f9ff"),
+		"stone_shade": Color("#b9d0e8"), "stone_line": Color("#6f93bd"),
+		"veil": Color("#071c4a"), "accent": Color("#3aa5ff"), "accent2": Color("#8fe6ff"),
+		"glow": Color("#ffffff"), "ink": Color("#ffffff"), "ink_soft": Color("#d9ecff"),
+		"footer": Color("#cfe4ff"),
+	}
 	match _world:
 		2:
-			pal["accent"] = "#4f7cff"
-			pal["accent2"] = "#39d5ff"
-			pal["glow"] = "#5f8dff"
+			th["sky_top"] = Color("#170c07")
+			th["sky_mid"] = Color("#5b2c0d")
+			th["sky_low"] = Color("#d9791f")
+			th["sun"] = Color("#ffd27a")
+			th["cloud"] = Color("#2c1c14")
+			th["cloud_shade"] = Color("#1a110d")
+			th["far"] = Color("#3a2415")
+			th["mid"] = Color("#5a381c")
+			th["stone"] = Color("#c28d4d")
+			th["stone_shade"] = Color("#6e4a25")
+			th["stone_line"] = Color("#ffb347")
+			th["veil"] = Color("#100805")
+			th["accent"] = Color("#ff8a2b")
+			th["accent2"] = Color("#ffd95a")
+			th["glow"] = Color("#ffb347")
+			th["ink"] = Color("#fff3de")
+			th["ink_soft"] = Color("#ffe3bd")
+			th["footer"] = Color("#ffd9a3")
 		3:
-			pal["accent"] = "#2ee6c8"
-			pal["accent2"] = "#39d5ff"
-			pal["glow"] = "#48d8ff"
+			th["sky_top"] = Color("#0b4f52")
+			th["sky_mid"] = Color("#2f9f98")
+			th["sky_low"] = Color("#dffdf6")
+			th["sun"] = Color("#f6fffd")
+			th["cloud"] = Color("#ffffff")
+			th["cloud_shade"] = Color("#c4e8e0")
+			th["far"] = Color("#8dcfc6")
+			th["mid"] = Color("#c6ebe5")
+			th["stone"] = Color("#f6fffd")
+			th["stone_shade"] = Color("#a8d9d0")
+			th["stone_line"] = Color("#4d9f95")
+			th["veil"] = Color("#053a3a")
+			th["accent"] = Color("#2fe0c0")
+			th["accent2"] = Color("#b8fff4")
+			th["glow"] = Color("#eafffb")
+			th["ink"] = Color("#ffffff")
+			th["ink_soft"] = Color("#d6fff8")
+			th["footer"] = Color("#c7f7ee")
 		4:
-			pal["accent"] = "#7b5cff"
-			pal["accent2"] = "#56e0ff"
-			pal["glow"] = "#8a6dff"
+			th["sky_top"] = Color("#0e0418")
+			th["sky_mid"] = Color("#33104a")
+			th["sky_low"] = Color("#7a1d63")
+			th["sun"] = Color("#ff4d6a")
+			th["cloud"] = Color("#3c1b52")
+			th["cloud_shade"] = Color("#24102f")
+			th["far"] = Color("#3a1d4f")
+			th["mid"] = Color("#55256c")
+			th["stone"] = Color("#9a63b5")
+			th["stone_shade"] = Color("#4d2b63")
+			th["stone_line"] = Color("#b6ff4a")
+			th["veil"] = Color("#0c0315")
+			th["accent"] = Color("#b6ff4a")
+			th["accent2"] = Color("#c6ff5e")
+			th["glow"] = Color("#b24dff")
+			th["ink"] = Color("#f7ffe9")
+			th["ink_soft"] = Color("#e1ffbf")
+			th["footer"] = Color("#d9c9ff")
 		5:
-			pal["accent"] = "#9b5cff"
-			pal["accent2"] = "#39d5ff"
-			pal["glow"] = "#a86dff"
-	return pal
+			th["sky_top"] = Color("#04031f")
+			th["sky_mid"] = Color("#18105c")
+			th["sky_low"] = Color("#4636b8")
+			th["sun"] = Color("#f2ecff")
+			th["cloud"] = Color("#3b2f9c")
+			th["cloud_shade"] = Color("#231a6a")
+			th["far"] = Color("#2b227a")
+			th["mid"] = Color("#4a3fae")
+			th["stone"] = Color("#d9d2ff")
+			th["stone_shade"] = Color("#7a70c8")
+			th["stone_line"] = Color("#bfb4ff")
+			th["veil"] = Color("#03021a")
+			th["accent"] = Color("#7b6bff")
+			th["accent2"] = Color("#efe7ff")
+			th["glow"] = Color("#ffffff")
+			th["ink"] = Color("#ffffff")
+			th["ink_soft"] = Color("#e6e0ff")
+			th["footer"] = Color("#d2c9ff")
+	return th
 
 func _build_ui() -> void:
 	_panel = VBoxContainer.new()
@@ -278,9 +350,13 @@ func _build_ui() -> void:
 		["settings", GameState.txt("Настройки", "Settings"), "settings", false],
 		["about", GameState.txt("Об игре", "About"), "about", false],
 	]
-	var pal := _menu_palette()
-	var accent := UITheme.col(pal, "accent")
-	var accent2 := UITheme.col(pal, "accent2")
+	var th := _theme()
+	var accent: Color = th["accent"]
+	var accent2: Color = th["accent2"]
+	var ink: Color = th["ink"]
+	var ink_soft: Color = th["ink_soft"]
+	var shadow: Color = th["veil"]
+	shadow.a = 0.62
 	_buttons.clear()
 	for i in range(specs.size()):
 		var spec: Array = specs[i]
@@ -291,6 +367,9 @@ func _build_ui() -> void:
 		b.primary = bool(spec[3])
 		b.accent = accent
 		b.accent2 = accent2
+		b.ink = ink
+		b.ink_soft = ink_soft
+		b.shadow_col = shadow
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(360, 64)
 		var action_id := str(spec[0])
@@ -308,7 +387,9 @@ func _build_ui() -> void:
 		cb.disabled = true
 		cb.primary = false
 	var world_txt := GameState.txt("Мир %d / 5" % _world, "World %d / 5" % _world)
-	_footer = UITheme.label("v1.0.0  •  " + world_txt, 13, Color(0.66, 0.78, 0.98, 0.72))
+	var footer_col: Color = th["footer"]
+	footer_col.a = 0.82
+	_footer = UITheme.label("v1.0.0  •  " + world_txt, 13, footer_col)
 	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_footer)
 
@@ -321,9 +402,9 @@ func _column_geometry(vp: Vector2) -> Dictionary:
 	var x := clampf(vp.x * 0.058, 26.0, 92.0)
 	var col_w := clampf(vp.x * 0.36, 310.0, 470.0)
 	var logo_top := clampf(vp.y * 0.05, 12.0, 44.0)
-	# Emblem: 31.8u wide, glyph height 6u + subtitle/divider => ~8.4u tall.
-	var unit := minf(col_w / 33.6, vp.y * 0.0178)
-	var logo_h := unit * 8.4
+	# Emblem: compass star + 36.6u lettering, total ~38u wide; height ~8.1u.
+	var unit := minf(col_w / 38.2, vp.y * 0.0178)
+	var logo_h := unit * 8.5
 	var buttons_y := logo_top + logo_h + clampf(vp.y * 0.016, 5.0, 14.0)
 	var footer_h := 24.0
 	var bottom_pad := clampf(vp.y * 0.028, 8.0, 22.0)
@@ -565,6 +646,7 @@ func _process(delta: float) -> void:
 		_react = maxf(0.0, _react - delta * 1.55)
 	_hover_boost = move_toward(_hover_boost, 1.0 if _button_hover >= 0 else 0.0, delta * 3.2)
 	queue_redraw()
+
 func _star(i: int, salt: float) -> Vector2:
 	var sx := fposmod(sin(float(i) * 127.1 + salt) * 43758.5453, 1.0)
 	var sy := fposmod(sin(float(i) * 269.5 + salt * 1.7) * 23421.631, 1.0)
@@ -582,16 +664,25 @@ func _soft_blob(c: Vector2, r: float, col: Color, steps := 8) -> void:
 		var k := 1.0 - float(i) / float(steps)
 		draw_circle(c, r * (0.30 + 0.70 * k), Color(col.r, col.g, col.b, col.a / float(steps)))
 
-func _orbit_point(center: Vector2, rx: float, ry: float, rot: float, ang: float) -> Vector2:
-	var p := Vector2(cos(ang) * rx, sin(ang) * ry)
-	return center + p.rotated(rot)
+func _draw_cloud(c: Vector2, s: float, col: Color, shade: Color, alpha: float) -> void:
+	var body := Color(col.r, col.g, col.b, alpha)
+	var low := Color(shade.r, shade.g, shade.b, alpha * 0.85)
+	# base shade bank
+	_draw_ellipse(c + Vector2(0.0, s * 0.16), Vector2(s * 1.25, s * 0.30), low)
+	# puffs
+	_draw_ellipse(c + Vector2(-s * 0.62, s * 0.02), Vector2(s * 0.48, s * 0.32), body)
+	_draw_ellipse(c + Vector2(-s * 0.18, -s * 0.14), Vector2(s * 0.56, s * 0.42), body)
+	_draw_ellipse(c + Vector2(s * 0.34, -s * 0.08), Vector2(s * 0.50, s * 0.36), body)
+	_draw_ellipse(c + Vector2(s * 0.76, s * 0.05), Vector2(s * 0.40, s * 0.25), body)
+	# lit top highlight
+	_draw_ellipse(c + Vector2(-s * 0.20, -s * 0.26), Vector2(s * 0.36, s * 0.20), Color(1, 1, 1, alpha * 0.35))
 
-func _orbit_points(center: Vector2, rx: float, ry: float, rot: float, a0: float, a1: float, segs := 40) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in range(segs + 1):
-		var ang := lerpf(a0, a1, float(i) / float(segs))
-		pts.append(_orbit_point(center, rx, ry, rot, ang))
-	return pts
+func _draw_poly(pts: PackedVector2Array, fill: Color, border: Color, bw := 1.0) -> void:
+	draw_colored_polygon(pts, fill)
+	if bw > 0.0:
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, border, bw, true)
 
 func _draw_chamfer_rect(center: Vector2, box: Vector2, cut: float, fill: Color, border: Color, bw := 1.0) -> void:
 	var hx := box.x * 0.5
@@ -622,502 +713,6 @@ func _draw_rot_rect(c: Vector2, sz: Vector2, rot: float, fill: Color, border: Co
 		closed.append(pts[0])
 		draw_polyline(closed, border, bw, true)
 
-func color(c: Color, a: float) -> Color:
-	return Color(c.r, c.g, c.b, a)
-
-# ---------------------------------------------------------------------------
-# Clean animated GRAVION emblem: upright geometric vector letters + gravity lens "O"
-# ---------------------------------------------------------------------------
-
-func _draw_logo(origin: Vector2, u: float, accent: Color, accent2: Color, glow_on: bool, reveal: float) -> void:
-	var pulse := 0.5 + 0.5 * sin(_t * 1.8)
-	var ra := clampf(reveal, 0.0, 1.0)
-	if ra <= 0.001:
-		return
-	var glyphs := {
-		"G": [[Vector2(4, 0.9), Vector2(3.1, 0), Vector2(0.9, 0), Vector2(0, 0.9), Vector2(0, 5.1), Vector2(0.9, 6), Vector2(3.1, 6), Vector2(4, 5.1), Vector2(4, 3.2), Vector2(2.2, 3.2)]],
-		"R": [[Vector2(0, 6), Vector2(0, 0), Vector2(3.2, 0), Vector2(4, 0.8), Vector2(4, 2.2), Vector2(3.2, 3), Vector2(0, 3)], [Vector2(2.0, 3), Vector2(4, 6)]],
-		"A": [[Vector2(0, 6), Vector2(2, 0), Vector2(4, 6)], [Vector2(0.75, 4.25), Vector2(3.25, 4.25)]],
-		"V": [[Vector2(0, 0), Vector2(2, 6), Vector2(4, 0)]],
-		"I": [[Vector2(0.5, 0), Vector2(0.5, 6)]],
-		"N": [[Vector2(0, 6), Vector2(0, 0), Vector2(4, 6), Vector2(4, 0)]],
-	}
-	var layout := [["G", 0.0], ["R", 5.0], ["A", 10.0], ["V", 15.0], ["I", 20.2], ["N", 27.8]]
-	var stroke_w := u * 0.78
-	var core_w := u * 0.32
-	var body_col := Color(accent.r, accent.g, accent.b, 0.55).lerp(Color(0.82, 0.90, 1.0, 0.96), 0.62)
-	body_col.a = 0.96 * ra
-	var core_col := Color(0.96, 0.99, 1.0, 0.98 * ra)
-	var glow_a := (0.10 + 0.05 * pulse) * ra
-	var glow_a2 := (0.13 + 0.06 * pulse) * ra
-	for li in range(layout.size()):
-		var spec: Array = layout[li]
-		var ch := str(spec[0])
-		var xoff := float(spec[1]) * u
-		var slices: Array = glyphs.get(ch, [])
-		for stroke in slices:
-			var pts := PackedVector2Array()
-			for p in stroke:
-				var pv: Vector2 = p
-				pts.append(origin + Vector2(xoff + pv.x * u, pv.y * u))
-			if glow_on:
-				draw_polyline(pts, Color(accent.r, accent.g, accent.b, glow_a), stroke_w * 2.15, true)
-				draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, glow_a2), stroke_w * 1.38, true)
-			draw_polyline(pts, body_col, stroke_w, true)
-			draw_polyline(pts, core_col, core_w, true)
-			if pts.size() > 0:
-				for p in pts:
-					var pv2: Vector2 = p
-					draw_circle(pv2, stroke_w * 0.5, body_col)
-					draw_circle(pv2, core_w * 0.5, core_col)
-	# --- "O" as a clean gravity lens / orbital ring ---
-	var oc := origin + Vector2(24.2 * u, 3.0 * u)
-	var orr := u * 2.35
-	var orb_rx := u * 3.55
-	var orb_ry := u * 1.28
-	var orb_rot := -0.32
-	var orb_sweep := 0.5 + 0.5 * sin(_t * 0.9)
-	# back half of the thin orbit ring (behind the letter)
-	var back_pts := _orbit_points(oc, orb_rx, orb_ry, orb_rot, PI * 1.02, PI * 1.98, 26)
-	if glow_on:
-		draw_polyline(back_pts, Color(accent2.r, accent2.g, accent2.b, 0.10 * ra), 4.5, true)
-	draw_polyline(back_pts, Color(accent2.r, accent2.g, accent2.b, 0.42 * ra), 1.6, true)
-	# O glow + tube body + bright core
-	if glow_on:
-		draw_circle(oc, orr * 1.65, Color(accent.r, accent.g, accent.b, (0.06 + 0.03 * pulse) * ra))
-		draw_arc(oc, orr, 0.0, TAU, 44, Color(accent.r, accent.g, accent.b, glow_a), stroke_w * 2.1, true)
-		draw_arc(oc, orr, 0.0, TAU, 44, Color(accent2.r, accent2.g, accent2.b, glow_a2), stroke_w * 1.35, true)
-	draw_arc(oc, orr, 0.0, TAU, 44, body_col, stroke_w * 0.82, true)
-	draw_arc(oc, orr, 0.0, TAU, 44, core_col, core_w, true)
-	# gravitational funnel arms (two clean spiral arcs inside the O)
-	for arm in range(2):
-		var sp := PackedVector2Array()
-		for k in range(18):
-			var kk := float(k) / 17.0
-			var rr := orr * lerpf(0.66, 0.14, kk)
-			var ang := float(arm) * PI + _t * 0.55 + kk * 3.9
-			sp.append(oc + Vector2(cos(ang), sin(ang)) * rr)
-		draw_polyline(sp, Color(accent2.r, accent2.g, accent2.b, 0.72 * ra), 1.8, true)
-		draw_polyline(sp, Color(0.96, 0.99, 1.0, 0.55 * ra), 0.8, true)
-	# lens core gently pulsing
-	var core_r := u * (0.40 + 0.05 * sin(_t * 2.6))
-	draw_circle(oc, core_r * 2.2, Color(accent2.r, accent2.g, accent2.b, 0.20 * ra))
-	draw_circle(oc, core_r * 1.35, Color(accent2.r, accent2.g, accent2.b, 0.55 * ra))
-	draw_circle(oc, core_r, core_col)
-	# front half of the orbit ring + travelling satellite
-	var front_pts := _orbit_points(oc, orb_rx, orb_ry, orb_rot, 0.02, PI - 0.02, 26)
-	if glow_on:
-		draw_polyline(front_pts, Color(accent2.r, accent2.g, accent2.b, 0.10 * ra), 4.5, true)
-	draw_polyline(front_pts, Color(accent2.r, accent2.g, accent2.b, 0.64 * ra), 1.8, true)
-	var sat_ang := _t * 0.85
-	var sat := _orbit_point(oc, orb_rx, orb_ry, orb_rot, sat_ang)
-	if glow_on:
-		draw_circle(sat, u * 0.95, Color(accent2.r, accent2.g, accent2.b, 0.18 * ra))
-	draw_circle(sat, u * 0.34, Color(accent2.r, accent2.g, accent2.b, 0.95 * ra))
-	draw_circle(sat, u * 0.16, core_col)
-	# small subtle lens sheen dot (soft breathing highlight on orbit)
-	var sheen := _orbit_point(oc, orb_rx, orb_ry, orb_rot, PI + 0.6 + orb_sweep * 0.25)
-	draw_circle(sheen, u * 0.16, Color(1, 1, 1, 0.55 * ra))
-
-# ---------------------------------------------------------------------------
-# Title screen composition
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# Backdrop ambient helpers
-# ---------------------------------------------------------------------------
-
-func _draw_arc_bolt(a: Vector2, b: Vector2, seed_i: int, amp: float, col: Color, segs := 12) -> void:
-	var d := b - a
-	if d.length_squared() < 1.0:
-		return
-	var n := Vector2(-d.y, d.x).normalized()
-	var pts := PackedVector2Array()
-	for i in range(segs + 1):
-		var kk := float(i) / float(segs)
-		var j := sin(float(seed_i) * 3.7 + kk * 17.0) * 0.6 + sin(float(seed_i) * 1.9 + kk * 31.0) * 0.4
-		pts.append(a + d * kk + n * j * amp * sin(kk * PI))
-	draw_polyline(pts, Color(col.r, col.g, col.b, col.a * 0.22), 4.2, true)
-	draw_polyline(pts, col, 1.3, true)
-
-func _draw_fragment(c: Vector2, sz: float, rot: float, dark: Color, edge: Color, seed_i: int) -> void:
-	var main_pts := PackedVector2Array()
-	var half := sz * 0.5
-	var corners := [Vector2(-half, -half * 0.42), Vector2(half * 0.86, -half * 0.42), Vector2(half, half * 0.42), Vector2(-half * 0.8, half * 0.42)]
-	for p in corners:
-		main_pts.append(c + (p as Vector2).rotated(rot))
-	draw_colored_polygon(main_pts, dark)
-	var closed := PackedVector2Array(main_pts)
-	closed.append(main_pts[0])
-	draw_polyline(closed, Color(edge.r, edge.g, edge.b, 0.30), 1.2, true)
-	for i in range(3):
-		var lp := c + Vector2((float(i) - 1.0) * half * 0.52, -half * 0.12).rotated(rot)
-		var blink := 0.35 + 0.40 * sin(_t * 1.7 + float(seed_i + i) * 2.1)
-		draw_circle(lp, maxf(1.0, sz * 0.045), Color(edge.r, edge.g, edge.b, blink))
-	# small mast
-	var m0 := c + Vector2(half * 0.5, -half * 0.40).rotated(rot)
-	var m1 := c + Vector2(half * 0.5, -half * 0.86).rotated(rot)
-	draw_line(m0, m1, Color(dark.r, dark.g, dark.b, 0.95), maxf(1.2, sz * 0.04), true)
-	draw_circle(m1, maxf(1.2, sz * 0.05), Color(edge.r, edge.g, edge.b, 0.55 + 0.35 * sin(_t * 2.6 + float(seed_i))))
-
-# ---------------------------------------------------------------------------
-# Title screen composition
-# ---------------------------------------------------------------------------
-
-func _draw() -> void:
-	var vp := size
-	if vp.x < 10.0:
-		vp = get_viewport_rect().size
-	var pal := _menu_palette()
-	var accent := UITheme.col(pal, "accent")
-	var accent2 := UITheme.col(pal, "accent2")
-	var wall := UITheme.col(pal, "wall")
-	var edge := UITheme.col(pal, "wall_edge")
-	var glow_on := bool(GameState.settings.get("glow", true))
-	var particles_on := bool(GameState.settings.get("particles", true))
-	var px := _parallax.x
-	var py := _parallax.y
-	var g := _column_geometry(vp)
-	var col_x := float(g["x"])
-	var col_w := float(g["w"])
-	var u := float(g["unit"])
-	var logo_top := float(g["logo_top"])
-	var font := ThemeDB.fallback_font
-	var t := _t
-	var vmin := minf(vp.x, vp.y)
-
-	# --- deep cold space gradient (world 1: dark indigo; later worlds tint subtly) ---
-	var deep_a := Color("#020513")
-	var deep_b := Color("#08163a")
-	if _world > 1:
-		deep_b = deep_b.lerp(UITheme.col(pal, "accent").darkened(0.62), 0.24)
-	for i in range(22):
-		var kk := float(i) / 21.0
-		var c := deep_a.lerp(deep_b, pow(kk, 0.85))
-		draw_rect(Rect2(0.0, vp.y * kk, vp.x, vp.y / 21.0 + 1.0), c)
-	# soft diagonal atmospheric light pillars (cold blue/violet)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(vp.x * 0.50, 0.0), Vector2(vp.x * 0.84, 0.0),
-		Vector2(vp.x * 0.60, vp.y), Vector2(vp.x * 0.14, vp.y),
-	]), Color(accent2.r, accent2.g, accent2.b, 0.028))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(vp.x * 0.18, 0.0), Vector2(vp.x * 0.30, 0.0),
-		Vector2(vp.x * 0.08, vp.y), Vector2(vp.x * 0.0, vp.y),
-	]), Color(accent.r, accent.g, accent.b, 0.020))
-	# layered nebula clouds (violet, cyan, deep blue), drifting with parallax + time
-	if glow_on:
-		_soft_blob(Vector2(vp.x * 0.72 - px * 20.0 + sin(t * 0.11) * 26.0, vp.y * 0.23 - py * 10.0), vmin * 0.64, Color(accent.r, accent.g, accent.b, 0.23))
-		_soft_blob(Vector2(vp.x * 0.48 - px * 13.0 + cos(t * 0.09) * 22.0, vp.y * 0.58 - py * 7.0), vmin * 0.46, Color(accent2.r, accent2.g, accent2.b, 0.12))
-		_soft_blob(Vector2(vp.x * 0.90 - px * 24.0, vp.y * 0.82 - py * 12.0 + sin(t * 0.13) * 18.0), vmin * 0.40, Color(accent.r, accent.g, accent.b, 0.14))
-		_soft_blob(Vector2(vp.x * 0.60 - px * 16.0, vp.y * 0.40 - py * 8.0), vmin * 0.34, Color(0.20, 0.46, 1.0, 0.07))
-		_soft_blob(Vector2(vp.x * 0.36 - px * 8.0, vp.y * 0.86), vmin * 0.30, Color(accent2.r, accent2.g, accent2.b, 0.06))
-
-	# --- starfield (parallax layer 1) ---
-	for i in range(96):
-		var st := _star(i, 1.0)
-		var depth := 0.35 + float(i % 3) * 0.25
-		var sx := fposmod(st.x - px * 0.014 * depth, 1.0) * vp.x
-		var sy := fposmod(st.y - py * 0.009 * depth, 1.0) * vp.y
-		var tw := 0.24 + 0.18 * sin(t * 1.15 + float(i) * 1.7)
-		var sr := 0.6 + float(i % 4) * 0.30
-		var sc := Color(0.84, 0.90, 1.0, tw)
-		if i % 9 == 0:
-			sc = Color(accent2.r, accent2.g, accent2.b, tw + 0.08)
-		elif i % 13 == 0:
-			sc = Color(0.78, 0.68, 1.0, tw + 0.04)
-		draw_circle(Vector2(sx, sy), sr, sc)
-		if i % 23 == 0 and glow_on:
-			draw_circle(Vector2(sx, sy), sr * 2.8, Color(accent2.r, accent2.g, accent2.b, 0.10))
-			draw_line(Vector2(sx - 4.5, sy), Vector2(sx + 4.5, sy), Color(1, 1, 1, 0.20), 0.8)
-			draw_line(Vector2(sx, sy - 4.5), Vector2(sx, sy + 4.5), Color(1, 1, 1, 0.20), 0.8)
-	for i in range(24):
-		var ns := _star(i + 400, 3.0)
-		var nx := fposmod(ns.x - px * 0.032, 1.0) * vp.x
-		var ny := fposmod(ns.y - py * 0.022 - t * 0.004 * float(i % 3 + 1), 1.0) * vp.y
-		draw_circle(Vector2(nx, ny), 1.0 + float(i % 3) * 0.35, Color(0.76, 0.86, 1.0, 0.28 + 0.14 * sin(t + float(i) * 1.3)))
-	# occasional subtle shooting star
-	var comet_phase := fposmod(t, 9.5)
-	if comet_phase < 0.85:
-		var ck := comet_phase / 0.85
-		var cpos := Vector2(vp.x * 0.48, vp.y * 0.07) + Vector2(vp.x * 0.30, vp.y * 0.20) * ck
-		var ctail := Vector2(62.0, 38.0) * (1.0 - ck * 0.35)
-		draw_line(cpos, cpos - ctail, Color(0.82, 0.92, 1.0, (1.0 - ck) * 0.5), 1.8, true)
-		draw_circle(cpos, 2.0, Color(1, 1, 1, (1.0 - ck) * 0.9))
-
-	# --- holographic scan grid (faint right-side layer, drifts with parallax/time) ---
-	if glow_on:
-		var grid_left := vp.x * 0.46
-		var grid_bottom := vp.y - clampf(vp.y * 0.145, 68.0, 104.0)
-		var grid_ox := fposmod(-px * 10.0 + t * 4.5, 76.0)
-		var grid_oy := fposmod(-py * 6.0 - t * 3.0, 68.0)
-		var gcol := Color(accent2.r, accent2.g, accent2.b, 0.034)
-		var gxi := 0
-		var gx := grid_left + grid_ox
-		while gx < vp.x:
-			draw_line(Vector2(gx, 0.0), Vector2(gx, grid_bottom), gcol, 1.0, true)
-			gxi += 1
-			gx += 76.0
-		var gyi := 0
-		var gy := grid_oy
-		while gy < grid_bottom:
-			draw_line(Vector2(grid_left, gy), Vector2(vp.x, gy), gcol, 1.0, true)
-			var ix := grid_left + grid_ox + float((gyi * 3) % 6) * 76.0
-			if ix < vp.x:
-				var ic := Color(accent2.r, accent2.g, accent2.b, 0.15 + 0.08 * sin(t * 1.7 + float(gyi)))
-				draw_line(Vector2(ix - 2.5, gy), Vector2(ix + 2.5, gy), ic, 1.2, true)
-				draw_line(Vector2(ix, gy - 2.5), Vector2(ix, gy + 2.5), ic, 1.2, true)
-			gyi += 1
-			gy += 68.0
-		var sweep_y := fposmod(t * 0.045, 1.0) * grid_bottom
-		draw_line(Vector2(grid_left, sweep_y), Vector2(vp.x, sweep_y), Color(accent2.r, accent2.g, accent2.b, 0.070), 1.4, true)
-		draw_line(Vector2(grid_left, sweep_y + 2.0), Vector2(vp.x, sweep_y + 2.0), Color(accent.r, accent.g, accent.b, 0.035), 3.0, true)
-
-	# --- orbital rings behind the planet (layer 0b) ---
-	var orb_c := Vector2(vp.x * 0.78 - px * 12.0, vp.y * 0.36 - py * 6.0)
-	var orb_rot := -0.36 + sin(t * 0.05) * 0.03
-	for ri in range(3):
-		var rx_o := vmin * (0.34 + float(ri) * 0.085)
-		var ry_o := rx_o * (0.28 + float(ri) * 0.035)
-		var a0_o := 0.10 + 0.04 * sin(t * 0.22 + float(ri) * 1.1)
-		var ring_c := Color(accent2.r, accent2.g, accent2.b, a0_o) if ri % 2 == 0 else Color(accent.r, accent.g, accent.b, a0_o)
-		draw_polyline(_orbit_points(orb_c, rx_o, ry_o, orb_rot, 0.0, TAU, 72), ring_c, 1.2 if ri > 0 else 1.6, true)
-		if ri == 0:
-			for d in range(5):
-				var oa := fposmod(t * 0.06 + float(d) * 1.31, TAU)
-				var op := _orbit_point(orb_c, rx_o, ry_o, orb_rot, oa)
-				draw_circle(op, 1.8, Color(accent2.r, accent2.g, accent2.b, 0.45 + 0.30 * sin(t * 1.8 + float(d))))
-
-	# --- large cold planet limb on the right ---
-	var planet_c := Vector2(vp.x * 0.80 - px * 14.0, vp.y * 0.34 - py * 7.0)
-	var planet_r := minf(vp.y * 0.46, 330.0)
-	if glow_on:
-		draw_circle(planet_c, planet_r * 1.24, Color(accent2.r, accent2.g, accent2.b, 0.028))
-		draw_circle(planet_c, planet_r * 1.10, Color(accent2.r, accent2.g, accent2.b, 0.050))
-		draw_circle(planet_c, planet_r * 1.02, Color(accent.r, accent.g, accent.b, 0.035))
-	draw_circle(planet_c, planet_r, Color(0.050, 0.085, 0.25, 0.98))
-	draw_circle(planet_c + Vector2(-planet_r * 0.30, planet_r * 0.20), planet_r * 0.94, Color(deep_a.r, deep_a.g, deep_a.b, 0.55))
-	draw_circle(planet_c + Vector2(planet_r * 0.20, -planet_r * 0.36), planet_r * 0.55, Color(0.10, 0.16, 0.42, 0.22))
-	# soft cloud bands
-	for i in range(5):
-		var by := planet_c.y - planet_r * 0.60 + float(i) * planet_r * 0.26
-		draw_arc(Vector2(planet_c.x, by + planet_r * 0.95), planet_r * 0.82, -PI * 0.88, -PI * 0.16, 32, Color(accent.r, accent.g, accent.b, 0.050 + 0.016 * float(i)), 8.0, true)
-	# tiny cyan lights on the lit crescent
-	for i in range(22):
-		var ls := _star(i + 80, 7.0)
-		var la := PI + (ls.x - 0.5) * 1.8
-		var lr := sqrt(ls.y) * planet_r * 0.86
-		var lp := planet_c + Vector2(cos(la), sin(la)) * lr
-		if lp.x < planet_c.x + planet_r * 0.12:
-			var lt := 0.30 + 0.30 * sin(t * 1.3 + float(i) * 2.3)
-			draw_circle(lp, 1.0 + float(i % 3) * 0.4, Color(accent2.r, accent2.g, accent2.b, lt))
-	# atmospheric rim (cyan/teal) + subtle violet outer haze
-	draw_arc(planet_c, planet_r + 3.0, PI * 0.42, PI * 1.50, 44, Color(accent2.r, accent2.g, accent2.b, 0.11), 11.0, true)
-	draw_arc(planet_c, planet_r - 1.5, PI * 0.42, PI * 1.50, 44, Color(accent2.r, accent2.g, accent2.b, 0.62), 3.2, true)
-	draw_arc(planet_c, planet_r - 1.5, -PI * 0.92, -PI * 0.24, 28, Color(accent.r, accent.g, accent.b, 0.32), 1.8, true)
-	# thin orbital arcs sweeping across planet
-	for si in range(2):
-		var s_rx := planet_r * (1.20 + float(si) * 0.22)
-		var s_ry := s_rx * 0.34
-		var s_deg := -0.42 + float(si) * 0.18
-		var s_sweep := fposmod(t * (0.08 + float(si) * 0.03), TAU)
-		var s_pts := _orbit_points(planet_c, s_rx, s_ry, s_deg, s_sweep, s_sweep + 2.1, 24)
-		draw_polyline(s_pts, Color(accent2.r, accent2.g, accent2.b, 0.20 - float(si) * 0.06), 1.5, true)
-		var s_head: Vector2 = s_pts[s_pts.size() - 1]
-		draw_circle(s_head, 2.2, Color(0.86, 0.97, 1.0, 0.65))
-
-	# --- distant ring station silhouette (compact, clean, not full-screen) ---
-	var st_c := Vector2(vp.x * 0.72 - px * 9.0, vp.y * 0.54 - py * 4.5)
-	var st_r := vmin * 0.155
-	var sil_dark := Color(0.024, 0.042, 0.13, 0.95)
-	var sil_mid := Color(0.055, 0.090, 0.24, 0.96)
-	var ring_thick := 3.0 + 4.0 * clampf(vmin / 720.0, 0.6, 1.2)
-	draw_arc(st_c, st_r, -PI * 0.88, -PI * 0.12, 36, sil_dark, ring_thick, true)
-	draw_arc(st_c, st_r + ring_thick * 0.5, -PI * 0.86, -PI * 0.14, 36, Color(edge.r, edge.g, edge.b, 0.24), 1.2, true)
-	draw_arc(st_c, st_r * 0.42, PI * 0.10, PI * 0.90, 20, Color(sil_dark.r, sil_dark.g, sil_dark.b, 0.86), ring_thick * 0.6, true)
-	for i in range(5):
-		var ma := -PI * 0.82 + float(i) * PI * 0.16
-		var mp := st_c + Vector2(cos(ma), sin(ma)) * st_r
-		draw_circle(mp, 2.4, sil_mid)
-		draw_circle(mp, 1.3, Color(accent2.r, accent2.g, accent2.b, 0.50 + 0.35 * sin(t * 2.0 + float(i))))
-	var spoke_top := st_c + Vector2(0.0, -st_r + 4.0)
-	draw_line(st_c + Vector2(0.0, -st_r * 0.4), spoke_top, sil_dark, 2.2, true)
-	draw_circle(spoke_top, 2.0, Color(accent2.r, accent2.g, accent2.b, 0.65))
-	draw_line(st_c + Vector2(st_r * 0.82, -st_r * 0.58), st_c + Vector2(st_r * 1.08, st_r * 0.10), Color(sil_mid.r, sil_mid.g, sil_mid.b, 0.70), 1.4, true)
-
-	# --- drifting station fragments / debris panels (layer 1b) ---
-	var frag_specs := [
-		[0.56, 0.16, 20.0, -0.35, 0.0], [0.90, 0.11, 16.0, 0.40, 1.4],
-		[0.48, 0.34, 13.0, 0.22, 2.6], [0.95, 0.45, 18.0, -0.18, 0.8],
-		[0.62, 0.07, 11.0, 0.55, 3.4],
-	]
-	for fi in range(frag_specs.size()):
-		var fs: Array = frag_specs[fi]
-		var fc := Vector2(vp.x * float(fs[0]) - px * (10.0 + float(fi) * 2.0), vp.y * float(fs[1]) - py * 5.0 + sin(t * 0.35 + float(fs[4])) * 5.0)
-		_draw_fragment(fc, float(fs[2]) * clampf(vmin / 720.0, 0.7, 1.2), float(fs[3]) + sin(t * 0.18 + float(fi)) * 0.05, sil_dark, edge, fi)
-
-	# --- energy arcs between distant spires / station nodes (flicker) ---
-	if glow_on:
-		var arc_anchor := st_c + Vector2(-st_r * 0.85, st_r * 0.35)
-		var arc_target := Vector2(vp.x * 0.62, vp.y * 0.62)
-		var flick := 0.18 + 0.22 * absf(sin(t * 1.9)) * absf(sin(t * 0.7 + 1.3))
-		if fmod(t, 4.2) < 2.6:
-			_draw_arc_bolt(arc_anchor, arc_target, 3 + int(t * 0.5), 16.0, Color(accent2.r, accent2.g, accent2.b, flick), 12)
-		if fmod(t + 1.7, 5.6) < 1.9:
-			var a2 := Vector2(vp.x * 0.86, vp.y * 0.44)
-			var b2 := Vector2(vp.x * 0.96, vp.y * 0.28)
-			_draw_arc_bolt(a2, b2, 9 + int(t * 0.7), 10.0, Color(accent.r, accent.g, accent.b, flick * 0.9), 10)
-
-	# --- mid station towers / spires (parallax layer 2) ---
-	var off3 := Vector2(-px * 18.0, -py * 8.0)
-	var ground_y := vp.y - clampf(vp.y * 0.145, 68.0, 104.0)
-	for i in range(11):
-		var bx := vp.x * (0.32 + float(i) * 0.075) + off3.x
-		while bx < -90.0:
-			bx += vp.x
-		if bx > vp.x + 90.0:
-			continue
-		var bh := (54.0 + float((i * 47 + 23) % 150)) * clampf(vp.y / 720.0, 0.7, 1.15)
-		var bw := 20.0 + float((i * 3) % 3) * 9.0
-		draw_rect(Rect2(bx, ground_y - bh + off3.y, bw, bh + 110.0), Color(sil_dark.r, sil_dark.g, sil_dark.b, 0.90))
-		draw_rect(Rect2(bx, ground_y - bh + off3.y, 2.0, bh), Color(edge.r, edge.g, edge.b, 0.24))
-		# stepped roof / spire
-		draw_rect(Rect2(bx + bw * 0.25, ground_y - bh - 10.0 + off3.y, bw * 0.5, 10.0), Color(sil_mid.r, sil_mid.g, sil_mid.b, 0.85))
-		var rows := int(bh / 24.0)
-		for j in range(rows):
-			var wy := ground_y - bh + 12.0 + float(j) * 22.0 + off3.y
-			var lit := (i * 7 + j * 5) % 4 == 0
-			var wc := Color(accent2.r, accent2.g, accent2.b, 0.46) if lit else Color(accent.r, accent.g, accent.b, 0.12)
-			# pulsing lights on some panels
-			if lit and (i + j) % 3 == 0:
-				wc = Color(accent2.r, accent2.g, accent2.b, 0.30 + 0.25 * (0.5 + 0.5 * sin(t * 2.1 + float(i + j))))
-			draw_rect(Rect2(bx + 6.0, wy, bw - 12.0, 2.6), wc)
-		if i % 3 == 0:
-			var ax := bx + bw * 0.5
-			var atop := ground_y - bh - 32.0 + off3.y
-			draw_line(Vector2(ax, ground_y - bh - 10.0 + off3.y), Vector2(ax, atop), Color(sil_dark.r, sil_dark.g, sil_dark.b, 0.92), 1.8)
-			var blink2 := 0.5 + 0.5 * sin(t * 2.2 + float(i))
-			draw_circle(Vector2(ax, atop), 1.9, Color(accent2.r, accent2.g, accent2.b, 0.45 + 0.40 * blink2))
-			if glow_on:
-				draw_circle(Vector2(ax, atop), 6.0 + 3.0 * blink2, Color(accent2.r, accent2.g, accent2.b, 0.06 + 0.05 * blink2))
-
-	# --- drifting energy motes ---
-	if particles_on:
-		for i in range(34):
-			var mp := _star(i + 200, 4.0)
-			var drift := fposmod(t * (0.006 + float(i % 5) * 0.002), 1.0)
-			var mx := fposmod(mp.x - px * 0.03 + sin(t * 0.3 + float(i)) * 0.01, 1.0) * vp.x
-			var my := fposmod(mp.y - drift - py * 0.02, 1.0) * vp.y
-			var ma := 0.12 + 0.22 * sin(t * 1.6 + float(i) * 2.1)
-			var mc := accent2 if i % 3 == 0 else accent
-			draw_circle(Vector2(mx, my), 1.0 + float(i % 3) * 0.5, Color(mc.r, mc.g, mc.b, maxf(0.0, ma)))
-
-	# --- pointer-reactive glow (soft follow light, cold colors only) ---
-	if glow_on:
-		var pg := Vector2(vp.x * 0.5 + px * vp.x * 0.24, vp.y * 0.5 + py * vp.y * 0.22)
-		_soft_blob(pg, vmin * 0.26, Color(accent2.r, accent2.g, accent2.b, 0.035 + 0.02 * _hover_boost), 5)
-
-	# --- left readability veil + slim technical rail ---
-	for i in range(10):
-		var vk := float(i) / 9.0
-		var vw := (col_x + col_w + 90.0) * (1.0 - vk * 0.62)
-		draw_rect(Rect2(0.0, 0.0, vw, vp.y), Color(0.006, 0.012, 0.045, 0.040))
-	var bottom_line_y := vp.y - float(g["bottom_pad"]) - 12.0
-	if glow_on:
-		var rail_x := col_x - 4.0
-		draw_line(Vector2(rail_x, logo_top + u * 1.5), Vector2(rail_x, bottom_line_y), Color(accent2.r, accent2.g, accent2.b, 0.20), 1.2, true)
-		for i in range(9):
-			var ty := lerpf(logo_top + u * 1.5, bottom_line_y, float(i) / 8.0)
-			draw_line(Vector2(rail_x, ty), Vector2(rail_x + 4.0, ty), Color(accent2.r, accent2.g, accent2.b, 0.38), 1.2, true)
-		var scan_y := fposmod(t * 30.0, maxf(1.0, vp.y - 60.0)) + 30.0
-		draw_line(Vector2(rail_x, scan_y), Vector2(rail_x, scan_y + 22.0), Color(accent2.r, accent2.g, accent2.b, 0.48), 1.8, true)
-
-	# --- clean animated GRAVION emblem ---
-	var reveal_raw := clampf((_t - 0.03) / 0.55, 0.0, 1.0)
-	var reveal := 1.0 - pow(1.0 - reveal_raw, 3.0)
-	var logo_origin := Vector2(col_x + 4.0, logo_top + u * 0.7 + (1.0 - reveal) * u * 0.8)
-	_draw_logo(logo_origin, u, accent, accent2, glow_on, reveal)
-	var sub := GameState.txt("ГРАВИТАЦИОННЫЕ ГОЛОВОЛОМКИ", "GRAVITY PUZZLE ADVENTURE")
-	var sfs := int(clampf(u * 0.76, 9.0, 13.0))
-	var sub_pos := Vector2(logo_origin.x + 1.0, logo_origin.y + u * 7.20)
-	draw_string(font, sub_pos + Vector2(1.0, 1.4), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(0.0, 0.01, 0.05, 0.55 * reveal))
-	draw_string(font, sub_pos, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(0.70, 0.83, 1.0, 0.86 * reveal))
-	var line_y := logo_origin.y + u * 7.92
-	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + col_w - 24.0, line_y), Color(accent2.r, accent2.g, accent2.b, 0.30 * reveal), 1.2, true)
-	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + col_w * 0.30, line_y), Color(accent2.r, accent2.g, accent2.b, 0.68 * reveal), 1.6, true)
-	var dia := Vector2(col_x + col_w - 14.0, line_y)
-	draw_colored_polygon(PackedVector2Array([dia + Vector2(0, -4), dia + Vector2(4, 0), dia + Vector2(0, 4), dia + Vector2(-4, 0)]), Color(accent2.r, accent2.g, accent2.b, 0.85 * reveal))
-
-	# --- near station floor / catwalk ---
-	var floor_top := ground_y
-	draw_rect(Rect2(0.0, floor_top, vp.x, vp.y - floor_top), Color(0.016, 0.030, 0.095, 0.98))
-	var floor_grad := Color(wall.r, wall.g, wall.b, 0.25)
-	draw_rect(Rect2(0.0, floor_top + 3.0, vp.x, (vp.y - floor_top) * 0.5), floor_grad)
-	draw_rect(Rect2(0.0, floor_top, vp.x, 2.4), Color(edge.r, edge.g, edge.b, 0.52))
-	draw_rect(Rect2(0.0, floor_top + 5.0, vp.x, 1.0), Color(edge.r, edge.g, edge.b, 0.14))
-	# holographic perspective grid on the floor (subtle cyan lines)
-	for i in range(8):
-		var gyy := floor_top + 8.0 + pow(float(i) / 7.0, 1.5) * (vp.y - floor_top - 8.0)
-		draw_line(Vector2(0.0, gyy), Vector2(vp.x, gyy), Color(accent2.r, accent2.g, accent2.b, 0.05 + 0.02 * float(i % 2)), 1.0, true)
-	for i in range(17):
-		var gx0 := vp.x * 0.5 + (float(i) - 8.0) * vp.x * 0.030 + fposmod(px * 8.0, 40.0)
-		var gx1 := vp.x * 0.5 + (float(i) - 8.0) * vp.x * 0.115 + fposmod(px * 8.0, 40.0) * 2.0
-		draw_line(Vector2(gx0, floor_top + 6.0), Vector2(gx1, vp.y), Color(accent2.r, accent2.g, accent2.b, 0.055), 1.0, true)
-	# panel seams + inner cyan/violet status strips (no hazard/orange stripes)
-	for i in range(12):
-		var gx := float(i) * (vp.x / 11.0) + fposmod(px * 8.0, vp.x / 11.0)
-		draw_line(Vector2(gx, floor_top + 8.0), Vector2(gx - 24.0, vp.y), Color(0.0, 0.0, 0.0, 0.28), 1.6)
-	for i in range(8):
-		var vx := vp.x * 0.18 + float(i) * 132.0
-		if vx > vp.x - 16.0:
-			continue
-		draw_rect(Rect2(vx, floor_top + 18.0, 30.0, 3.0), Color(0.0, 0.0, 0.0, 0.28))
-		var sp := 0.32 + 0.26 * (0.5 + 0.5 * sin(t * 1.8 + float(i) * 1.1))
-		draw_rect(Rect2(vx + 3.0, floor_top + 18.5, 11.0, 2.0), Color(accent2.r, accent2.g, accent2.b, sp))
-	draw_line(Vector2(0.0, floor_top + 44.0), Vector2(vp.x * 0.52, floor_top + 44.0), Color(sil_mid.r, sil_mid.g, sil_mid.b, 0.50), 4.2)
-	draw_line(Vector2(0.0, floor_top + 45.0), Vector2(vp.x * 0.52, floor_top + 45.0), Color(1, 1, 1, 0.07), 1.0)
-
-	# --- slow scanning beam across the whole scene ---
-	if glow_on:
-		var beam_x := fposmod(t * 0.035, 1.35) * vp.x - vp.x * 0.12
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(beam_x, 0.0), Vector2(beam_x + vp.x * 0.08, 0.0),
-			Vector2(beam_x - vp.x * 0.05, vp.y), Vector2(beam_x - vp.x * 0.13, vp.y)
-		]), Color(accent2.r, accent2.g, accent2.b, 0.024))
-		draw_line(Vector2(beam_x + vp.x * 0.08, 0.0), Vector2(beam_x - vp.x * 0.05, vp.y), Color(accent2.r, accent2.g, accent2.b, 0.055), 1.2, true)
-
-	# --- platform + BIG detailed cold-palette robot on the right ---
-	var k := clampf(minf(vp.y / 720.0 * 3.85, vp.x / 1280.0 * 4.05), 1.90, 5.40)
-	var plat_w := clampf(146.0 * k, 300.0, vp.x * 0.46)
-	var pu := plat_w / 436.0
-	var plat_h := clampf(24.0 * pu, 18.0, 34.0)
-	var plat_x := vp.x - plat_w - clampf(vp.x * 0.045, 14.0, 64.0)
-	var plat_y := floor_top - 5.0 * pu
-	var plat := Rect2(plat_x, plat_y, plat_w, plat_h)
-	draw_rect(Rect2(plat.position + Vector2(0.0, 5.0 * pu), plat.size), Color(0.0, 0.0, 0.0, 0.35), true)
-	draw_rect(plat, Color(0.040, 0.070, 0.19, 0.98))
-	draw_rect(Rect2(plat.position, Vector2(plat.size.x, 2.4)), Color(edge.r, edge.g, edge.b, 0.62))
-	draw_rect(Rect2(plat.position + Vector2(0.0, plat_h - 4.0), Vector2(plat.size.x, 4.0)), Color(0.0, 0.0, 0.0, 0.36))
-	draw_line(Vector2(plat.position.x + 12.0 * pu, plat.position.y + 16.0 * pu), Vector2(plat.position.x + plat.size.x - 12.0 * pu, plat.position.y + 16.0 * pu), Color(1, 1, 1, 0.08), 1.0)
-	for i in range(7):
-		var rx := plat.position.x + (18.0 + float(i) * 62.0) * pu
-		draw_rect(Rect2(rx, plat.position.y + 8.0 * pu, 30.0 * pu, 7.0 * pu), Color(0.0, 0.0, 0.0, 0.22))
-		if i % 2 == 0 and glow_on:
-			var psp := 0.34 + 0.26 * (0.5 + 0.5 * sin(t * 2.0 + float(i) * 0.9))
-			draw_rect(Rect2(rx + 5.0 * pu, plat.position.y + 10.5 * pu, 20.0 * pu, 2.0 * pu), Color(accent2.r, accent2.g, accent2.b, psp))
-	for i in range(3):
-		var sx := plat.position.x + (44.0 + float(i) * 164.0) * pu
-		draw_rect(Rect2(sx, plat.end.y, 22.0 * pu, 46.0 * pu), Color(sil_mid.r, sil_mid.g, sil_mid.b, 0.90))
-		draw_line(Vector2(sx + 4.0, plat.end.y + 4.0), Vector2(sx + 4.0, plat.end.y + 42.0 * pu), Color(edge.r, edge.g, edge.b, 0.16), 1.4)
-	# scan halo under hover / reaction
-	if glow_on and _hover_boost > 0.02:
-		var halo_c := Vector2(plat.position.x + plat.size.x * 0.5, plat_y)
-		draw_arc(halo_c, plat_w * (0.42 + 0.05 * sin(t * 3.0)), PI, TAU, 36, Color(accent2.r, accent2.g, accent2.b, 0.16 + 0.16 * _hover_boost), 2.0, true)
-	var robot_pos := Vector2(plat.position.x + plat.size.x * 0.50, plat_y - 1.0)
-	_draw_menu_robot(robot_pos, accent, accent2, edge, glow_on, k)
-# ---------------------------------------------------------------------------
-# Detailed cold-palette menu robot (procedural vector art, living animation)
-# ---------------------------------------------------------------------------
-
 func _draw_armor_segment(a: Vector2, b: Vector2, w0: float, w1: float, fill: Color, border: Color, bw := 1.4) -> void:
 	var d := b - a
 	if d.length_squared() < 0.0001:
@@ -1130,261 +725,924 @@ func _draw_armor_segment(a: Vector2, b: Vector2, w0: float, w1: float, fill: Col
 	draw_colored_polygon(PackedVector2Array([p0, p1, p2, p3]), fill)
 	if bw > 0.0:
 		draw_polyline(PackedVector2Array([p0, p1, p2, p3, p0]), border, bw, true)
-		draw_line(a + n * w0 * 0.24, b + n * w1 * 0.24, Color(1, 1, 1, 0.12), maxf(0.8, bw * 0.7), true)
+		draw_line(a + n * w0 * 0.24, b + n * w1 * 0.24, Color(1, 1, 1, 0.16), maxf(0.8, bw * 0.7), true)
 
-func _draw_menu_robot(pos: Vector2, accent: Color, accent2: Color, edge: Color, glow_on: bool, k: float) -> void:
-	var t := _t
-	var sc := k / 2.15
-	var bob := sin(t * 1.8) * 0.65
-	var crouch := 0.0
-	if _pose == 2:
-		crouch = 5.5 + sin(t * 2.2) * 0.6
-		bob = 0.0
-	elif _pose == 1:
-		bob -= 1.2
-	var react_bounce := 0.0
-	if _react > 0.0:
-		react_bounce = -absf(sin(_react * PI * 2.0)) * 2.5 * _react
-	var lift := bob + react_bounce
-	# cold blue-violet metal palette with pale blue ram-light outline
-	var outline := Color(0.76, 0.86, 1.0, 0.92)
-	var outline_soft := Color(0.52, 0.68, 0.96, 0.62)
-	var metal_deep := Color(0.045, 0.065, 0.17)
-	var metal_dark := Color(0.075, 0.105, 0.255)
-	var metal_mid := Color(0.155, 0.225, 0.475)
-	var metal_light := Color(0.265, 0.36, 0.675)
-	var metal_hi := Color(0.47, 0.62, 0.93)
-	var joint := Color(0.095, 0.14, 0.33)
-	var visor := Color(0.018, 0.028, 0.10)
-	var eye_col := accent2.lerp(Color(0.86, 0.97, 1.0), 0.55)
-	if _react > 0.35:
-		eye_col = eye_col.lerp(Color(1, 1, 1), 0.30)
-	var look_at_camera := absf(_look_h) < 0.2 and absf(_look_v) < 0.2
+func _draw_star_4(c: Vector2, rv: float, rh: float, rd: float, rot: float, fill: Color, border: Color, bw := 1.0) -> void:
+	var pts := PackedVector2Array()
+	var main_pts := [Vector2(0.0, -rv), Vector2(rh, 0.0), Vector2(0.0, rv), Vector2(-rh, 0.0)]
+	var diag_pts := [
+		Vector2(rh * 0.70, -rv * 0.70).normalized() * rd,
+		Vector2(rh * 0.70, rv * 0.70).normalized() * rd,
+		Vector2(-rh * 0.70, rv * 0.70).normalized() * rd,
+		Vector2(-rh * 0.70, -rv * 0.70).normalized() * rd,
+	]
+	for i in range(4):
+		var mp: Vector2 = main_pts[i]
+		var dp: Vector2 = diag_pts[i]
+		pts.append(c + mp.rotated(rot))
+		pts.append(c + (mp * 0.20 + dp * 0.20).rotated(rot))
+		pts.append(c + dp.rotated(rot))
+		pts.append(c + (dp * 0.20 + (main_pts[(i + 1) % 4] as Vector2) * 0.20).rotated(rot))
+	if bw > 0.0:
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, border, bw, true)
+	draw_colored_polygon(pts, fill)
 
-	# soft ambient glow behind the robot
+# ---------------------------------------------------------------------------
+# Clean animated GRAVION emblem: white compass star + upright geometric letters
+# ---------------------------------------------------------------------------
+
+func _draw_logo(origin: Vector2, u: float, accent: Color, accent2: Color, veil: Color, glow_on: bool, reveal: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(_t * 1.8)
+	var ra := clampf(reveal, 0.0, 1.0)
+	if ra <= 0.001:
+		return
+	var shadow := Color(veil.r, veil.g, veil.b, 0.62 * ra)
+	var white_col := Color(0.985, 0.995, 1.0, 0.98 * ra)
+	var soft_white := Color(0.86, 0.94, 1.0, 0.96 * ra)
+	var glow_a := (0.16 + 0.06 * pulse) * ra
+	var glow_a2 := (0.22 + 0.08 * pulse) * ra
+	var glow_col := accent2.lerp(Color(1, 1, 1), 0.62)
+	var glyphs := {
+		"G": [[Vector2(4, 0.9), Vector2(3.1, 0), Vector2(0.9, 0), Vector2(0, 0.9), Vector2(0, 5.1), Vector2(0.9, 6), Vector2(3.1, 6), Vector2(4, 5.1), Vector2(4, 3.2), Vector2(2.2, 3.2)]],
+		"R": [[Vector2(0, 6), Vector2(0, 0), Vector2(3.2, 0), Vector2(4, 0.8), Vector2(4, 2.2), Vector2(3.2, 3), Vector2(0, 3)], [Vector2(2.0, 3), Vector2(4, 6)]],
+		"A": [[Vector2(0, 6), Vector2(2, 0), Vector2(4, 6)], [Vector2(0.75, 4.25), Vector2(3.25, 4.25)]],
+		"V": [[Vector2(0, 0), Vector2(2, 6), Vector2(4, 0)]],
+		"I": [[Vector2(0.5, 0), Vector2(0.5, 6)]],
+		"N": [[Vector2(0, 6), Vector2(0, 0), Vector2(4, 6), Vector2(4, 0)]],
+	}
+	var off := 4.8
+	var layout := [["G", 0.0], ["R", 5.0], ["A", 10.0], ["V", 15.0], ["I", 20.2], ["N", 27.8]]
+	var stroke_w := u * 0.78
+	var core_w := u * 0.34
+	# --- compass star (reference logo mark, left of the wordmark) ---
+	var sc := origin + Vector2(2.15 * u, 3.05 * u)
+	var spin := sin(_t * 0.55) * 0.045
 	if glow_on:
-		_soft_blob(pos + Vector2(0.0, -84.0 * k), 166.0 * sc, Color(accent.r, accent.g, accent.b, 0.18), 6)
-		_soft_blob(pos + Vector2(0.0, -78.0 * k), 94.0 * sc, Color(accent2.r, accent2.g, accent2.b, 0.08), 5)
-	# shadow + cyan contact light on the platform
-	_draw_ellipse(pos + Vector2(0.0, 2.0 * sc), Vector2(104.0, 11.0) * sc, Color(0, 0, 0, 0.42))
+		draw_circle(sc, u * 3.4, Color(accent2.r, accent2.g, accent2.b, 0.10 * ra))
+		draw_circle(sc, u * 2.2, Color(glow_col.r, glow_col.g, glow_col.b, 0.10 * ra + 0.04 * pulse * ra))
+		draw_arc(sc, u * 3.35, 0.0, TAU, 40, Color(accent2.r, accent2.g, accent2.b, 0.30 * ra), u * 0.16, true)
+	_draw_star_4(sc + Vector2(0.18 * u, 0.22 * u), u * 3.35, u * 2.05, u * 0.95, spin, shadow, shadow, 0.0)
+	_draw_star_4(sc + Vector2(0.12 * u, 0.14 * u), u * 3.45, u * 2.12, u * 0.95, spin, shadow, shadow, 0.0)
+	_draw_star_4(sc, u * 3.35, u * 2.05, u * 0.95, spin, white_col, Color(accent2.r, accent2.g, accent2.b, 0.75 * ra), u * 0.16)
+	_draw_star_4(sc, u * 1.85, u * 1.10, u * 0.50, spin + 0.0, soft_white, Color(1, 1, 1, 0.0), 0.0)
+	_draw_star_4(sc, u * 0.85, u * 0.48, u * 0.0, spin, Color(accent2.r, accent2.g, accent2.b, 0.95 * ra), Color(1, 1, 1, 0.65 * ra), u * 0.12)
+	draw_circle(sc, u * 0.24, Color(1, 1, 1, 0.96 * ra))
+	draw_circle(sc, u * 0.10, Color(accent.r, accent.g, accent.b, 0.95 * ra))
+	# --- letters ---
+	for li in range(layout.size()):
+		var spec: Array = layout[li]
+		var ch := str(spec[0])
+		var xoff := (float(spec[1]) + off) * u
+		var slices: Array = glyphs.get(ch, [])
+		for stroke in slices:
+			var pts := PackedVector2Array()
+			for p in stroke:
+				var pv: Vector2 = p
+				pts.append(origin + Vector2(xoff + pv.x * u, pv.y * u))
+			# dark drop shadow for readable white letters on bright sky
+			var sh_pts := PackedVector2Array()
+			for p in pts:
+				sh_pts.append(p + Vector2(0.16 * u, 0.20 * u))
+			draw_polyline(sh_pts, shadow, stroke_w * 1.30, true)
+			if glow_on:
+				draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, glow_a), stroke_w * 2.15, true)
+				draw_polyline(pts, Color(accent.r, accent.g, accent.b, glow_a2), stroke_w * 1.42, true)
+			draw_polyline(pts, white_col, stroke_w, true)
+			draw_polyline(pts, soft_white, core_w, true)
+			if pts.size() > 0:
+				for p in pts:
+					var pv2: Vector2 = p
+					draw_circle(pv2, stroke_w * 0.5, white_col)
+					draw_circle(pv2, core_w * 0.5, soft_white)
+	# --- "O" as a clean luminous ring with a subtle orbit ---
+	var oc := origin + Vector2((24.2 + off) * u, 3.0 * u)
+	var orr := u * 2.35
+	var orb_rx := u * 3.35
+	var orb_ry := u * 1.12
+	var orb_rot := -0.30
+	var orb_sweep := 0.5 + 0.5 * sin(_t * 0.9)
+	var back_pts := _orbit_points(oc, orb_rx, orb_ry, orb_rot, PI * 1.02, PI * 1.98, 24)
 	if glow_on:
-		_draw_ellipse(pos + Vector2(0.0, 0.0), Vector2(86.0, 6.5) * sc, Color(accent2.r, accent2.g, accent2.b, 0.12))
+		draw_polyline(back_pts, Color(accent2.r, accent2.g, accent2.b, 0.10 * ra), 4.0, true)
+	draw_polyline(back_pts, Color(accent2.r, accent2.g, accent2.b, 0.55 * ra), 1.5, true)
+	draw_arc(oc + Vector2(0.16 * u, 0.20 * u), orr, 0.0, TAU, 44, shadow, stroke_w * 1.15, true)
+	if glow_on:
+		draw_circle(oc, orr * 1.55, Color(accent.r, accent.g, accent.b, (0.06 + 0.03 * pulse) * ra))
+		draw_arc(oc, orr, 0.0, TAU, 44, Color(accent2.r, accent2.g, accent2.b, glow_a), stroke_w * 2.05, true)
+		draw_arc(oc, orr, 0.0, TAU, 44, Color(accent.r, accent.g, accent.b, glow_a2), stroke_w * 1.32, true)
+	draw_arc(oc, orr, 0.0, TAU, 44, white_col, stroke_w * 0.84, true)
+	draw_arc(oc, orr, 0.0, TAU, 44, soft_white, core_w, true)
+	# tiny energy core inside the O (keeps the gravity-lens idea, clean and subtle)
+	var core_r := u * (0.36 + 0.045 * sin(_t * 2.6))
+	if glow_on:
+		draw_circle(oc, core_r * 2.4, Color(accent2.r, accent2.g, accent2.b, 0.16 * ra))
+	draw_circle(oc, core_r * 1.25, Color(accent2.r, accent2.g, accent2.b, 0.45 * ra))
+	draw_circle(oc, core_r, Color(1, 1, 1, 0.92 * ra))
+	var front_pts := _orbit_points(oc, orb_rx, orb_ry, orb_rot, 0.02, PI - 0.02, 24)
+	if glow_on:
+		draw_polyline(front_pts, Color(accent2.r, accent2.g, accent2.b, 0.12 * ra), 4.0, true)
+	draw_polyline(front_pts, Color(accent2.r, accent2.g, accent2.b, 0.74 * ra), 1.6, true)
+	var sat_ang := _t * 0.85
+	var sat := _orbit_point(oc, orb_rx, orb_ry, orb_rot, sat_ang)
+	if glow_on:
+		draw_circle(sat, u * 0.85, Color(accent2.r, accent2.g, accent2.b, 0.20 * ra))
+	draw_circle(sat, u * 0.30, Color(accent2.r, accent2.g, accent2.b, 0.96 * ra))
+	draw_circle(sat, u * 0.13, Color(1, 1, 1, 0.95 * ra))
+	var sheen := _orbit_point(oc, orb_rx, orb_ry, orb_rot, PI + 0.6 + orb_sweep * 0.25)
+	draw_circle(sheen, u * 0.14, Color(1, 1, 1, 0.55 * ra))
 
-	draw_set_transform(pos, 0.0, Vector2(k, k))
-	var base := Vector2(0.0, lift)
+func _orbit_point(center: Vector2, rx: float, ry: float, rot: float, ang: float) -> Vector2:
+	var p := Vector2(cos(ang) * rx, sin(ang) * ry)
+	return center + p.rotated(rot)
 
-	# --- back canisters behind torso ---
-	_draw_chamfer_rect(base + Vector2(-27.0, -78.0), Vector2(12.0, 28.0), 3.5, metal_deep, outline_soft, 1.1)
-	_draw_chamfer_rect(base + Vector2(27.0, -78.0), Vector2(12.0, 28.0), 3.5, metal_deep, outline_soft, 1.1)
-	draw_line(base + Vector2(-27.0, -87.0), base + Vector2(-27.0, -69.0), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.6, true)
-	draw_line(base + Vector2(27.0, -87.0), base + Vector2(27.0, -69.0), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.6, true)
+func _orbit_points(center: Vector2, rx: float, ry: float, rot: float, a0: float, a1: float, segs := 40) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(segs + 1):
+		var ang := lerpf(a0, a1, float(i) / float(segs))
+		pts.append(_orbit_point(center, rx, ry, rot, ang))
+	return pts
 
-	# --- legs: thigh / shin armor, knee joints, detailed boots ---
+# ---------------------------------------------------------------------------
+# World-themed backdrop (composition identical to the reference for world 1)
+# ---------------------------------------------------------------------------
+
+func _draw_sky(th: Dictionary, vp: Vector2) -> void:
+	var top: Color = th["sky_top"]
+	var mid: Color = th["sky_mid"]
+	var low: Color = th["sky_low"]
+	for i in range(24):
+		var kk := float(i) / 23.0
+		var c := top.lerp(mid, clampf(kk * 1.6, 0.0, 1.0)) if kk < 0.62 else mid.lerp(low, clampf((kk - 0.62) / 0.38, 0.0, 1.0))
+		draw_rect(Rect2(0.0, vp.y * kk, vp.x, vp.y / 23.0 + 1.0), c)
+
+func _draw_clouds(th: Dictionary, vp: Vector2, t: float, px: float, py: float) -> void:
+	var cloud: Color = th["cloud"]
+	var shade: Color = th["cloud_shade"]
+	var glow_on := bool(GameState.settings.get("glow", true))
+	for i in range(8):
+		var sd := _star(i + 20, 2.0)
+		var depth := 0.35 + float(i % 3) * 0.28
+		var drift := fposmod(t * (0.0045 + float(i % 4) * 0.0015) + sd.x, 1.25) - 0.12
+		var cx := drift * vp.x - px * 18.0 * depth
+		var cy := vp.y * (0.10 + sd.y * 0.42) - py * 9.0 * depth
+		var s := (30.0 + float(i % 4) * 13.0) * clampf(vp.y / 720.0, 0.65, 1.25) * (0.8 + depth * 0.35)
+		var a := 0.55 if _world == 2 or _world == 4 else 0.86
+		_draw_cloud(Vector2(cx, cy), s, cloud, shade, a * (0.75 + 0.25 * depth))
+		# extra lower wispy layer
+		if i % 2 == 0:
+			_draw_cloud(Vector2(fposmod(cx + vp.x * 0.46, vp.x), cy + vp.y * 0.17), s * 0.66, cloud, shade, a * 0.55)
+	if glow_on and _world != 2 and _world != 4:
+		# high thin sunlit cloud streaks
+		for i in range(4):
+			var y := vp.y * (0.16 + float(i) * 0.09)
+			var x := fposmod(t * (4.0 + float(i) * 1.4) - px * 12.0 + vp.x * float(i) * 0.21, vp.x + 260.0) - 130.0
+			draw_line(Vector2(x, y), Vector2(x + 180.0 + float(i) * 34.0, y), Color(1, 1, 1, 0.16), 2.0, true)
+
+func _draw_sun(th: Dictionary, vp: Vector2, px: float, py: float, glow_on: bool) -> void:
+	var sun: Color = th["sun"]
+	var orb_pos := Vector2(vp.x * 0.68 - px * 10.0, vp.y * (0.30 if _world != 2 else 0.52) - py * 5.0)
+	var orb_r := minf(vp.y * 0.10, 76.0)
+	if _world == 2:
+		orb_pos = Vector2(vp.x * 0.72 - px * 10.0, vp.y * 0.62 - py * 5.0)
+		orb_r = minf(vp.y * 0.16, 120.0)
+	if glow_on:
+		draw_circle(orb_pos, orb_r * 3.4, Color(sun.r, sun.g, sun.b, 0.05))
+		draw_circle(orb_pos, orb_r * 2.2, Color(sun.r, sun.g, sun.b, 0.08))
+		draw_circle(orb_pos, orb_r * 1.45, Color(sun.r, sun.g, sun.b, 0.14))
+	draw_circle(orb_pos, orb_r * 0.62, Color(sun.r, sun.g, sun.b, 0.88))
+	if glow_on:
+		draw_circle(orb_pos, orb_r * 0.38, Color(1, 1, 1, 0.90))
+
+func _draw_far_islands(th: Dictionary, vp: Vector2, ground_y: float, t: float, px: float, py: float) -> void:
+	var far: Color = th["far"]
+	var mid: Color = th["mid"]
+	var stone: Color = th["stone"]
+	var shade: Color = th["stone_shade"]
+	var line: Color = th["stone_line"]
+	var scale_k := clampf(vp.y / 720.0, 0.72, 1.2)
+	# distant suspended islands / ruin masses
+	var islands := [[0.34, 0.47, 96.0], [0.47, 0.57, 74.0], [0.59, 0.43, 64.0], [0.93, 0.52, 84.0]]
+	for ii in range(islands.size()):
+		var spec: Array = islands[ii]
+		var ix := vp.x * float(spec[0]) - px * (7.0 + float(ii) * 2.0)
+		var iy := vp.y * float(spec[1]) - py * 4.0 + sin(t * 0.25 + float(ii) * 1.3) * 4.0
+		var iw := float(spec[2]) * scale_k
+		# rock underside
+		var under := PackedVector2Array([
+			Vector2(ix - iw, iy), Vector2(ix + iw, iy),
+			Vector2(ix + iw * 0.55, iy + iw * 0.30), Vector2(ix + iw * 0.12, iy + iw * 0.48),
+			Vector2(ix - iw * 0.30, iy + iw * 0.28), Vector2(ix - iw * 0.72, iy + iw * 0.38),
+		])
+		draw_colored_polygon(under, Color(far.r, far.g, far.b, 0.78))
+		# top terrace
+		draw_rect(Rect2(ix - iw, iy - 5.0 * scale_k, iw * 2.0, 6.0 * scale_k), Color(mid.r, mid.g, mid.b, 0.88))
+		# small ruin towers on the island
+		for bi in range(3):
+			var bw := (12.0 + float((ii * 7 + bi * 5) % 9)) * scale_k
+			var bh := (22.0 + float((ii * 11 + bi * 17) % 38)) * scale_k
+			var bx := ix - iw * 0.62 + float(bi) * iw * 0.55
+			draw_rect(Rect2(bx, iy - 5.0 * scale_k - bh, bw, bh), Color(mid.r, mid.g, mid.b, 0.85))
+			draw_rect(Rect2(bx, iy - 5.0 * scale_k - bh, bw, 3.0 * scale_k), Color(stone.r, stone.g, stone.b, 0.80))
+			draw_line(Vector2(bx + bw * 0.5, iy - 5.0 * scale_k - bh), Vector2(bx + bw * 0.5, iy - 5.0 * scale_k - bh - 12.0 * scale_k), Color(line.r, line.g, line.b, 0.34), 1.4 * scale_k, true)
+	# far horizon ruins silhouette
+	for i in range(9):
+		var bx2 := vp.x * (0.25 + float(i) * 0.095) - px * 12.0
+		var bh2 := (34.0 + float((i * 37 + 19) % 92)) * scale_k
+		var bw2 := (18.0 + float((i * 5) % 3) * 8.0) * scale_k
+		var base_y := ground_y + 6.0
+		draw_rect(Rect2(bx2, base_y - bh2, bw2, bh2), Color(far.r, far.g, far.b, 0.62))
+		# broken tops / arches
+		if i % 3 == 0:
+			draw_arc(Vector2(bx2 + bw2 * 0.5, base_y - bh2), bw2 * 0.75, PI, TAU, 12, Color(far.r, far.g, far.b, 0.62), bw2 * 0.32, true)
+		if i % 4 == 1:
+			draw_line(Vector2(bx2 + bw2 * 0.5, base_y - bh2), Vector2(bx2 + bw2 * 0.5, base_y - bh2 - 26.0 * scale_k), Color(far.r, far.g, far.b, 0.62), 2.0 * scale_k, true)
+		# sparse lit windows
+		for j in range(int(bh2 / (24.0 * scale_k))):
+			var wy := base_y - bh2 + 10.0 * scale_k + float(j) * 22.0 * scale_k
+			var lit := (i * 5 + j * 3) % 4 == 0
+			if lit:
+				draw_rect(Rect2(bx2 + bw2 * 0.28, wy, bw2 * 0.42, 2.6 * scale_k), Color(line.r, line.g, line.b, 0.42))
+	# world-specific distant landmarks
+	match _world:
+		1, 3:
+			# floating white ruin fragments / birds
+			for i in range(6):
+				var rs := _star(i + 70, 5.0)
+				var rx := vp.x * (0.36 + rs.x * 0.58) - px * 16.0
+				var ry := vp.y * (0.13 + rs.y * 0.38) - py * 7.0
+				var sz := (14.0 + rs.x * 18.0) * scale_k
+				_draw_rot_rect(Vector2(rx, ry), Vector2(sz, sz * 0.42), rs.y * 1.2 + sin(t * 0.25 + float(i)) * 0.08, Color(stone.r, stone.g, stone.b, 0.66), Color(shade.r, shade.g, shade.b, 0.45), 1.0)
+			# birds
+			for i in range(4):
+				var bp := Vector2(fposmod(t * (12.0 + float(i) * 3.0) + vp.x * (0.44 + float(i) * 0.11), vp.x + 80.0) - 40.0, vp.y * (0.16 + float(i) * 0.045) + sin(t * 1.4 + float(i)) * 8.0)
+				var ws := 5.0 + float(i % 2) * 2.0
+				draw_polyline(PackedVector2Array([bp + Vector2(-ws, -ws * 0.35), bp, bp + Vector2(ws, -ws * 0.35)]), Color(0.10, 0.20, 0.38, 0.55), 1.4, true)
+		2:
+			# smokestacks, cranes and heavy gears
+			for i in range(5):
+				var sx := vp.x * (0.34 + float(i) * 0.13) - px * 14.0
+				var sh := (100.0 + float((i * 53) % 100)) * scale_k
+				var sw := 24.0 * scale_k
+				draw_rect(Rect2(sx, ground_y - sh, sw, sh + 20.0), Color(far.r, far.g, far.b, 0.86))
+				draw_rect(Rect2(sx - 4.0 * scale_k, ground_y - sh - 6.0 * scale_k, sw + 8.0 * scale_k, 8.0 * scale_k), Color(mid.r, mid.g, mid.b, 0.92))
+				# smoke puffs
+				for k in range(3):
+					var puff := Vector2(sx + sw * 0.5 + sin(t * 0.6 + float(i) + float(k)) * 10.0 + float(k) * 14.0, ground_y - sh - 16.0 * scale_k - float(k) * 22.0 * clampf(t * 0.2 + float(k) * 0.2, 0.2, 1.0))
+					draw_circle(puff, (11.0 + float(k) * 5.0) * scale_k, Color(0.16, 0.11, 0.09, 0.22 - float(k) * 0.04))
+			# gantry beam
+			var crane_y := vp.y * 0.30
+			draw_line(Vector2(vp.x * 0.42, crane_y), Vector2(vp.x * 0.94, crane_y - 14.0), Color(far.r, far.g, far.b, 0.85), 5.0 * scale_k, true)
+			for i in range(6):
+				var gx := vp.x * 0.46 + float(i) * vp.x * 0.085
+				draw_line(Vector2(gx, crane_y), Vector2(gx, ground_y), Color(far.r, far.g, far.b, 0.40), 2.0 * scale_k, true)
+			# giant slow gear
+			var gc := Vector2(vp.x * 0.56 - px * 12.0, vp.y * 0.60)
+			var gr := 58.0 * scale_k
+			draw_arc(gc, gr, 0.0, TAU, 28, Color(mid.r, mid.g, mid.b, 0.70), 8.0 * scale_k, true)
+			for i in range(12):
+				var ga := t * 0.15 + TAU * float(i) / 12.0
+				draw_line(gc + Vector2(cos(ga), sin(ga)) * gr, gc + Vector2(cos(ga), sin(ga)) * (gr + 12.0 * scale_k), Color(mid.r, mid.g, mid.b, 0.70), 6.0 * scale_k, true)
+			draw_circle(gc, gr * 0.24, Color(far.r, far.g, far.b, 0.8))
+		4:
+			# corrupted twisted spires and acid veins
+			for i in range(6):
+				var sx2 := vp.x * (0.36 + float(i) * 0.11) - px * 13.0
+				var sh2 := (130.0 + float((i * 61) % 110)) * scale_k
+				var pts := PackedVector2Array([
+					Vector2(sx2 - 16.0 * scale_k, ground_y + 8.0), Vector2(sx2 - 9.0 * scale_k, ground_y - sh2 * 0.55),
+					Vector2(sx2 - 20.0 * scale_k, ground_y - sh2), Vector2(sx2 + 8.0 * scale_k, ground_y - sh2 * 0.78),
+					Vector2(sx2 + 13.0 * scale_k, ground_y - sh2 * 0.4), Vector2(sx2 + 18.0 * scale_k, ground_y + 8.0),
+				])
+				draw_colored_polygon(pts, Color(far.r, far.g, far.b, 0.82))
+				draw_line(Vector2(sx2, ground_y - sh2 * 0.7), Vector2(sx2 + 12.0 * scale_k, ground_y - sh2 * 0.96), Color(line.r, line.g, line.b, 0.34), 1.6 * scale_k, true)
+				if glow_on:
+					var vp2 := Vector2(sx2 + sin(t * 0.7 + float(i)) * 5.0 * scale_k, ground_y - sh2 * 0.52)
+					draw_circle(vp2, 9.0 * scale_k, Color(line.r, line.g, line.b, 0.12))
+					draw_circle(vp2, 3.2 * scale_k, Color(line.r, line.g, line.b, 0.65))
+		5:
+			# crystalline core spires + light beams
+			for i in range(5):
+				var sx3 := vp.x * (0.40 + float(i) * 0.12) - px * 12.0
+				var sh3 := (120.0 + float((i * 59) % 120)) * scale_k
+				var cp := PackedVector2Array([
+					Vector2(sx3, ground_y - sh3), Vector2(sx3 + 18.0 * scale_k, ground_y),
+					Vector2(sx3 - 18.0 * scale_k, ground_y),
+				])
+				draw_colored_polygon(cp, Color(far.r, far.g, far.b, 0.80))
+				draw_polyline(PackedVector2Array([cp[0], cp[1], cp[2], cp[0]]), Color(line.r, line.g, line.b, 0.45), 1.5 * scale_k, true)
+				if glow_on:
+					draw_line(Vector2(sx3, ground_y - sh3), Vector2(sx3, ground_y - sh3 - 46.0 * scale_k), Color(1, 1, 1, 0.20 + 0.08 * sin(t + float(i))), 1.6 * scale_k, true)
+
+func _draw_arch(th: Dictionary, vp: Vector2, ground_y: float, t: float, px: float, py: float, glow_on: bool) -> void:
+	var stone: Color = th["stone"]
+	var shade: Color = th["stone_shade"]
+	var line: Color = th["stone_line"]
+	var accent2: Color = th["accent2"]
+	var scale_k := clampf(vp.y / 720.0, 0.72, 1.2)
+	var r := vp.y * (0.255 if _world != 2 else 0.235)
+	var ac := Vector2(vp.x * 0.565 - px * 10.0, ground_y - r * 0.58 - py * 5.0)
+	var thick := maxf(14.0, r * 0.115) * scale_k
+	var a0 := PI * 0.92
+	var gap0 := PI * 1.76
+	var gap1 := PI * 1.90
+	var a1 := PI * 2.06
+	# soft glow behind the white arch
+	if glow_on:
+		draw_arc(ac, r + thick * 1.4, a0, gap0, 40, Color(accent2.r, accent2.g, accent2.b, 0.08), thick * 2.2, true)
+		draw_arc(ac, r + thick * 1.4, gap1, a1, 24, Color(accent2.r, accent2.g, accent2.b, 0.08), thick * 2.2, true)
+	# dark under-stroke + main stone ring in two pieces (broken gap upper-right)
+	for pass_i in range(3):
+		var col := Color(shade.r, shade.g, shade.b, 0.85)
+		var w := thick + 4.0 * scale_k
+		if pass_i == 1:
+			col = stone
+			w = thick
+		elif pass_i == 2:
+			col = Color(1, 1, 1, 0.50)
+			w = thick * 0.20
+		var rad := r
+		if pass_i == 2:
+			rad = r - thick * 0.34
+		draw_arc(ac, rad, a0, gap0, 42, col, w, true)
+		draw_arc(ac, rad, gap1, a1, 26, col, w, true)
+	# block seams along the ring
+	var seam_col := Color(shade.r, shade.g, shade.b, 0.70)
+	for i in range(17):
+		var ang := lerpf(a0, gap0, float(i) / 16.0)
+		var dir := Vector2(cos(ang), sin(ang))
+		draw_line(ac + dir * (r - thick * 0.46), ac + dir * (r + thick * 0.46), seam_col, 1.6 * scale_k, true)
+	for i in range(8):
+		var ang2 := lerpf(gap1, a1, float(i) / 7.0)
+		var dir2 := Vector2(cos(ang2), sin(ang2))
+		draw_line(ac + dir2 * (r - thick * 0.46), ac + dir2 * (r + thick * 0.46), seam_col, 1.6 * scale_k, true)
+	# inner luminous trim
+	if glow_on:
+		draw_arc(ac, r - thick * 0.58, a0 + 0.06, gap0 - 0.04, 40, Color(accent2.r, accent2.g, accent2.b, 0.42), 2.2 * scale_k, true)
+		draw_arc(ac, r - thick * 0.58, gap1 + 0.04, a1 - 0.06, 24, Color(accent2.r, accent2.g, accent2.b, 0.32), 2.0 * scale_k, true)
+	# floating broken blocks near the gap
+	for i in range(4):
+		var ba := gap0 + 0.05 + float(i) * 0.085
+		var bdir := Vector2(cos(ba), sin(ba))
+		var bp := ac + bdir * (r + thick * (0.9 + 0.5 * sin(t * 0.6 + float(i))))
+		var bsz := (thick * (0.42 - float(i) * 0.06))
+		if bsz > 2.0:
+			_draw_rot_rect(bp, Vector2(bsz * 1.25, bsz * 0.72), ba + 0.4 + sin(t * 0.4 + float(i)) * 0.12, Color(stone.r, stone.g, stone.b, 0.86), Color(shade.r, shade.g, shade.b, 0.7), 1.2)
+	# arch feet / pillars anchored on the ground
+	var foot_y := ground_y + 14.0 * scale_k
 	for side in [-1.0, 1.0]:
 		var sf: float = float(side)
-		var hip := base + Vector2(sf * 13.5, -47.0 + crouch * 0.25)
-		var knee := base + Vector2(sf * (16.5 + crouch * 0.8), -28.0 + crouch * 0.55)
-		var ankle := base + Vector2(sf * (15.0 + crouch * 0.45), -9.5 + crouch * 0.15)
-		_draw_armor_segment(hip, knee, 13.0, 11.5, metal_mid, outline, 1.6)
-		draw_line(hip + Vector2(sf * 2.0, -2.0), knee + Vector2(sf * 1.0, 2.5), Color(1, 1, 1, 0.10), 1.4, true)
-		_draw_armor_segment(knee, ankle, 11.5, 10.5, metal_dark.lerp(metal_mid, 0.35), outline, 1.5)
-		draw_line(knee + Vector2(sf * 2.2, 2.0), ankle + Vector2(sf * 1.8, -1.0), Color(accent2.r, accent2.g, accent2.b, 0.40), 1.3, true)
-		# knee joint
-		draw_circle(knee, 6.2, outline)
-		draw_circle(knee, 4.8, metal_light)
-		draw_circle(knee, 2.4, joint)
-		draw_arc(knee, 3.6, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.55), 0.9, true)
-		# hip joint
-		draw_circle(hip, 6.4, outline)
-		draw_circle(hip, 5.0, metal_mid)
-		draw_circle(hip, 2.2, joint)
-		# boot
-		var boot_c := base + Vector2(sf * 16.5, -4.5 + crouch * 0.1)
-		_draw_chamfer_rect(boot_c, Vector2(26.0, 11.5), 3.5, metal_light, outline, 1.8)
-		draw_rect(Rect2(boot_c + Vector2(-11.5, 3.2), Vector2(23.0, 2.4)), metal_deep, true)
-		draw_line(boot_c + Vector2(-8.0, -3.4), boot_c + Vector2(8.0, -3.4), Color(1, 1, 1, 0.24), 1.5, true)
-		draw_rect(Rect2(boot_c + Vector2(sf * 4.5 - 1.4, 0.3), Vector2(2.8, 2.6)), Color(accent2.r, accent2.g, accent2.b, 0.72), true)
-		draw_line(boot_c + Vector2(sf * 9.0, -4.5), boot_c + Vector2(sf * 9.0, 3.8), Color(0, 0, 0, 0.25), 1.2, true)
-
-	# --- pelvis / belt ---
-	var pelvis_c := base + Vector2(0.0, -52.5 - crouch * 0.30)
-	_draw_chamfer_rect(pelvis_c, Vector2(42.0, 16.0), 4.5, metal_dark, outline, 1.8)
-	draw_rect(Rect2(pelvis_c + Vector2(-15.0, -5.5), Vector2(30.0, 2.6)), Color(accent.r, accent.g, accent.b, 0.55), true)
-	draw_line(pelvis_c + Vector2(-13.0, 5.0), pelvis_c + Vector2(13.0, 5.0), Color(1, 1, 1, 0.12), 1.2, true)
-	draw_circle(pelvis_c + Vector2(0.0, 3.0), 2.6, accent2)
-	draw_circle(pelvis_c + Vector2(0.0, 3.0), 1.1, Color(1, 1, 1, 0.85))
-
-	# --- torso / chest armor with glowing core ---
-	var torso_c := base + Vector2(0.0, -78.0 - crouch * 0.45 + sin(t * 1.9) * 0.45)
-	_draw_chamfer_rect(torso_c, Vector2(54.0, 38.0), 7.0, metal_mid, outline, 2.2)
-	draw_line(torso_c + Vector2(-18.0, -16.5), torso_c + Vector2(18.0, -16.5), Color(1, 1, 1, 0.30), 1.8, true)
-	draw_line(torso_c + Vector2(-23.0, -11.0), torso_c + Vector2(-23.0, 12.0), Color(1, 1, 1, 0.11), 1.4, true)
-	draw_line(torso_c + Vector2(23.0, -10.0), torso_c + Vector2(23.0, 12.0), Color(0, 0, 0, 0.20), 1.4, true)
-	_draw_chamfer_rect(torso_c + Vector2(0.0, -16.0), Vector2(42.0, 9.0), 3.0, metal_dark, outline_soft, 1.2)
-	_draw_chamfer_rect(torso_c + Vector2(0.0, 2.0), Vector2(40.0, 25.0), 5.5, metal_dark, Color(accent2.r, accent2.g, accent2.b, 0.34), 1.3)
-	for i in range(3):
-		draw_line(torso_c + Vector2(-24.0, -4.0 + float(i) * 4.2), torso_c + Vector2(-19.5, -4.0 + float(i) * 4.2), Color(0, 0, 0, 0.38), 1.3, true)
-		draw_line(torso_c + Vector2(19.5, -4.0 + float(i) * 4.2), torso_c + Vector2(24.0, -4.0 + float(i) * 4.2), Color(0, 0, 0, 0.38), 1.3, true)
-	draw_rect(Rect2(torso_c + Vector2(-13.0, 8.0), Vector2(8.0, 1.8)), Color(accent2.r, accent2.g, accent2.b, 0.65), true)
-	draw_rect(Rect2(torso_c + Vector2(-3.0, 8.0), Vector2(5.0, 1.8)), Color(accent.r, accent.g, accent.b, 0.55), true)
-	var core_c := torso_c + Vector2(0.0, -3.0)
-	var core_pulse := clampf(0.78 + 0.22 * sin(t * 3.4) + _hover_boost * 0.12, 0.0, 1.0)
-	if glow_on:
-		draw_circle(core_c, 14.0, Color(accent.r, accent.g, accent.b, 0.20))
-		draw_circle(core_c, 9.0, Color(accent2.r, accent2.g, accent2.b, 0.16))
-		for ri in range(6):
-			var ra_ang := t * 0.35 + float(ri) * TAU / 6.0
-			var ra_dir := Vector2(cos(ra_ang), sin(ra_ang))
-			draw_line(core_c + ra_dir * 9.5, core_c + ra_dir * (12.5 + 2.8 * core_pulse), Color(accent2.r, accent2.g, accent2.b, 0.20 + 0.20 * core_pulse), 1.2, true)
-	# pulsing side vent indicators
-	for si in range(2):
-		var sy_off := -9.0 + float(si) * 5.0
-		var vp_a := 0.30 + 0.32 * (0.5 + 0.5 * sin(t * 2.4 + float(si) * 1.4))
-		draw_rect(Rect2(torso_c + Vector2(-26.0, sy_off), Vector2(3.2, 2.2)), Color(accent2.r, accent2.g, accent2.b, vp_a), true)
-		draw_rect(Rect2(torso_c + Vector2(22.8, sy_off), Vector2(3.2, 2.2)), Color(accent.r, accent.g, accent.b, vp_a * 0.95), true)
-	var cd_outer := PackedVector2Array([
-		core_c + Vector2(0.0, -9.0), core_c + Vector2(7.0, 0.0),
-		core_c + Vector2(0.0, 9.0), core_c + Vector2(-7.0, 0.0),
-	])
-	draw_colored_polygon(cd_outer, Color(accent.r, accent.g, accent.b, core_pulse))
-	draw_polyline(PackedVector2Array([cd_outer[0], cd_outer[1], cd_outer[2], cd_outer[3], cd_outer[0]]), outline, 1.4, true)
-	var cd_inner := PackedVector2Array([
-		core_c + Vector2(0.0, -4.2), core_c + Vector2(3.3, 0.0),
-		core_c + Vector2(0.0, 4.2), core_c + Vector2(-3.3, 0.0),
-	])
-	draw_colored_polygon(cd_inner, Color(1, 1, 1, 0.85 * core_pulse))
-	draw_circle(torso_c + Vector2(-19.0, -11.5), 1.1, Color(1, 1, 1, 0.35))
-	draw_circle(torso_c + Vector2(19.0, -11.5), 1.1, Color(1, 1, 1, 0.35))
-
-	# --- arms: shoulder pauldrons, armored segments, elbow joints, pincer claws ---
-	for side in [-1.0, 1.0]:
-		var sf2: float = float(side)
-		var shoulder := torso_c + Vector2(sf2 * 29.0, -11.0)
-		var arm_sway := sin(t * 1.7 + sf2 * 0.8) * 1.8
-		var elbow := base + Vector2(sf2 * 37.5 + arm_sway * 0.35, -68.0 + arm_sway * 0.3)
-		var hand := base + Vector2(sf2 * 38.5 + arm_sway * 0.5, -45.5 - arm_sway * 0.2)
-		var claw := 0.0
-		if sf2 > 0.0 and _react > 0.0:
-			var wv := sin(t * 8.5) * 4.0
-			elbow = base + Vector2(sf2 * 45.0, -87.0 + wv * 0.35)
-			hand = base + Vector2(sf2 * (42.0 + wv * 1.3), -112.0 + wv)
-			claw = 4.0
-		elif _pose == 3 and sf2 < 0.0:
-			elbow = base + Vector2(sf2 * 43.0, -66.0)
-			hand = base + Vector2(sf2 * 25.0, -55.0)
-		elif _button_hover >= 0 and sf2 < 0.0:
-			elbow = base + Vector2(sf2 * 42.0, -71.0)
-			hand = base + Vector2(sf2 * 60.0, -80.0)
-			claw = 2.2
-		elif _pose == 1 and sf2 > 0.0:
-			elbow = base + Vector2(sf2 * 40.0, -70.0)
-			hand = base + Vector2(sf2 * 42.0, -48.0)
-		_draw_armor_segment(shoulder, elbow, 12.0, 10.5, metal_mid, outline, 1.5)
-		_draw_armor_segment(elbow, hand, 10.5, 9.0, metal_light.lerp(metal_mid, 0.30), outline, 1.5)
-		draw_circle(elbow, 5.4, outline)
-		draw_circle(elbow, 4.0, metal_light)
-		draw_circle(elbow, 1.7, accent2)
-		# shoulder pauldron
-		_draw_chamfer_rect(shoulder + Vector2(sf2 * 0.5, -1.0), Vector2(20.0, 20.0), 5.5, metal_light, outline, 1.9)
-		draw_line(shoulder + Vector2(sf2 * -5.0, -7.0), shoulder + Vector2(sf2 * 5.0, -7.0), Color(1, 1, 1, 0.28), 1.4, true)
-		draw_circle(shoulder + Vector2(sf2 * 0.5, 0.0), 3.0, metal_dark)
-		draw_circle(shoulder + Vector2(sf2 * 0.5, 0.0), 1.6, accent2 if sf2 > 0.0 else accent)
-		var sh_p := 0.5 + 0.5 * sin(t * 2.6 + sf2)
+		var px0 := ac.x + sf * r * 0.98
+		var pw := thick * 1.30
+		var ph := ground_y - ac.y - r * 0.18 + 12.0 * scale_k
+		draw_rect(Rect2(px0 - pw * 0.5, ground_y - r * 0.10, pw, ph), Color(shade.r, shade.g, shade.b, 0.88))
+		draw_rect(Rect2(px0 - pw * 0.6, foot_y - 8.0 * scale_k, pw * 1.2, 10.0 * scale_k), Color(stone.r, stone.g, stone.b, 0.94))
+		draw_line(Vector2(px0 - pw * 0.5, ground_y - r * 0.10 + 6.0), Vector2(px0 - pw * 0.5, foot_y - 8.0), Color(1, 1, 1, 0.25), 1.4, true)
+		# world-specific crystal / lamp / pipe accents
 		if glow_on:
-			draw_arc(shoulder + Vector2(sf2 * 0.5, 0.0), 6.8, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.18 + 0.28 * sh_p), 1.2, true)
-		# hand + pincers
-		var hdir := (hand - elbow).normalized()
-		if hdir.length_squared() < 0.01:
-			hdir = Vector2(0, 1)
-		var hside := Vector2(-hdir.y, hdir.x)
-		draw_circle(hand, 5.8, outline)
-		draw_circle(hand, 4.5, metal_light)
-		draw_circle(hand, 1.9, accent2)
-		var prong_len := 6.5 + claw
-		draw_line(hand, hand + hdir * prong_len + hside * 3.8, outline, 3.2, true)
-		draw_line(hand, hand + hdir * prong_len - hside * 3.8, outline, 3.2, true)
-		draw_line(hand, hand + hdir * prong_len + hside * 3.8, metal_hi, 1.6, true)
-		draw_line(hand, hand + hdir * prong_len - hside * 3.8, metal_hi, 1.6, true)
+			var lc := Color(line.r, line.g, line.b, 0.55)
+			draw_rect(Rect2(px0 - pw * 0.22, ground_y - r * 0.10 + 22.0 * scale_k, pw * 0.44, 5.0 * scale_k), lc)
 
-	# --- neck / collar ---
-	_draw_chamfer_rect(base + Vector2(0.0, -99.5 - crouch * 0.38), Vector2(18.0, 8.0), 2.2, metal_deep, outline_soft, 1.2)
-	draw_line(base + Vector2(-7.0, -99.0 - crouch * 0.38), base + Vector2(7.0, -99.0 - crouch * 0.38), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.6, true)
+func _draw_platform(theme: Dictionary, rect: Rect2, t: float, glow_on: bool) -> void:
+	var stone: Color = theme["stone"]
+	var shade: Color = theme["stone_shade"]
+	var accent2: Color = theme["accent2"]
+	var edge := Color(0.07, 0.12, 0.24, 0.45) if _world == 1 or _world == 3 else Color(0.02, 0.02, 0.06, 0.55)
+	# underside support shadow
+	draw_rect(Rect2(rect.position + Vector2(8.0, 10.0), rect.size), Color(0.0, 0.0, 0.03, 0.28), true)
+	# main slab
+	draw_rect(rect, stone, true)
+	draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y * 0.62), Vector2(rect.size.x, rect.size.y * 0.38)), shade, true)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 3.0)), Color(1, 1, 1, 0.55), true)
+	draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y - 2.4), Vector2(rect.size.x, 2.4)), edge, true)
+	# block seams
+	var seams := 8
+	for i in range(1, seams):
+		var sx := rect.position.x + rect.size.x * float(i) / float(seams)
+		draw_line(Vector2(sx, rect.position.y + 3.0), Vector2(sx - 4.0, rect.position.y + rect.size.y - 3.0), Color(shade.r, shade.g, shade.b, 0.55), 1.4, true)
+	draw_line(Vector2(rect.position.x + 6.0, rect.position.y + rect.size.y * 0.58), Vector2(rect.end.x - 6.0, rect.position.y + rect.size.y * 0.58), Color(shade.r, shade.g, shade.b, 0.45), 1.2, true)
+	# glowing status strip
+	for i in range(5):
+		var lx := rect.position.x + rect.size.x * (0.12 + float(i) * 0.19)
+		var lit := 0.30 + 0.26 * (0.5 + 0.5 * sin(t * 1.8 + float(i) * 1.2))
+		draw_rect(Rect2(lx, rect.position.y + rect.size.y * 0.70, 22.0 + float(i % 2) * 10.0, 3.0), Color(accent2.r, accent2.g, accent2.b, lit))
+		if glow_on and i == 1:
+			draw_circle(Vector2(lx - 8.0, rect.position.y + rect.size.y * 0.70 + 1.5), 7.0, Color(accent2.r, accent2.g, accent2.b, 0.16))
+	# stepped stone brackets below
+	for i in range(4):
+		var bx := rect.position.x + rect.size.x * (0.12 + float(i) * 0.24)
+		var bh := rect.size.y * (0.65 + float(i % 2) * 0.25)
+		draw_rect(Rect2(bx, rect.end.y, rect.size.x * 0.10, bh), Color(shade.r, shade.g, shade.b, 0.92))
+		draw_line(Vector2(bx, rect.end.y + 3.0), Vector2(bx, rect.end.y + bh), Color(1, 1, 1, 0.16), 1.2, true)
 
-	# --- head (looks around, tilts and blinks independently) ---
-	var head_c := base + Vector2(_look_h * 9.0, -121.0 + _look_v * 3.5 - crouch * 0.35 + sin(t * 1.9) * 0.25)
-	var head_rot := _look_h * 0.12 - _look_v * 0.08 + sin(t * 0.7) * 0.022 - _react * 0.035
-	draw_set_transform(pos + head_c * k, head_rot, Vector2(k, k))
-	var hsway := sin(t * 4.0) * 1.4 + _react * 1.6
-	var ant_base := Vector2(18.0, -19.0)
-	var ant_tip := Vector2(23.0 + hsway * 0.4, -34.0)
-	draw_line(ant_base, ant_tip, outline.darkened(0.15), 3.8, true)
-	draw_line(ant_base, ant_tip, metal_hi, 2.0, true)
-	if glow_on:
-		draw_circle(ant_tip, 8.0, Color(accent2.r, accent2.g, accent2.b, 0.20 + _react * 0.10))
-	draw_circle(ant_tip, 3.4, accent2)
-	draw_circle(ant_tip, 1.4, Color(1, 1, 1, 0.88))
-	if glow_on and (_react > 0.05 or _button_hover >= 0):
-		for sp_i in range(3):
-			var sa := t * 4.5 + float(sp_i) * TAU / 3.0
-			draw_line(ant_tip, ant_tip + Vector2(cos(sa), sin(sa)) * (6.0 + 4.0 * _react), Color(accent2.r, accent2.g, accent2.b, 0.34 + 0.34 * _react), 1.2, true)
-	# side ear sensors
-	for side in [-1.0, 1.0]:
-		var esf: float = float(side)
-		var ear := Vector2(esf * 33.0, 0.0)
-		draw_circle(ear, 10.8, outline.darkened(0.10))
-		draw_circle(ear, 8.8, metal_dark)
-		draw_arc(ear, 6.6, 0.0, TAU, 20, Color(accent2.r, accent2.g, accent2.b, 0.70), 1.8, true)
-		if glow_on:
-			draw_circle(ear, 3.8, Color(accent2.r, accent2.g, accent2.b, 0.45))
-		draw_circle(ear, 2.6, Color(1, 1, 1, 0.9) if _react > 0.5 else accent2)
-	# helmet shell + armor plates
-	_draw_chamfer_rect(Vector2.ZERO, Vector2(64.0, 42.0), 10.5, metal_light, outline, 2.4)
-	_draw_chamfer_rect(Vector2(0.0, -15.5), Vector2(46.0, 8.0), 2.8, metal_hi.lerp(metal_light, 0.45), outline_soft, 1.2)
-	draw_line(Vector2(-16.0, -15.5), Vector2(16.0, -15.5), Color(1, 1, 1, 0.32), 1.3, true)
-	_draw_chamfer_rect(Vector2(-24.0, 8.0), Vector2(9.0, 15.0), 2.5, metal_mid, outline_soft, 1.1)
-	_draw_chamfer_rect(Vector2(24.0, 8.0), Vector2(9.0, 15.0), 2.5, metal_mid, outline_soft, 1.1)
-	draw_line(Vector2(-20.0, -18.5), Vector2(19.0, -18.5), Color(1, 1, 1, 0.26), 1.8, true)
-	draw_line(Vector2(-29.5, -8.0), Vector2(-29.5, 10.5), Color(1, 1, 1, 0.12), 1.5, true)
-	draw_line(Vector2(29.5, -7.0), Vector2(29.5, 11.0), Color(0, 0, 0, 0.20), 1.5, true)
-	_draw_chamfer_rect(Vector2(0.0, 13.5), Vector2(38.0, 7.0), 2.5, metal_dark, outline_soft, 1.1)
-	for i in range(3):
-		draw_circle(Vector2(-5.0 + float(i) * 5.0, 13.8), 1.0, Color(accent2.r, accent2.g, accent2.b, 0.62))
-	# dark glass visor with an occasional scanning sweep
-	_draw_chamfer_rect(Vector2(0.0, -1.5), Vector2(50.0, 26.0), 7.0, visor, Color(accent.r, accent.g, accent.b, 0.52), 1.6)
-	draw_rect(Rect2(Vector2(-22.0, -12.5), Vector2(44.0, 6.0)), Color(0.08, 0.13, 0.30, 0.55), true)
-	draw_line(Vector2(-21.0, 11.0), Vector2(21.0, 11.0), Color(accent.r, accent.g, accent.b, 0.16), 1.1, true)
-	if glow_on:
-		var scan_k := fposmod(t * 0.42 + _hover_boost * 0.25, 1.0)
-		var scan_x := lerpf(-22.0, 22.0, scan_k)
-		draw_line(Vector2(scan_x, -11.5), Vector2(scan_x, 10.0), Color(accent2.r, accent2.g, accent2.b, 0.26 + 0.16 * _hover_boost), 1.2, true)
-	for i in range(2):
-		var refl := Vector2(-16.0 + float(i) * 10.0, -9.0)
-		draw_line(refl, refl + Vector2(7.0, 0.0), Color(0.55, 0.82, 1.0, 0.16), 1.0, true)
-	# glowing vertical pill eyes
-	var blink_k := 0.12 if _blink_left > 0.0 else 1.0
-	var eye_h := 16.0 * blink_k
-	var eye_w := 8.2 if not look_at_camera else 9.0
-	var eye_y := -4.0 + (16.0 - eye_h) * 0.5 + _look_v * 1.6
-	var eye_x_off := _look_h * 4.4
-	for side in [-1.0, 1.0]:
-		var esf2: float = float(side)
-		var eye_c := Vector2(esf2 * 11.5 + eye_x_off, eye_y)
-		if glow_on:
-			draw_circle(eye_c, 12.0, Color(accent2.r, accent2.g, accent2.b, 0.14 + _react * 0.04))
-			draw_circle(eye_c, 18.0, Color(accent2.r, accent2.g, accent2.b, 0.06))
-		if eye_h > 2.0:
-			_draw_chamfer_rect(eye_c, Vector2(eye_w, eye_h), minf(3.0, eye_h * 0.45), eye_col, Color(1, 1, 1, 0.20), 0.8)
-			if eye_h > 6.0:
-				draw_rect(Rect2(eye_c + Vector2(-eye_w * 0.22, -eye_h * 0.34), Vector2(maxf(1.4, eye_w * 0.28), eye_h * 0.68)), Color(1, 1, 1, 0.75), true)
+func _draw_particles(th: Dictionary, vp: Vector2, t: float, px: float, py: float) -> void:
+	if not bool(GameState.settings.get("particles", true)):
+		return
+	var accent: Color = th["accent"]
+	var accent2: Color = th["accent2"]
+	var glow: Color = th["glow"]
+	for i in range(34):
+		var sd := _star(i + 200, 4.0)
+		var speed := 0.006 + float(i % 5) * 0.0018
+		var mx := fposmod(sd.x - px * 0.03 + sin(t * 0.3 + float(i)) * 0.012, 1.0) * vp.x
+		var my := 0.0
+		if _world == 2:
+			# rising embers
+			my = vp.y * (1.0 - fposmod(sd.y + t * speed * 2.4, 1.0))
 		else:
-			draw_line(eye_c + Vector2(-eye_w * 0.5, 0.0), eye_c + Vector2(eye_w * 0.5, 0.0), Color(eye_col.r, eye_col.g, eye_col.b, 0.85), 1.6, true)
-	draw_circle(Vector2(21.0, 10.0), 1.5, Color(accent2.r, accent2.g, accent2.b, 0.80))
+			my = fposmod(sd.y - t * speed - py * 0.02, 1.0) * vp.y
+		var ma := 0.16 + 0.24 * sin(t * 1.6 + float(i) * 2.1)
+		var mc: Color = accent2 if i % 3 == 0 else (glow if i % 5 == 0 else accent)
+		var rad := 1.0 + float(i % 3) * 0.5
+		draw_circle(Vector2(mx, my), rad, Color(mc.r, mc.g, mc.b, maxf(0.0, ma)))
+		if glow_on_for_particles() and i % 7 == 0:
+			draw_circle(Vector2(mx, my), rad * 3.2, Color(mc.r, mc.g, mc.b, maxf(0.0, ma * 0.22)))
+
+func glow_on_for_particles() -> bool:
+	return bool(GameState.settings.get("glow", true))
+
+func _draw() -> void:
+	var vp := size
+	if vp.x < 10.0:
+		vp = get_viewport_rect().size
+	var th := _theme()
+	var accent: Color = th["accent"]
+	var accent2: Color = th["accent2"]
+	var veil: Color = th["veil"]
+	var glow_on := bool(GameState.settings.get("glow", true))
+	var px := _parallax.x
+	var py := _parallax.y
+	var g := _column_geometry(vp)
+	var col_x := float(g["x"])
+	var col_w := float(g["w"])
+	var u := float(g["unit"])
+	var logo_top := float(g["logo_top"])
+	var font := ThemeDB.fallback_font
+	var t := _t
+	var vmin := minf(vp.x, vp.y)
+	var ground_y := vp.y - clampf(vp.y * 0.145, 68.0, 104.0)
+
+	# --- 1. sky gradient, sun/orb, drifting clouds, distant ruins ---
+	_draw_sky(th, vp)
+	_draw_sun(th, vp, px, py, glow_on)
+	_draw_clouds(th, vp, t, px, py)
+	_draw_far_islands(th, vp, ground_y, t, px, py)
+	_draw_arch(th, vp, ground_y, t, px, py, glow_on)
+
+	# --- 2. world-specific atmosphere effects ---
+	if glow_on:
+		if _world == 1 or _world == 3 or _world == 5:
+			# soft light shafts
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(vp.x * 0.50, 0.0), Vector2(vp.x * 0.76, 0.0),
+				Vector2(vp.x * 0.58, vp.y), Vector2(vp.x * 0.22, vp.y),
+			]), Color(1, 1, 1, 0.045 if _world == 1 or _world == 3 else 0.03))
+		elif _world == 4:
+			# toxic fog banks
+			_soft_blob(Vector2(vp.x * 0.62, vp.y * 0.72), vmin * 0.40, Color(accent.r, accent.g, accent.b, 0.10), 6)
+			_soft_blob(Vector2(vp.x * 0.86, vp.y * 0.56), vmin * 0.30, Color(accent2.r, accent2.g, accent2.b, 0.08), 5)
+		else:
+			# furnace haze
+			_soft_blob(Vector2(vp.x * 0.66, vp.y * 0.66), vmin * 0.46, Color(accent.r, accent.g, accent.b, 0.12), 6)
+			_soft_blob(Vector2(vp.x * 0.84, vp.y * 0.42), vmin * 0.26, Color(accent2.r, accent2.g, accent2.b, 0.06), 5)
+
+	# --- 3. ground band behind platform ---
+	var ground_col: Color = th["stone_shade"]
+	var ground_dark := Color(veil.r, veil.g, veil.b, 0.92)
+	draw_rect(Rect2(0.0, ground_y, vp.x, vp.y - ground_y), ground_dark)
+	draw_rect(Rect2(0.0, ground_y, vp.x, 3.0), Color(ground_col.r, ground_col.g, ground_col.b, 0.55))
+	for i in range(7):
+		var gy := ground_y + 14.0 + float(i) * ((vp.y - ground_y) / 7.0)
+		draw_line(Vector2(0.0, gy), Vector2(vp.x, gy), Color(1, 1, 1, 0.035), 1.0, true)
+
+	# --- 4. left readability veil (reference deep blue gradient) ---
+	var veil_w := col_x + col_w + vp.x * 0.13
+	for i in range(16):
+		var vk := float(i) / 15.0
+		var a := 0.80 * pow(1.0 - vk, 1.55)
+		if i == 15:
+			a = 0.0
+		draw_rect(Rect2(veil_w * vk, 0.0, veil_w / 15.0 + 1.0, vp.y), Color(veil.r, veil.g, veil.b, a))
+	# bottom-left darkening for footer readability
+	for i in range(8):
+		var kk := float(i) / 7.0
+		draw_rect(Rect2(0.0, vp.y * (0.78 + kk * 0.03), veil_w * (1.0 - kk * 0.5), vp.y * 0.03 + 1.0), Color(veil.r, veil.g, veil.b, 0.06))
+
+	# --- 5. floating particles / motes ---
+	_draw_particles(th, vp, t, px, py)
+
+	# --- 6. clean white/neon GRAVION emblem with compass star ---
+	var reveal_raw := clampf((_t - 0.03) / 0.55, 0.0, 1.0)
+	var reveal := 1.0 - pow(1.0 - reveal_raw, 3.0)
+	var logo_origin := Vector2(col_x + 4.0, logo_top + u * 0.7 + (1.0 - reveal) * u * 0.8)
+	_draw_logo(logo_origin, u, accent, accent2, veil, glow_on, reveal)
+	var sub := GameState.txt("ГРАВИТАЦИОННЫЕ ГОЛОВОЛОМКИ", "GRAVITY PUZZLE ADVENTURE")
+	var sfs := int(clampf(u * 0.76, 9.0, 13.0))
+	var sub_pos := Vector2(logo_origin.x + 5.0 * u, logo_origin.y + u * 7.42)
+	draw_string(font, sub_pos + Vector2(1.0, 1.4), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(veil.r, veil.g, veil.b, 0.55 * reveal))
+	var sub_col: Color = th["ink_soft"]
+	draw_string(font, sub_pos, sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(sub_col.r, sub_col.g, sub_col.b, 0.86 * reveal))
+	var line_y := logo_origin.y + u * 8.02
+	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + col_w - 24.0, line_y), Color(accent2.r, accent2.g, accent2.b, 0.36 * reveal), 1.2, true)
+	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + col_w * 0.30, line_y), Color(accent2.r, accent2.g, accent2.b, 0.75 * reveal), 1.6, true)
+	var dia := Vector2(col_x + col_w - 14.0, line_y)
+	draw_colored_polygon(PackedVector2Array([dia + Vector2(0, -4), dia + Vector2(4, 0), dia + Vector2(0, 4), dia + Vector2(-4, 0)]), Color(accent2.r, accent2.g, accent2.b, 0.90 * reveal))
+
+	# --- 7. right platform + large "07" robot with scarf ---
+	var k := clampf(minf(vp.y / 720.0 * 3.85, vp.x / 1280.0 * 4.05), 1.90, 5.20)
+	var plat_w := clampf(146.0 * k, 300.0, vp.x * 0.47)
+	var pu := plat_w / 436.0
+	var plat_h := clampf(24.0 * pu, 18.0, 36.0)
+	var plat_x := vp.x - plat_w - clampf(vp.x * 0.035, 10.0, 54.0)
+	var plat_y := ground_y - 2.0 * pu
+	var plat := Rect2(plat_x, plat_y - plat_h, plat_w, plat_h)
+	_draw_platform(th, plat, t, glow_on)
+	var robot_pos := Vector2(plat.position.x + plat.size.x * 0.44, plat.position.y + 1.0)
+	_draw_menu_robot(robot_pos, th, glow_on, k)
+
+	# --- 8. foreground soft clouds/veil at bottom corners for depth ---
+	if glow_on:
+		_soft_blob(Vector2(vp.x * 0.90, vp.y * 0.98), vmin * 0.22, Color(veil.r, veil.g, veil.b, 0.16), 5)
+		_soft_blob(Vector2(vp.x * 0.04, vp.y * 0.98), vmin * 0.20, Color(veil.r, veil.g, veil.b, 0.20), 5)
+
+# ---------------------------------------------------------------------------
+# Menu robot: white/black/grey "07" service robot with cyan visor, diamond core,
+# twin antennas, ear sensors and a flowing white scarf/cape. Seated on the platform
+# on the right, looking toward the menu; fully procedural and animated.
+# ---------------------------------------------------------------------------
+
+func _cape_poly(start: Vector2, flow: Vector2, length: float, width0: float, width1: float, wave: float, phase: float, lift: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var dir := flow.normalized()
+	if dir.length_squared() < 0.01:
+		dir = Vector2(1, 0)
+	var perp := Vector2(-dir.y, dir.x)
+	var segs := 10
+	var left_pts: Array[Vector2] = []
+	var right_pts: Array[Vector2] = []
+	for i in range(segs + 1):
+		var k := float(i) / float(segs)
+		var wav := sin(phase - k * 5.2) * wave * k
+		var center := start + dir * (length * k) + perp * wav
+		center.y -= sin(k * PI) * lift
+		var hw := lerpf(width0, width1, k) * (0.78 + 0.22 * sin(k * PI))
+		left_pts.append(center + perp * hw)
+		right_pts.append(center - perp * hw)
+	for p in left_pts:
+		pts.append(p)
+	for i in range(right_pts.size() - 1, -1, -1):
+		pts.append(right_pts[i])
+	# tattered notch at the tail
+	var tail_c := (left_pts[segs] + right_pts[segs]) * 0.5
+	pts.append(tail_c - dir * 4.0)
+	return pts
+
+func _draw_menu_cape(start: Vector2, t: float, cloth: Color, shade: Color, accent2: Color, glow_on: bool) -> void:
+	var flow := Vector2(0.94, 0.34)
+	var wave := 3.4
+	var lift := 2.0
+	if _pose == 1:
+		flow = Vector2(0.88, 0.46)
+	elif _pose == 2:
+		flow = Vector2(0.98, 0.24)
+	elif _pose == 3:
+		flow = Vector2(0.90, 0.40)
+	if _react > 0.02:
+		flow = flow + Vector2(-0.08, 0.12) * _react
+		wave += 0.6 * _react
+	var phase := t * 2.7
+	# back layer
+	var back := _cape_poly(start + Vector2(2.0, 1.0), (flow + Vector2(0.06, -0.18)).normalized(), 60.0, 5.6, 10.4, wave * 0.82, phase + 1.4, lift * 0.4)
+	draw_colored_polygon(back, Color(shade.r, shade.g, shade.b, 0.94))
+	# main white cape
+	var main_poly := _cape_poly(start, flow, 68.0, 6.4, 12.0, wave, phase, lift)
+	draw_colored_polygon(main_poly, Color(cloth.r, cloth.g, cloth.b, 0.97))
+	# outline / highlight folds
+	var edge_col := Color(shade.r, shade.g, shade.b, 0.82)
+	var closed := PackedVector2Array(main_poly)
+	closed.append(main_poly[0])
+	draw_polyline(closed, edge_col, 1.0, true)
+	var dir := flow.normalized()
+	var perp := Vector2(-dir.y, dir.x)
+	for fold in range(2):
+		var off := (float(fold) - 0.5) * 4.6
+		var fold_pts := PackedVector2Array()
+		for i in range(7):
+			var kk := float(i) / 6.0
+			var wav := sin(phase - kk * 5.2) * wave * kk * 0.4
+			fold_pts.append(start + dir * (8.0 + kk * 48.0) + perp * (off + wav) + Vector2(0, -sin(kk * PI) * lift * 0.4))
+		draw_polyline(fold_pts, Color(shade.r, shade.g, shade.b, 0.44), 1.2, true)
+	draw_polyline(PackedVector2Array([main_poly[0], main_poly[1], main_poly[2], main_poly[3], main_poly[4]]), Color(1, 1, 1, 0.55), 1.2, true)
+	if glow_on:
+		var tail_mid := start + dir * 58.0
+		draw_circle(tail_mid, 16.0, Color(accent2.r, accent2.g, accent2.b, 0.045))
+
+func _draw_menubot_leg(hip: Vector2, knee: Vector2, ankle: Vector2, foot_c: Vector2, edge: Color, armor: Color, shade: Color, dark: Color, joint: Color, glow_col: Color, glow_on: bool, is_back: bool) -> void:
+	var arm := armor if not is_back else armor.darkened(0.12)
+	var sh := shade if not is_back else shade.darkened(0.10)
+	# thigh: dark core + white armor plate
+	draw_line(hip, knee, edge, 15.0, true)
+	draw_line(hip, knee, dark, 11.8, true)
+	var td := (knee - hip).normalized()
+	var tp := Vector2(-td.y, td.x)
+	var thigh_plate := PackedVector2Array([
+		hip + tp * 4.6 - td * 1.0, hip - tp * 4.2 - td * 1.0,
+		knee - tp * 3.6 + td * 2.0, knee + tp * 4.0 + td * 2.0,
+	])
+	_draw_poly(thigh_plate, arm, edge, 1.4)
+	draw_line(hip + tp * 2.2 - td * 1.0, knee + tp * 1.8 + td * 1.0, Color(1, 1, 1, 0.35), 1.1, true)
+	# shin: greave
+	draw_line(knee, ankle, edge, 13.6, true)
+	draw_line(knee, ankle, dark, 10.4, true)
+	var sd := (ankle - knee).normalized()
+	var sp := Vector2(-sd.y, sd.x)
+	var greave := PackedVector2Array([
+		knee + sp * 5.0 + sd * 2.0, knee - sp * 4.6 + sd * 2.0,
+		ankle - sp * 3.8 - sd * 1.4, ankle + sp * 4.0 - sd * 1.4,
+	])
+	_draw_poly(greave, arm, edge, 1.4)
+	draw_line(knee + sp * 2.4 + sd * 4.0, ankle + sp * 1.8 - sd * 3.0, Color(glow_col.r, glow_col.g, glow_col.b, 0.82 if not is_back else 0.42), 1.5, true)
+	# knee joint
+	draw_circle(knee, 6.6, edge)
+	draw_circle(knee, 5.2, sh)
+	draw_circle(knee, 2.6, joint)
+	draw_circle(knee, 1.2, glow_col if glow_on else joint.lightened(0.2))
+	# boot
+	_draw_chamfer_rect(foot_c, Vector2(25.0, 10.5), 3.2, arm, edge, 1.6)
+	draw_rect(Rect2(foot_c + Vector2(-10.4, 2.6), Vector2(20.8, 2.2)), dark, true)
+	draw_line(foot_c + Vector2(-7.5, -3.2), foot_c + Vector2(7.5, -3.2), Color(1, 1, 1, 0.40), 1.2, true)
+	draw_line(foot_c + Vector2(-2.0, -0.4), foot_c + Vector2(5.4, -0.4), Color(glow_col.r, glow_col.g, glow_col.b, 0.86 if not is_back else 0.40), 1.6, true)
+
+func _draw_07_mark(c: Vector2, col: Color, s: float) -> void:
+	var font := ThemeDB.fallback_font
+	var txt := "07"
+	var fw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(9.0 * s)).x
+	draw_string(font, c + Vector2(-fw * 0.5, 3.2 * s), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(9.0 * s), col)
+
+func _draw_menu_robot(pos: Vector2, th: Dictionary, glow_on: bool, k: float) -> void:
+	var t := _t
+	var accent: Color = th["accent"]
+	var accent2: Color = th["accent2"]
+	var white_hi := Color(0.985, 0.993, 1.0)
+	var white := Color(0.905, 0.932, 0.975)
+	var white_shade := Color(0.685, 0.742, 0.840)
+	var grey_mid := Color(0.455, 0.505, 0.605)
+	var grey_dark := Color(0.205, 0.235, 0.305)
+	var dark := Color(0.080, 0.096, 0.140)
+	var deep := Color(0.032, 0.042, 0.070)
+	var joint := Color(0.155, 0.185, 0.250)
+	var visor := Color(0.020, 0.030, 0.060)
+	var edge_col := Color(0.035, 0.050, 0.090, 0.94)
+	var glow_col := accent2.lerp(Color("#48dcff"), 0.42)
+	var eye_col := glow_col.lerp(Color(0.94, 0.995, 1.0), 0.62)
+	if _react > 0.35:
+		eye_col = eye_col.lerp(Color(1, 1, 1), 0.28)
+	var cloth := Color(0.965, 0.975, 0.995).lerp(glow_col, 0.09)
+	var cloth_shade := Color(0.635, 0.705, 0.820).lerp(accent, 0.10)
+	var look_at_camera := absf(_look_h) < 0.2 and absf(_look_v) < 0.2
+
+	# ground shadow / glow under the seated robot
+	draw_set_transform(pos, 0.0, Vector2(k, k))
+	_draw_ellipse(Vector2(-2.0, -0.5), Vector2(56.0, 5.2), Color(0, 0, 0, 0.26))
+	if glow_on:
+		_draw_ellipse(Vector2(-2.0, -1.0), Vector2(44.0, 2.8), Color(glow_col.r, glow_col.g, glow_col.b, 0.13))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# small scan arc near the head on hover / reaction
+	# body animation: breathing, pose sway, reaction bounce
+	var breath := sin(t * 1.8)
+	var bob := breath * 0.55
+	var sway := sin(t * 1.1) * 0.5
+	var react_bounce := 0.0
+	if _react > 0.0:
+		react_bounce = -absf(sin(_react * PI * 2.0)) * 1.8 * _react
+	var lift := bob + react_bounce
+	var lean_x := 0.0
+	var lean_y := 0.0
+	if _pose == 1:
+		lean_x = 1.6
+		lean_y = -1.4
+	elif _pose == 2:
+		lean_x = -1.8
+		lean_y = 1.0
+	elif _pose == 3:
+		lean_x = 1.0
+		lean_y = 0.2
+
+	draw_set_transform(pos + Vector2(0.0, lift) * k, 0.0, Vector2(k, k))
+
+	# --- scarf / cape behind the body (flows to the right) ---
+	_draw_menu_cape(Vector2(-2.0, -84.0 + lean_y), t, cloth, cloth_shade, glow_col, glow_on)
+
+	# --- far arm (behind torso) ---
+	var far_sh := Vector2(11.0 + lean_x * 0.4, -74.0)
+	var far_el := Vector2(17.0 + sway * 0.5, -59.0)
+	var far_hand := Vector2(6.0, -45.0)
+	draw_line(far_sh, far_el, edge_col, 11.6, true)
+	draw_line(far_el, far_hand, edge_col, 10.4, true)
+	_draw_armor_segment(far_sh, far_el, 8.2, 7.4, white_shade, edge_col, 1.2)
+	_draw_armor_segment(far_el, far_hand, 7.4, 6.6, grey_mid, edge_col, 1.2)
+	draw_circle(far_el, 5.4, edge_col)
+	draw_circle(far_el, 4.1, grey_dark)
+	draw_circle(far_el, 1.6, glow_col if glow_on else joint)
+	draw_circle(far_hand, 5.2, edge_col)
+	draw_circle(far_hand, 4.0, joint)
+	draw_circle(far_hand, 1.6, glow_col if glow_on else white_shade)
+
+	# --- far leg ---
+	_draw_menubot_leg(
+		Vector2(8.0, -37.0 + lean_y * 0.3), Vector2(-18.0, -45.0), Vector2(-15.0, -9.0),
+		Vector2(-24.0, -4.0), edge_col, white, white_shade, dark, joint, glow_col, glow_on, true)
+
+	# --- pelvis / belt ---
+	var pelvis_c := Vector2(2.0 + sway * 0.25, -34.0 + lean_y * 0.4)
+	_draw_chamfer_rect(pelvis_c, Vector2(34.0, 14.0), 4.0, dark, edge_col, 1.5)
+	draw_rect(Rect2(pelvis_c + Vector2(-12.0, -4.6), Vector2(24.0, 2.2)), Color(glow_col.r, glow_col.g, glow_col.b, 0.55), true)
+	draw_line(pelvis_c + Vector2(-11.0, 4.2), pelvis_c + Vector2(11.0, 4.2), Color(1, 1, 1, 0.14), 1.2, true)
+	_draw_chamfer_rect(pelvis_c + Vector2(-13.0, -5.0), Vector2(9.0, 8.0), 2.0, white_shade, edge_col, 1.0)
+	_draw_chamfer_rect(pelvis_c + Vector2(13.0, -5.0), Vector2(9.0, 8.0), 2.0, white_shade, edge_col, 1.0)
+
+	# --- near leg ---
+	var knee_near := Vector2(-31.0, -41.0 - _hover_boost * 1.2)
+	var ankle_near := Vector2(-26.0, -6.0)
+	var foot_near := Vector2(-37.0, -4.0)
+	if _pose == 2:
+		knee_near.y -= 2.0
+		ankle_near.y -= 0.8
+	_draw_menubot_leg(
+		Vector2(1.0 + sway * 0.25, -34.0 + lean_y * 0.4), knee_near, ankle_near,
+		foot_near, edge_col, white_hi, white_shade, dark, joint, glow_col, glow_on, false)
+
+	# --- torso: dark abdomen + white chest plate + glowing diamond core ---
+	var torso_c := Vector2(-4.0 + lean_x + sway * 0.35, -64.0 + lean_y + breath * 0.45)
+	_draw_chamfer_rect(Vector2(-2.0 + lean_x * 0.5, -45.5), Vector2(29.0, 13.0), 3.5, dark, edge_col, 1.4)
+	draw_line(Vector2(-15.0, -45.0), Vector2(11.0, -45.0), Color(0, 0, 0, 0.45), 2.2, true)
+	_draw_chamfer_rect(torso_c, Vector2(36.0, 31.0), 7.0, white, edge_col, 1.9)
+	# upper chest highlight
+	draw_line(torso_c + Vector2(-12.5, -13.4), torso_c + Vector2(12.5, -13.4), Color(1, 1, 1, 0.62), 1.4, true)
+	draw_line(torso_c + Vector2(-15.6, -9.0), torso_c + Vector2(-15.6, 10.0), Color(1, 1, 1, 0.26), 1.2, true)
+	draw_line(torso_c + Vector2(15.4, -8.6), torso_c + Vector2(15.4, 10.2), Color(0, 0, 0, 0.20), 1.2, true)
+	# dark chest inset + side vents
+	_draw_chamfer_rect(torso_c + Vector2(0.0, -1.2), Vector2(21.0, 16.5), 3.4, deep, Color(glow_col.r, glow_col.g, glow_col.b, 0.44), 1.0)
+	for vi in range(3):
+		var vy := -5.2 + float(vi) * 3.6
+		draw_line(Vector2(-17.5 + torso_c.x, torso_c.y + vy), Vector2(-14.0 + torso_c.x, torso_c.y + vy), Color(grey_dark.r, grey_dark.g, grey_dark.b, 0.85), 1.1, true)
+		draw_line(Vector2(14.0 + torso_c.x, torso_c.y + vy), Vector2(17.5 + torso_c.x, torso_c.y + vy), Color(grey_dark.r, grey_dark.g, grey_dark.b, 0.85), 1.1, true)
+	# white abdomen plates
+	_draw_chamfer_rect(torso_c + Vector2(0.0, 12.2), Vector2(26.0, 6.0), 2.0, white_shade, edge_col, 1.1)
+	draw_line(torso_c + Vector2(-9.0, 12.2), torso_c + Vector2(9.0, 12.2), Color(0, 0, 0, 0.35), 1.2, true)
+	# glowing diamond core
+	var core_c := torso_c + Vector2(0.0, -1.4)
+	var core_pulse := clampf(0.78 + 0.22 * sin(t * 3.6) + _hover_boost * 0.12, 0.0, 1.0)
+	if glow_on:
+		draw_circle(core_c, 8.8, Color(glow_col.r, glow_col.g, glow_col.b, 0.20 * core_pulse))
+		draw_circle(core_c, 5.4, Color(glow_col.r, glow_col.g, glow_col.b, 0.26 * core_pulse))
+	var cd_outer := PackedVector2Array([
+		core_c + Vector2(0.0, -6.6), core_c + Vector2(4.8, 0.0),
+		core_c + Vector2(0.0, 6.6), core_c + Vector2(-4.8, 0.0),
+	])
+	_draw_poly(cd_outer, Color(glow_col.r, glow_col.g, glow_col.b, 0.95 * core_pulse), Color(1, 1, 1, 0.55), 0.9)
+	var cd_inner := PackedVector2Array([
+		core_c + Vector2(0.0, -3.2), core_c + Vector2(2.3, 0.0),
+		core_c + Vector2(0.0, 3.2), core_c + Vector2(-2.3, 0.0),
+	])
+	draw_colored_polygon(cd_inner, Color(1, 1, 1, 0.88 * core_pulse))
+	# small chest bolts
+	draw_circle(torso_c + Vector2(-12.4, 11.0), 1.0, joint)
+	draw_circle(torso_c + Vector2(12.4, 11.0), 1.0, joint)
+
+	# --- near arm (rests on knee; waves/points toward menu on hover/press) ---
+	var near_sh := torso_c + Vector2(-13.0, -9.0)
+	var near_el := Vector2(-29.0 + sway * 0.4, -57.0 + lean_y)
+	var near_hand := Vector2(-37.0, -43.0)
+	if _pose == 3:
+		near_el = Vector2(-30.0, -62.0)
+		near_hand = Vector2(-39.0, -52.0)
+	if _button_hover >= 0 or _react > 0.05:
+		var wv := sin(t * 8.5) * 3.2 * (0.4 + 0.6 * _react)
+		near_el = Vector2(-31.0, -63.0)
+		near_hand = Vector2(-48.0, -74.0 + wv)
+	draw_line(near_sh, near_el, edge_col, 12.0, true)
+	draw_line(near_el, near_hand, edge_col, 10.6, true)
+	_draw_armor_segment(near_sh, near_el, 8.6, 7.6, white_shade, edge_col, 1.2)
+	_draw_armor_segment(near_el, near_hand, 7.6, 6.6, white, edge_col, 1.2)
+	draw_circle(near_el, 5.5, edge_col)
+	draw_circle(near_el, 4.2, white_shade)
+	draw_circle(near_el, 1.7, glow_col if glow_on else joint)
+	# pincer hand
+	var hdir := (near_hand - near_el).normalized()
+	if hdir.length_squared() < 0.01:
+		hdir = Vector2(-1, 0)
+	var hside := Vector2(-hdir.y, hdir.x)
+	draw_circle(near_hand, 5.5, edge_col)
+	draw_circle(near_hand, 4.3, white_shade)
+	draw_circle(near_hand, 1.7, glow_col if glow_on else joint)
+	draw_line(near_hand, near_hand + hdir * 6.2 + hside * 2.6, edge_col, 2.6, true)
+	draw_line(near_hand, near_hand + hdir * 6.2 - hside * 2.6, edge_col, 2.6, true)
+	draw_line(near_hand, near_hand + hdir * 6.2 + hside * 2.6, white_hi, 1.2, true)
+	draw_line(near_hand, near_hand + hdir * 6.2 - hside * 2.6, white_hi, 1.2, true)
+	# near shoulder pauldron with "07"
+	var sh_c := near_sh + Vector2(-1.4, -0.6)
+	_draw_chamfer_rect(sh_c, Vector2(18.0, 16.0), 4.6, white_hi, edge_col, 1.7)
+	draw_line(sh_c + Vector2(-5.4, -5.4), sh_c + Vector2(5.0, -5.4), Color(1, 1, 1, 0.62), 1.2, true)
+	draw_circle(sh_c + Vector2(4.4, 3.8), 1.7, joint)
+	draw_circle(sh_c + Vector2(4.4, 3.8), 0.8, glow_col if glow_on else white_shade)
+	_draw_07_mark(sh_c + Vector2(-2.2, -1.2), Color(0.14, 0.17, 0.24, 0.95), 0.78)
+
+	# --- neck + scarf collar wrapped around it ---
+	draw_rect(Rect2(-11.0 + lean_x, -88.0, 14.0, 7.0), dark, true)
+	draw_line(Vector2(-10.0 + lean_x, -84.0), Vector2(2.0 + lean_x, -84.0), Color(glow_col.r, glow_col.g, glow_col.b, 0.55), 1.2, true)
+	var neck := Vector2(-4.0 + lean_x, -85.5)
+	var collar := PackedVector2Array([
+		neck + Vector2(-9.5, -3.4), neck + Vector2(-3.0, -5.6),
+		neck + Vector2(7.4, -5.0), neck + Vector2(11.2, -1.6),
+		neck + Vector2(6.0, 3.4), neck + Vector2(-4.6, 3.8),
+		neck + Vector2(-10.4, 1.0),
+	])
+	_draw_poly(collar, cloth, Color(cloth_shade.r, cloth_shade.g, cloth_shade.b, 0.85), 1.1)
+	draw_line(neck + Vector2(-7.0, -1.4), neck + Vector2(7.2, -1.0), Color(1, 1, 1, 0.58), 1.2, true)
+	draw_line(neck + Vector2(-5.8, 1.2), neck + Vector2(7.8, 0.6), Color(cloth_shade.r, cloth_shade.g, cloth_shade.b, 0.62), 1.1, true)
+	if glow_on:
+		draw_circle(neck + Vector2(5.4, -1.4), 3.2, Color(glow_col.r, glow_col.g, glow_col.b, 0.24))
+	draw_circle(neck + Vector2(5.4, -1.4), 1.5, glow_col)
+	draw_circle(neck + Vector2(5.4, -1.4), 0.7, Color(1, 1, 1, 0.9))
+
+	# --- head (independent look/tilt/blink) ---
+	var head_c := Vector2(-7.0 + lean_x + _look_h * 4.6, -103.0 + lean_y + _look_v * 2.3 + breath * 0.25)
+	if _react > 0.0:
+		head_c.y -= 1.0 * _react
+	var head_rot := _look_h * 0.115 - _look_v * 0.085 + sin(t * 0.7) * 0.02
+	if _pose == 1:
+		head_rot -= 0.05
+	elif _pose == 2:
+		head_rot += 0.04
+	draw_set_transform(pos + (head_c + Vector2(0.0, lift)) * k, head_rot, Vector2(k, k))
+	# twin antennas with glowing sensors
+	for side in [-1.0, 1.0]:
+		var asf: float = float(side)
+		var ant_sway := sin(t * 4.4 + asf * 1.2) * 1.2 + _react * 1.3
+		var ant_base := Vector2(asf * 9.4, -11.0)
+		var ant_tip := Vector2(asf * 12.4 + ant_sway * 0.5, -22.0 - (2.4 if asf > 0.0 else 0.0))
+		draw_line(ant_base, ant_tip, edge_col, 4.0, true)
+		draw_line(ant_base, ant_tip, white_hi, 2.1, true)
+		if glow_on:
+			draw_circle(ant_tip, 5.2, Color(glow_col.r, glow_col.g, glow_col.b, 0.18 + 0.10 * _react))
+		draw_circle(ant_tip, 2.0, glow_col)
+		draw_circle(ant_tip, 0.8, Color(1, 1, 1, 0.9))
+	# round ear sensors
+	for side in [-1.0, 1.0]:
+		var esf: float = float(side)
+		var ear := Vector2(esf * 17.0, 1.0)
+		draw_circle(ear, 6.2, edge_col)
+		draw_circle(ear, 5.2, grey_dark)
+		draw_circle(ear, 3.8, white_shade if esf > 0.0 else grey_mid)
+		draw_arc(ear, 3.0, 0.0, TAU, 18, Color(glow_col.r, glow_col.g, glow_col.b, 0.78), 1.2, true)
+		if glow_on:
+			draw_circle(ear, 1.8, Color(glow_col.r, glow_col.g, glow_col.b, 0.75))
+	# white helmet shell
+	_draw_chamfer_rect(Vector2.ZERO, Vector2(31.0, 22.5), 6.0, white, edge_col, 2.0)
+	_draw_chamfer_rect(Vector2(-0.5, -8.0), Vector2(21.0, 5.0), 1.8, white_hi, Color(edge_col.r, edge_col.g, edge_col.b, 0.40), 1.0)
+	draw_line(Vector2(-8.6, -8.6), Vector2(7.6, -8.6), Color(1, 1, 1, 0.62), 1.3, true)
+	draw_line(Vector2(-13.8, -5.0), Vector2(-13.8, 5.4), Color(1, 1, 1, 0.28), 1.2, true)
+	draw_line(Vector2(13.6, -4.6), Vector2(13.6, 5.6), Color(0, 0, 0, 0.22), 1.2, true)
+	_draw_chamfer_rect(Vector2(-11.4, 6.0), Vector2(5.2, 6.8), 1.4, white_shade, Color(edge_col.r, edge_col.g, edge_col.b, 0.55), 0.9)
+	_draw_chamfer_rect(Vector2(11.4, 6.0), Vector2(5.2, 6.8), 1.4, white_shade, Color(edge_col.r, edge_col.g, edge_col.b, 0.55), 0.9)
+	# dark glass visor
+	_draw_chamfer_rect(Vector2(-0.6, -0.8), Vector2(24.0, 13.0), 3.4, visor, Color(glow_col.r, glow_col.g, glow_col.b, 0.52), 1.2)
+	draw_rect(Rect2(Vector2(-11.8, -6.4), Vector2(22.0, 2.8)), Color(0.10, 0.16, 0.30, 0.55), true)
+	draw_line(Vector2(-10.4, 5.0), Vector2(9.6, 5.0), Color(glow_col.r, glow_col.g, glow_col.b, 0.18), 1.0, true)
+	if glow_on:
+		var scan_k := fposmod(t * 0.40 + _hover_boost * 0.25, 1.0)
+		var scan_x := lerpf(-10.6, 10.2, scan_k)
+		draw_line(Vector2(scan_x, -5.8), Vector2(scan_x, 4.6), Color(glow_col.r, glow_col.g, glow_col.b, 0.24 + 0.18 * _hover_boost), 1.1, true)
+	# glowing cyan eyes (vertical pills, blink)
+	var blink_k := 0.14 if _blink_left > 0.0 else 1.0
+	var eye_h := 7.4 * blink_k
+	var eye_w := 3.8 if not look_at_camera else 4.2
+	var eye_y := -0.8 + (7.4 - eye_h) * 0.5 + _look_v * 0.9
+	var eye_x := _look_h * 2.2
+	for side in [-1.0, 1.0]:
+		var esf2: float = float(side)
+		var eye_c := Vector2(esf2 * 5.2 + eye_x - 0.6, eye_y)
+		if glow_on:
+			draw_circle(eye_c, 5.8, Color(glow_col.r, glow_col.g, glow_col.b, 0.16 + _react * 0.05))
+			draw_circle(eye_c, 8.6, Color(glow_col.r, glow_col.g, glow_col.b, 0.06))
+		if eye_h > 1.6:
+			_draw_chamfer_rect(eye_c, Vector2(eye_w, eye_h), minf(1.8, eye_h * 0.45), eye_col, Color(1, 1, 1, 0.24), 0.6)
+			if eye_h > 3.4:
+				draw_rect(Rect2(eye_c + Vector2(-eye_w * 0.20, -eye_h * 0.32), Vector2(maxf(0.9, eye_w * 0.26), eye_h * 0.64)), Color(1, 1, 1, 0.80), true)
+		else:
+			draw_line(eye_c + Vector2(-eye_w * 0.5, 0.0), eye_c + Vector2(eye_w * 0.5, 0.0), Color(eye_col.r, eye_col.g, eye_col.b, 0.85), 1.2, true)
+	# tiny cheek light
+	draw_circle(Vector2(9.8, 5.8), 0.9, Color(glow_col.r, glow_col.g, glow_col.b, 0.85))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# --- hero light / scan arc near the head ---
+	var head_screen := pos + (head_c + Vector2(0.0, lift)) * k
+	if glow_on:
+		_soft_blob(head_screen + Vector2(0.0, 10.0), 104.0 * k / 3.85, Color(glow_col.r, glow_col.g, glow_col.b, 0.05 + 0.03 * _hover_boost), 4)
 	if _button_hover >= 0 or _react > 0.0:
-		var head_screen := pos + head_c * k
 		var aa := 0.24 + 0.12 * sin(t * 5.0)
-		draw_arc(head_screen, 94.0 * sc, -PI * 0.92, -PI * 0.56, 16, Color(accent2.r, accent2.g, accent2.b, aa), 1.4, true)
-		var ap := head_screen + Vector2(cos(-PI * 0.74), sin(-PI * 0.74)) * 94.0 * sc
-		draw_circle(ap, 1.8, Color(accent2.r, accent2.g, accent2.b, 0.55))
+		draw_arc(head_screen, 92.0 * k / 3.85, -PI * 0.92, -PI * 0.56, 16, Color(glow_col.r, glow_col.g, glow_col.b, aa), 1.4, true)
+		var ap := head_screen + Vector2(cos(-PI * 0.74), sin(-PI * 0.74)) * 92.0 * k / 3.85
+		draw_circle(ap, 1.8, Color(glow_col.r, glow_col.g, glow_col.b, 0.55))
