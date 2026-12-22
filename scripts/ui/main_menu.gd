@@ -922,6 +922,7 @@ func _draw_far_islands(th: Dictionary, vp: Vector2, ground_y: float, t: float, p
 	var shade: Color = th["stone_shade"]
 	var line: Color = th["stone_line"]
 	var scale_k := clampf(vp.y / 720.0, 0.72, 1.2)
+	var glow_on := bool(GameState.settings.get("glow", true))
 	# distant suspended islands / ruin masses
 	var islands := [[0.34, 0.47, 96.0], [0.47, 0.57, 74.0], [0.59, 0.43, 64.0], [0.93, 0.52, 84.0]]
 	for ii in range(islands.size()):
