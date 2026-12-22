@@ -1,10 +1,10 @@
 # PROJECT STATUS — GRAVION
 
-STATUS: IN PROGRESS (POLISH_TASK_5: пункты 1–3 и 6 выполнены в пределах Termux; пункты 4–5 впереди)
+STATUS: IN PROGRESS (POLISH_TASK_6 выполнен в пределах Termux: меню и робот 07 на реальных PNG-ассетах)
 CURRENT_STAGE: 7
-CURRENT_TASK: POLISH_TASK_5 — меню по референсу, робот 07, палитры миров (1–3) и мелкие баги (6)
+CURRENT_TASK: POLISH_TASK_6 — меню из референсных ассетов, спрайт робота 07, чистые темы W1–W5
 NEXT_TASK: POLISH_TASK_5 пункты 4–5 (звук, крупные анимации) и финальная проверка в Godot/на устройстве
-LAST_COMMIT: POLISH_TASK_5 (пункт 6 — integer division, shadowing, antialiasing, UI)
+LAST_COMMIT: POLISH_TASK_6 (PIL-ассеты из референсов, текстурное меню, спрайтовый робот 07)
 
 ## Что готово
 - **Этап 1–3:** проект Godot 4.2 (landscape 1280x720, GL Compatibility), `scenes/main.tscn`,
@@ -282,6 +282,50 @@ LAST_COMMIT: POLISH_TASK_5 (пункт 6 — integer division, shadowing, antial
   `draw_arc` без `antialiased=true` и отсутствие оставшихся `int/int` с предупреждением;
   `git diff --check` чисто. Godot через proot/headless не запускался.
 
+## POLISH_TASK_6 — меню и робот 07 на реальных PNG-ассетах из референсов
+- **Подготовка ассетов (`tools/prepare_reference_assets.py`, только PIL):** скрипт детерминированно
+  генерирует `assets/ui/logo_gravion.png` (364x63, прозрачный кроп логотипа со
+  звездой-компасом из референса меню), `assets/ui/menu_bg_w1..w5.png` (1280x720) и
+  `assets/characters/robot_07.png` (616x870, вырезанный из референса робота). В `assets/ui` и
+  `assets/characters` удалены старые неотслеживаемые копии `refs/*` (`IMG_*.png`, `file_*.png`);
+  остались только подготовленные ассеты. Учтено, что содержимое референсов перепутано относительно
+  текста ТЗ (`IMG_20261222_193555.png` — робот, `IMG_20261222_193638.png` — меню).
+- **Фоны меню:** из референса меню убраны вшитые логотип, разделитель, кнопки и футер (левая
+  панель перестроена плавным вертикальным градиентом, полоса логотипа над небом — вертикальной
+  интерполяцией между чистыми строками), арка/руины/робот/платформа сохранены. Референс
+  масштабирован в 1280x488 и пристыкован к низу 1280x720; верхняя полоса продолжена чистым
+  градиентом неба с мягким растворением обрезанных облаков (без зеркалирования робота/арки и
+  швов). W1 — строго светлое голубое небо/белые облака/белая арка/руины/платформа; W2–W5 —
+  те же чистые светлые/холодные композиции с лёгким LUT-оттенком под мир (тёплый рассвет W2,
+  мятный W3, лавандовый W4, холодный перивинкл W5), без коричневой каши и серых пятен.
+- **Главное меню (`scripts/ui/main_menu.gd`, 551 строка вместо ~1650 процедурных):** вся
+  процедурная сцена (небо/облака/арка/руины/платформа/робот/векторный логотип) удалена. Фон
+  рисуется `draw_texture_rect` из `menu_bg_w{1..5}.png` с cover-масштабированием и лёгким
+  параллаксом, логотип — из `logo_gravion.png` с появлением и тенью, слева мягкая тёмно-синяя
+  вуаль для читаемости. Кнопки — крупные минималистичные без коробок (`StyleBoxEmpty`, иконка +
+  текст, тонкий акцентный штрих, hover/focus/press сдвиг и масштаб, звуки), 6 пунктов; без
+  сохранения «Продолжить» disabled, мир берётся из `GameState.progress` (`new_game`/
+  `unlocked_main`), футер «v1.0.0 • Мир N / 5». Сохранены API `main`, `_on_action`, локализация
+  (`_rebuild_labels` → `main.show_menu()`), `Overlays.confirm`/`story_popup`, адаптивная
+  `_column_geometry` (проверено на 1280x720 и 1600x720), интро-анимации и touch-ввод.
+- **Робот 07 в игре (`scripts/player/robot.gd`, 412 строк вместо 899):** процедурная кукла
+  заменена спрайтом `robot_07.png` (preload `res://assets/characters/robot_07.png`): бело-чёрный
+  корпус, тёмный визор с голубыми глазами, антенны, сенсоры, «07», ядро-ромб, шарф/плащ.
+  Физика/состояния/сигналы/API/коллизия 24x26/FOOT_Y сохранены без изменений; спрайт
+  масштабируется до 34 px, якорится по корпусу (`BODY_ANCHOR_X=0.37`), зеркалится по `facing`,
+  поворачивается по `visual_angle`, получает squash/bob/tilt, вспышку урона/смерти/победы,
+  тень/пыль/шеврон смены гравитации. Свечение всегда голубое/белое: `accent2` мира подмешан
+  лишь на 12% к cyan, победа использует cyan/белый (в W4 кислотно-зелёный `accent` не
+  применяется). Удалены неиспользуемые процедурные функции и таймеры (`_blink_*`, `_look`,
+  `_scarf_phase`).
+- **Проверки POLISH_TASK_6:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript,
+  13 class_names, 150 main + 7 боссов + secrets/trials, 18 WAV, ссылки/JSON/скобки);
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**; `gdparse` и `gdlint`
+  для `main_menu.gd` и `robot.gd` — без ошибок/замечаний; `py_compile` для
+  `tools/prepare_reference_assets.py` — ок; `git diff --check` чисто. Визуально проверены
+  сгенерированные PNG и PIL-макет меню 1280x720/1600x720. Godot (включая proot/headless) не
+  запускался по запрету ТЗ; импорт PNG движком и рантайм остаются на финальную проверку.
+
 ## Проверки в Termux (без Godot CLI)
 - `python3 tools/validate_project.py` → **VALIDATION OK** (17 GDScript, 150 main + 7 боссов +
   secrets/trials, 18 WAV, ссылки/JSON/баланс скобок) — перезапущено после POLISH_TASK_1.
@@ -332,6 +376,12 @@ LAST_COMMIT: POLISH_TASK_5 (пункт 6 — integer division, shadowing, antial
   изменённых скриптов без ошибок; `gdlint` — только прежние стилевые замечания (длина строк,
   число аргументов/return, размер файла); `git diff --check` чисто. Godot через proot/headless
   не запускался по запрету ТЗ.
+- **POLISH_TASK_6:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript,
+  13 class_names, 150 main + 7 боссов + secrets/trials, 18 WAV, ссылки/JSON/скобки, включая
+  существование `assets/ui/*.png` и `assets/characters/robot_07.png`); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `gdparse` и `gdlint` для `main_menu.gd` и `robot.gd`
+  — **Success: no problems found**; `python3 -m py_compile tools/prepare_reference_assets.py` — ок;
+  `git diff --check` чисто. Godot через proot/headless не запускался по запрету ТЗ.
 
 ## Что проверить при финальной сборке в Godot 4.2+/4.8
 1. Импорт `assets/audio/*.wav` и `assets/icons/icon.svg`, отсутствие Parse Error во всех 22
@@ -370,6 +420,16 @@ LAST_COMMIT: POLISH_TASK_5 (пункт 6 — integer division, shadowing, antial
     свечения/шарфа робота, сглаживание линий/дуг и MSAA 2x без просадки FPS (при необходимости
     вернуть `msaa_2d=0`), отсутствие предупреждений integer division/shadowing в редакторе,
     а также оставшиеся пункты 4–5 POLISH_TASK_5 (звук, крупные анимации).
+15. Проверить POLISH_TASK_6 в редакторе/рантайме: импорт `assets/ui/logo_gravion.png`,
+    `assets/ui/menu_bg_w1..w5.png`, `assets/characters/robot_07.png` (без ошибок импорта/белых
+    текстур, при необходимости `filter`/`mipmaps`), отсутствие Parse Error в новых
+    `main_menu.gd`/`robot.gd`; меню W1–W5 на 16:9/20:9/низких окнах (чистое небо/облака/арка/
+    платформа/руины, отсутствие вшитых надписей рефа, читаемость белого логотипа и кнопок,
+    disabled «Продолжить» и «Мир 1 / 5» без сохранения, смена темы после прогресса, hover/focus/
+    press/звуки/touch); робот 07 в игре на всех 4 гравитациях и в состояниях idle/move/turn/
+    gravity/fall/hurt/win/dead (якорь корпуса, зеркалирование/шарф, размер в 1 тайл, голубое
+    свечение без зелёного в W4, читаемость на светлых W1/W3 и тёмных W2/W4/W5); `gdlint`/редактор
+    без предупреждений в изменённых файлах.
 
 ## Ограничения
 Godot 4 CLI и Android export templates в Termux отсутствуют; реальный запуск движка и экспорт APK
