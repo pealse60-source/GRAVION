@@ -126,7 +126,7 @@ func _on_gravity_finished() -> void:
 	if state == "gravity":
 		if is_on_floor():
 			_on_floor = true
-			_land_squash = 0.10
+			_land_squash = maxf(_land_squash, 0.10)
 			_set_state("idle")
 		else:
 			_set_state("fall")
@@ -226,21 +226,27 @@ func _physics_process(delta: float) -> void:
 			velocity = velocity.normalized() * MAX_FALL
 		if state != "hurt" and state != "gravity" and state != "win" and state != "interact":
 			_set_state("fall")
+	# Impact speed must be sampled before move_and_slide(): the floor collision
+	# zeroes the normal velocity component, so reading it afterwards would almost
+	# never reach the landing dust/spark threshold.
+	var pre_speed := velocity.length()
 	move_and_slide()
 	var now_floor := is_on_floor()
 	if now_floor and not _was_on_floor:
-		var impact := velocity.length()
-		if state == "fall":
-			if impact > 5.0:
-				Audio.play_sfx("sfx_robot", 1.1)
-			landed.emit()
+		var was_air := state == "fall" or state == "gravity" or state == "hurt"
+		if was_air:
+			var impact := pre_speed
+			if state == "fall":
+				if impact > 5.0:
+					Audio.play_sfx("sfx_robot", 1.1)
+				landed.emit()
 			_land_squash = 0.22 if impact > 120.0 else 0.14
 			if gravity != null:
 				var lg := gravity.gravity_vector()
 				_spawn_step_dust(lg, gravity.tangent_right(), facing, true)
 				if impact > 150.0:
 					_spawn_land_sparks(lg, gravity.tangent_right())
-			if _state_timer <= 0.0:
+			if state != "hurt" and state != "gravity" and _state_timer <= 0.0:
 				_set_state("idle")
 	_was_on_floor = now_floor
 	for i in range(_trail.size() - 1, -1, -1):
@@ -703,6 +709,26 @@ func _draw() -> void:
 		for side in [-1.0, 1.0]:
 			var px: float = float(side) * (7.0 + lk * 8.0)
 			draw_circle(Vector2(px, FOOT_Y - 1.0), 1.4, Color(accent2.r, accent2.g, accent2.b, (1.0 - lk) * 0.42))
+
+	# --- magnetic surface clamps ("cling") pulse under the boots when grounded ---
+	var grounded := is_on_floor() and not is_fall and not is_dead and not is_win
+	if grounded and gravity != null and gravity.transitioning:
+		grounded = false
+	if grounded:
+		var cling_p := 0.5 + 0.5 * sin(t * 3.6)
+		for side in [-1.0, 1.0]:
+			var csf: float = float(side)
+			var fx := csf * 5.2
+			var fa := 0.30 + 0.34 * cling_p
+			draw_circle(Vector2(fx, FOOT_Y + 0.5), 3.4,
+				Color(accent2.r, accent2.g, accent2.b, 0.08 + 0.10 * cling_p))
+			draw_line(Vector2(fx - 3.4, FOOT_Y + 0.9), Vector2(fx - 1.0, FOOT_Y + 0.9),
+				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, true)
+			draw_line(Vector2(fx + 1.0, FOOT_Y + 0.9), Vector2(fx + 3.4, FOOT_Y + 0.9),
+				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, true)
+			var pulse_w := 1.6 + 4.0 * cling_p
+			draw_line(Vector2(fx - pulse_w, FOOT_Y + 1.9), Vector2(fx + pulse_w, FOOT_Y + 1.9),
+				Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.18 * (1.0 - cling_p)), 1.3, true)
 
 	# --- limb animation parameters ---
 	var phase := t * 13.0

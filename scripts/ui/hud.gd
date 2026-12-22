@@ -166,6 +166,10 @@ func _layout() -> void:
 	_settings_btn.position.x = anchor_btn.position.x - bsz.x - gap
 	if _settings_btn.position.x < 8.0:
 		_settings_btn.position.x = 8.0
+	var btn_alpha := clampf(float(GameState.settings.get("button_opacity", 0.85)), 0.35, 1.0)
+	for btn in [_pause_btn, _hint_btn, _settings_btn]:
+		if btn is CanvasItem:
+			(btn as CanvasItem).modulate = Color(1.0, 1.0, 1.0, btn_alpha)
 	_update_arrow_rects()
 	queue_redraw()
 
@@ -691,14 +695,41 @@ func _draw() -> void:
 	var shake_k := clampf(_hp_shake / 0.42, 0.0, 1.0)
 	var glass_a := maxf(opacity, 0.72)
 
+	# ================= gravity compass geometry (computed before the panel) =================
+	var gdir := gravity_ctrl.direction if gravity_ctrl != null else 0
+	var gr := clampf(42.0 * s, 30.0, 58.0)
+	var gc := Vector2(vp.x * 0.5, 64.0 * s + 6.0 * s)
+	var charge := gravity_ctrl.charge_fraction() if gravity_ctrl != null else 1.0
+	var transitioning := gravity_ctrl.transitioning if gravity_ctrl != null else false
+	var dir_ru := ["ВНИЗ", "ВВЕРХ", "ВЛЕВО", "ВПРАВО"]
+	var dir_en := ["DOWN", "UP", "LEFT", "RIGHT"]
+	var dir_txt: String = str(dir_ru[clampi(gdir, 0, 3)] if is_ru else dir_en[clampi(gdir, 0, 3)])
+	var swipe_word := GameState.txt("СВАЙП", "SWIPE")
+	var state_word := ""
+	if transitioning:
+		state_word = GameState.txt("ПЕРЕХОД", "SHIFTING")
+	elif charge < 0.999:
+		state_word = GameState.txt("ЗАРЯД %d%%" % int(round(charge * 100.0)), "CHARGE %d%%" % int(round(charge * 100.0)))
+	else:
+		state_word = GameState.txt("ГОТОВО", "READY")
+	var pill_txt := dir_txt + "  •  " + swipe_word + "  •  " + state_word
+	var pill_fs := int(clampf(11.5 * s, 9.0, 17.0))
+	var pill_w := clampf(float(pill_txt.length()) * float(pill_fs) * 0.60 + 26.0 * s, 128.0 * s, vp.x * 0.46)
+	var pill_h := 24.0 * s
+	var pill_rect := Rect2(gc.x - pill_w * 0.5, gc.y + gr + 13.0 * s, pill_w, pill_h)
+
 	# ================= top-left: info / integrity / collectibles panel =================
 	var show_map := not hide_optional and _minimap_open
+	var panel_x := 16.0 * s
 	var panel_w := (404.0 if show_map else 286.0) * s
-	# Never let the info panel collide with the centered gravity compass on short screens.
+	# Never let the info panel collide with the centered gravity compass/pill cluster
+	# on short/narrow screens or at 150% HUD scale.
 	panel_w = minf(panel_w, vp.x * (0.40 if show_map else 0.34))
+	var clear_right := pill_rect.position.x - 8.0 * s
+	panel_w = minf(panel_w, maxf(190.0 * s, clear_right - panel_x))
 	var panel_h := 120.0 * s
 	panel_h = minf(panel_h, vp.y * 0.30)
-	var panel_rect := Rect2(16.0 * s, 12.0 * s, panel_w, panel_h)
+	var panel_rect := Rect2(panel_x, 12.0 * s, panel_w, panel_h)
 	var panel_bg := Color(0.035, 0.050, 0.140, 0.82 * glass_a)
 	var panel_border := Color(accent.r, accent.g, accent.b, 0.62)
 	if dmg_k > 0.0:
@@ -829,29 +860,8 @@ func _draw() -> void:
 		draw_string(font, Vector2(t_rect.position.x, t_rect.position.y + 16.0 * s), t_txt, HORIZONTAL_ALIGNMENT_CENTER, tw, t_fs, Color(0.90, 0.95, 1.0, 0.94))
 
 	# ================= top-center: gravity compass =================
-	var gdir := gravity_ctrl.direction if gravity_ctrl != null else 0
-	var gr := clampf(42.0 * s, 30.0, 58.0)
-	var gc := Vector2(vp.x * 0.5, 64.0 * s + 6.0 * s)
-	var charge := gravity_ctrl.charge_fraction() if gravity_ctrl != null else 1.0
-	var transitioning := gravity_ctrl.transitioning if gravity_ctrl != null else false
 	_draw_gravity_indicator(gc, gr, gdir, accent, accent2, charge, transitioning, opacity, s)
 	# --- compass readout pill: direction + swipe hint / charge state ---
-	var dir_ru := ["ВНИЗ", "ВВЕРХ", "ВЛЕВО", "ВПРАВО"]
-	var dir_en := ["DOWN", "UP", "LEFT", "RIGHT"]
-	var dir_txt: String = str(dir_ru[clampi(gdir, 0, 3)] if is_ru else dir_en[clampi(gdir, 0, 3)])
-	var swipe_word := GameState.txt("СВАЙП", "SWIPE")
-	var state_word := ""
-	if transitioning:
-		state_word = GameState.txt("ПЕРЕХОД", "SHIFTING")
-	elif charge < 0.999:
-		state_word = GameState.txt("ЗАРЯД %d%%" % int(round(charge * 100.0)), "CHARGE %d%%" % int(round(charge * 100.0)))
-	else:
-		state_word = GameState.txt("ГОТОВО", "READY")
-	var pill_txt := dir_txt + "  •  " + swipe_word + "  •  " + state_word
-	var pill_fs := int(clampf(11.5 * s, 9.0, 17.0))
-	var pill_w := clampf(float(pill_txt.length()) * float(pill_fs) * 0.60 + 26.0 * s, 128.0 * s, vp.x * 0.46)
-	var pill_h := 24.0 * s
-	var pill_rect := Rect2(gc.x - pill_w * 0.5, gc.y + gr + 13.0 * s, pill_w, pill_h)
 	var pill_border := Color(accent2.r, accent2.g, accent2.b, 0.66) if charge >= 0.999 and not transitioning else Color(accent.r, accent.g, accent.b, 0.58)
 	draw_style_box(UITheme.style(Color(0.035, 0.052, 0.145, 0.86 * glass_a), pill_border, int(12.0 * s), 1), pill_rect)
 	var pill_col := Color(0.88, 0.96, 1.0, 0.96) if charge >= 0.999 else Color(0.82, 0.78, 1.0, 0.88)
