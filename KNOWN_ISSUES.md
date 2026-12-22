@@ -206,8 +206,10 @@
 
 - **NIGHT_1 (контрольный прогон):** `validate_project.py` — VALIDATION OK, `verify_levels.py` —
   175 levels checked, 0 failed, `gdparse` задействованных скриптов и `py_compile`
-  `tools/prepare_reference_assets.py` без ошибок, `git diff --check -- scripts tools resources
-  project.godot` чисто. Игровой код не менялся; рантайм-проверка списка из п. 17 по-прежнему
+  `tools/prepare_reference_assets.py` без ошибок, `git diff --check` по `scripts tools assets`
+  и документации чисто. Дополнительно перегенерирован `assets/ui/menu_bg_w2.png` с
+  нейтрально-стальным LUT (убран тёплый сепийный оттенок, оранжево-жёлтое свечение печей
+  сохранено); остальные PNG не изменились. Рантайм-проверка списка из п. 17 по-прежнему
   остаётся на запуск в Godot 4.2+/4.8.
 
 ## Технические заметки
