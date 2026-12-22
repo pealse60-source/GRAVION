@@ -368,3 +368,22 @@
   по запрету ТЗ; рантайм-проверка остаётся на финальный запуск в Godot 4.2+/4.8.
 - Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`;
   выполнен git commit.
+
+### NIGHT_1 — аудит реализации и точечные доработки
+- Перепроверены все пункты `NIGHT_1_MENU_HUD_CHAR.md` по коду: ускорение меню (~1.43–1.5× по
+  каждому таймеру/скорости относительно `1581ee1`), процедурный робот (~0.88–0.91 тайла,
+  коллизия 24x26), glass sci-fi HUD, настройки HUD, босс-бар/тосты, адаптивность 16:9/18:9/20:9.
+- **Моргание меню:** накладной полигон визора в `main_menu.gd` выглядел грубо (не совпадал с
+  контуром визора, оставлял края глаз). Добавлен подготовленный кадр
+  `assets/ui/menu_robot_head_blink.png`: `tools/prepare_reference_assets.py` находит глаза по
+  яркости, расширяет маску на 3 px, заполняет область диффузией Лапласа (220 итераций) по
+  окружающему тёмному визору и рисует закрытые веки (4× supersampling + мягкое свечение).
+  `main_menu.gd` подменяет `ROBOT_HEAD_TEX` на `ROBOT_HEAD_BLINK_TEX` во время `_blink_left`;
+  старый код накладного патча удалён. Перегенерация остальных PNG дала те же sha256.
+- **HUD (`scripts/ui/hud.gd`):** при `hide_optional=true` кнопка настроек теперь ставится сразу
+  слева от паузы (без пустого слота скрытой подсказки), а `_map_toggle_rect` сбрасывается в
+  пустой Rect2, чтобы скрытая мини-карта не перехватывала тапы.
+- **Проверки:** `python3 tools/validate_project.py` → VALIDATION OK; `python3 tools/verify_levels.py`
+  → VERIFY: 175 levels checked, 0 failed; `gdparse` `main_menu.gd`/`hud.gd` без ошибок;
+  `py_compile tools/prepare_reference_assets.py` ок; визуальный макет кадра моргания 1×/4× сверен.
+  Godot через proot/headless не запускался.

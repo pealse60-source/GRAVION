@@ -161,10 +161,11 @@ func _layout() -> void:
 		_hint_btn.position.x += shift
 		_pause_btn.position.x += shift
 	_hint_btn.visible = not bool(GameState.settings.get("hide_optional", false))
-	if _hint_btn.visible:
-		_settings_btn.position.x = _hint_btn.position.x - bsz.x - gap
-		if _settings_btn.position.x < 8.0:
-			_settings_btn.position.x = 8.0
+	# Pack settings next to pause when the optional hint button is hidden.
+	var anchor_btn: Button = _hint_btn if _hint_btn.visible else _pause_btn
+	_settings_btn.position.x = anchor_btn.position.x - bsz.x - gap
+	if _settings_btn.position.x < 8.0:
+		_settings_btn.position.x = 8.0
 	_update_arrow_rects()
 	queue_redraw()
 
@@ -746,7 +747,9 @@ func _draw() -> void:
 	draw_string(font, Vector2(name_x, panel_rect.position.y + 43.0 * s), world_txt, HORIZONTAL_ALIGNMENT_LEFT, name_max_w, int(clampf(10.5 * s, 9.0, 15.0)), Color(accent2.r, accent2.g, accent2.b, 0.78))
 
 	# --- collapsible minimap + chevron toggle ---
-	if show_map:
+	if hide_optional:
+		_map_toggle_rect = Rect2()
+	elif show_map:
 		_draw_minimap(_map_rect, accent, accent2, opacity)
 		_map_toggle_rect = Rect2(_map_rect.end.x - 12.0 * s, _map_rect.position.y - 4.0 * s, 24.0 * s, 24.0 * s)
 	else:

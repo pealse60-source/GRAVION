@@ -18,6 +18,7 @@ const BG_TEX := [
 const ROBOT_CAPE_TEX := preload("res://assets/ui/menu_robot_cape.png")
 const ROBOT_BODY_TEX := preload("res://assets/ui/menu_robot_body.png")
 const ROBOT_HEAD_TEX := preload("res://assets/ui/menu_robot_head.png")
+const ROBOT_HEAD_BLINK_TEX := preload("res://assets/ui/menu_robot_head_blink.png")
 const ROBOT_CROP := Rect2(700.0, 230.0, 580.0, 470.0)
 
 class GravionMenuButton:
@@ -604,27 +605,11 @@ func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
 		draw_circle(Vector2(px, py), r, Color(pcol.r, pcol.g, pcol.b, a))
 
 func _draw_robot_layer(tex: Texture2D, dx: float, dy: float, cover: float,
-		pivot: Vector2, rot: float, offset: Vector2, modulate_col: Color, draw_blink := false) -> void:
+		pivot: Vector2, rot: float, offset: Vector2, modulate_col: Color) -> void:
 	var origin_screen := Vector2(dx, dy) + (pivot + offset) * cover
 	draw_set_transform(origin_screen, rot, Vector2(cover, cover))
 	var local_pos := ROBOT_CROP.position - pivot
 	draw_texture_rect(tex, Rect2(local_pos, ROBOT_CROP.size), false, modulate_col)
-	if draw_blink and _blink_left > 0.0:
-		# The head PNG is the 580x470 crop (pivot at crop 296,168). Cover the glowing
-		# eyes with a matching visor patch and draw closed-eyelid slits in the same
-		# transform as the head so the blink always stays on the face.
-		var visor_local := PackedVector2Array([
-			Vector2(-24, -78), Vector2(-6, -74), Vector2(2, -56), Vector2(4, -36),
-			Vector2(-2, -16), Vector2(-14, -5), Vector2(-32, -6), Vector2(-46, -18),
-			Vector2(-55, -38), Vector2(-55, -52), Vector2(-44, -66)
-		])
-		draw_colored_polygon(visor_local, Color(0.022, 0.05, 0.125, 0.97))
-		var visor_edge := PackedVector2Array(visor_local)
-		visor_edge.append(visor_local[0])
-		draw_polyline(visor_edge, Color(0.12, 0.25, 0.46, 0.65), 1.2, true)
-		var lid_col := Color(0.42, 0.74, 1.0, 0.88)
-		draw_line(Vector2(-25, -34), Vector2(-15, -31), lid_col, 1.8, true)
-		draw_line(Vector2(-46, -21), Vector2(-39, -18), lid_col, 1.5, true)
 
 func _draw_robot_layers(dx: float, dy: float, cover: float, th: Dictionary) -> void:
 	var tint: Color = th["robot_tint"]
@@ -646,8 +631,9 @@ func _draw_robot_layers(dx: float, dy: float, cover: float, th: Dictionary) -> v
 	if _look > 0.001:
 		head_rot += _look * (-0.125 + sin(_t * 3.4) * 0.012)
 		head_off += Vector2(-4.2 * _look, 2.6 * _look)
-	_draw_robot_layer(ROBOT_HEAD_TEX, dx, dy, cover, Vector2(996.0, 398.0),
-		head_rot, head_off, tint, true)
+	var head_tex: Texture2D = ROBOT_HEAD_BLINK_TEX if _blink_left > 0.0 else ROBOT_HEAD_TEX
+	_draw_robot_layer(head_tex, dx, dy, cover, Vector2(996.0, 398.0),
+		head_rot, head_off, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:

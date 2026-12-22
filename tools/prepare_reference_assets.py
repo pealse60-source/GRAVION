@@ -11,6 +11,7 @@ Outputs:
   assets/ui/menu_robot_body.png    animated robot layers cut from the menu art
   assets/ui/menu_robot_cape.png    (transparent crops of the reference sitting
   assets/ui/menu_robot_head.png     robot with cape: body, cape and head)
+  assets/ui/menu_robot_head_blink.png  closed-eyelid blink frame derived from the head
   assets/characters/robot_07.png   transparent cutout of standing robot 07
                                    (kept for the archive / reference previews;
                                    gameplay uses the procedural robot instead)
@@ -356,6 +357,114 @@ def clean_robot_silhouette(canvas, clean_bg, silhouette):
     return out.filter(ImageFilter.GaussianBlur(0.7))
 
 
+def make_head_blink(head_layer):
+    """Build the closed-eyelid frame from the cropped head layer.
+
+    The two glowing visor eyes are painted out with a smooth diffusion fill
+    sampled from the surrounding dark visor, then thin glowing eyelid slits are
+    drawn in the matching perspective. Keeping it as a pre-baked layer lets the
+    menu swap textures for the blink without any crude flat patch over the art.
+    """
+    out = head_layer.copy()
+    w, h = out.size
+    px = out.load()
+
+    def region_big(x, y):
+        return 258 <= x <= 292 and 112 <= y <= 156
+
+    def region_small(x, y):
+        return 243 <= x <= 262 and 137 <= y <= 163
+
+    mask = set()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 180:
+                continue
+            bright = b > 68 or (r + g + b) > 100
+            if bright and (region_big(x, y) or region_small(x, y)):
+                mask.add((x, y))
+    # grow the mask a few pixels so the soft eye glow halo is fully removed
+    for _ in range(3):
+        add = set()
+        for x, y in mask:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and px[nx, ny][3] >= 180:
+                        add.add((nx, ny))
+        mask |= add
+    if not mask:
+        return out
+    vals = {}
+    for x, y in mask:
+        acc = [0.0, 0.0, 0.0]
+        n = 0
+        for dx in range(-6, 7):
+            for dy in range(-6, 7):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in mask:
+                    r, g, b, a = px[nx, ny]
+                    if a >= 180 and b < 66 and r < 25:
+                        acc[0] += r
+                        acc[1] += g
+                        acc[2] += b
+                        n += 1
+        vals[(x, y)] = [acc[0] / n, acc[1] / n, acc[2] / n] if n else [2.0, 9.0, 38.0]
+    # Laplace diffusion inside the mask gives a seamless dark visor gradient
+    for _ in range(220):
+        new_vals = {}
+        for (x, y) in mask:
+            acc = [0.0, 0.0, 0.0]
+            total = 0.0
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    nx, ny = x + dx, y + dy
+                    wt = 1.0 if dx == 0 or dy == 0 else 0.5
+                    if (nx, ny) in mask:
+                        v = vals[(nx, ny)]
+                    elif 0 <= nx < w and 0 <= ny < h and px[nx, ny][3] >= 180:
+                        v = px[nx, ny][:3]
+                    else:
+                        continue
+                    acc[0] += v[0] * wt
+                    acc[1] += v[1] * wt
+                    acc[2] += v[2] * wt
+                    total += wt
+            new_vals[(x, y)] = ([acc[0] / total, acc[1] / total, acc[2] / total]
+                                if total else vals[(x, y)])
+        vals = new_vals
+    for (x, y), v in vals.items():
+        px[x, y] = (int(v[0]), int(v[1]), int(v[2]), px[x, y][3])
+
+    # closed eyelid slits, drawn 4x supersampled with a soft glow
+    pts_big = [((267, 130), 0), ((274, 132), 0), ((279, 133.5), 0), ((285, 135), 0)]
+    pts_big = [(x, y) for (x, y), _ in pts_big]
+    pts_small = [(248, 146), (252, 148), (256, 150)]
+    ss = 4
+    glow = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    dg = ImageDraw.Draw(glow)
+    for pts, wd in ((pts_big, 10), (pts_small, 8)):
+        dg.line([(x * ss, y * ss) for x, y in pts], fill=(80, 165, 255, 150),
+                width=wd, joint="curve")
+    glow = glow.filter(ImageFilter.GaussianBlur(4))
+    overlay = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    overlay.alpha_composite(glow)
+    d = ImageDraw.Draw(overlay)
+    for pts, wd, col in ((pts_big, 2.0, (130, 204, 255, 242)),
+                         (pts_small, 1.7, (120, 196, 255, 232))):
+        d.line([(x * ss, y * ss) for x, y in pts], fill=col, width=int(wd * ss),
+               joint="curve")
+        for x, y in pts:
+            r = wd * ss
+            d.ellipse((x * ss - r, y * ss - r, x * ss + r, y * ss + r), fill=col)
+    overlay = overlay.resize((w, h), Image.Resampling.LANCZOS)
+    out.alpha_composite(overlay)
+    return out
+
+
 def build_robot_layers(canvas):
     size = canvas.size
     head = poly_mask(size, ROBOT_HEAD_POLY)
@@ -385,6 +494,11 @@ def build_robot_layers(canvas):
         out = os.path.join(UI_DIR, "%s.png" % name)
         layer.save(out, optimize=True)
         print("robot layer:", out, layer.size)
+        if name == "menu_robot_head":
+            blink = make_head_blink(layer)
+            blink_out = os.path.join(UI_DIR, "menu_robot_head_blink.png")
+            blink.save(blink_out, optimize=True)
+            print("robot blink layer:", blink_out, blink.size)
     print("robot crop box:", crop_box)
     return clean_bg
 
