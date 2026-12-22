@@ -586,6 +586,7 @@ func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, p
 		body_col = Color(0.20, 0.08, 0.18, 0.96)
 		border = Color(1.0, 0.38, 0.5, 0.86)
 	_draw_chamfer(Rect2(center - Vector2(r, r * 0.84), Vector2(r * 2.0, r * 1.68)), r * 0.34, body_col, border, 1.5)
+	draw_line(center + Vector2(-r * 0.58, r * 0.56), center + Vector2(r * 0.58, r * 0.56), Color(accent.r, accent.g, accent.b, 0.72), maxf(1.0, r * 0.10), true)
 	# small ears
 	for side in [-1.0, 1.0]:
 		var sf: float = float(side)
@@ -652,7 +653,6 @@ func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: floa
 			var fr = room_node.grid[0]
 			if fr is String:
 				cols2 = maxi(1, (fr as String).length())
-			var dcell := room_node.cell_to_world(0, 0)
 			var rpos := robot.position
 			var rx := clampf((rpos.x / maxf(1.0, float(cols2) * Room.TILE)), 0.0, 1.0)
 			var ry2 := clampf((rpos.y / maxf(1.0, float(rows2) * Room.TILE)), 0.0, 1.0)
@@ -693,9 +693,10 @@ func _draw() -> void:
 	# ================= top-left: info / integrity / collectibles panel =================
 	var show_map := not hide_optional and _minimap_open
 	var panel_w := (404.0 if show_map else 286.0) * s
-	panel_w = minf(panel_w, vp.x * 0.43)
-	var panel_h := 114.0 * s
-	panel_h = minf(panel_h, vp.y * 0.28)
+	# Never let the info panel collide with the centered gravity compass on short screens.
+	panel_w = minf(panel_w, vp.x * (0.40 if show_map else 0.34))
+	var panel_h := 120.0 * s
+	panel_h = minf(panel_h, vp.y * 0.30)
 	var panel_rect := Rect2(16.0 * s, 12.0 * s, panel_w, panel_h)
 	var panel_bg := Color(0.035, 0.050, 0.140, 0.82 * glass_a)
 	var panel_border := Color(accent.r, accent.g, accent.b, 0.62)
@@ -714,7 +715,7 @@ func _draw() -> void:
 	# --- header: level number chip, name, world label ---
 	var lvl_type := str(level_data.get("type", "normal"))
 	var lvl_index := int(level_data.get("index", 0))
-	var chip_txt := "#%02d" % lvl_index if lvl_type == "normal" else ("S%02d" % lvl_index if lvl_type == "secret" else "T%02d" % lvl_index)
+	var chip_txt: String = "#%02d" % lvl_index if lvl_type == "normal" else ("S%02d" % lvl_index if lvl_type == "secret" else "T%02d" % lvl_index)
 	var chip_fs := int(clampf(11.0 * s, 9.0, 16.0))
 	var chip_w := maxf(42.0 * s, float(chip_txt.length()) * float(chip_fs) * 0.64 + 14.0 * s)
 	var chip_rect := Rect2(panel_rect.position.x + 14.0 * s, panel_rect.position.y + 11.0 * s, chip_w, 21.0 * s)
@@ -727,7 +728,7 @@ func _draw() -> void:
 	var map_x := panel_rect.end.x - map_w - 10.0 * s
 	var map_y := panel_rect.position.y + 11.0 * s
 	_map_rect = Rect2(map_x, map_y, map_w, map_h) if show_map else Rect2()
-	var header_right := (map_x - 8.0 * s) if show_map else (panel_rect.end.x - 12.0 * s)
+	var header_right := (map_x - 8.0 * s) if show_map else (panel_rect.end.x - (38.0 * s if not hide_optional else 12.0 * s))
 	var name_max_w := maxf(40.0, header_right - name_x)
 	var name_fs := int(clampf(15.0 * s, 12.0, 24.0))
 	var level_name := str(level_data.get("name_ru" if is_ru else "name_en", "GRAVION"))
@@ -761,15 +762,17 @@ func _draw() -> void:
 		hp_val = clampi(robot.hp, 0, max_hp)
 	var seg_count := clampi(max_hp, 3, 5)
 	var hp_row_x := panel_rect.position.x + 54.0 * s + (sin(_t * 74.0) * 3.2 * s * shake_k)
-	var hp_row_y := panel_rect.position.y + 72.0 * s + (cos(_t * 61.0) * 2.2 * s * shake_k)
-	var icon_c := Vector2(panel_rect.position.x + 29.0 * s + (sin(_t * 74.0) * 2.4 * s * shake_k), panel_rect.position.y + 78.0 * s + (cos(_t * 61.0) * 2.0 * s * shake_k))
+	var hp_row_y := panel_rect.position.y + 67.0 * s + (cos(_t * 61.0) * 2.2 * s * shake_k)
+	var icon_c := Vector2(panel_rect.position.x + 29.0 * s + (sin(_t * 74.0) * 2.4 * s * shake_k), panel_rect.position.y + 74.5 * s + (cos(_t * 61.0) * 2.0 * s * shake_k))
 	var icon_pulse := 0.5 + 0.5 * sin(_t * 3.2)
 	_draw_core_icon(icon_c, 15.0 * s, accent, accent2, icon_pulse, hp_val <= 1)
 	var integ_label := GameState.txt("ЦЕЛОСТНОСТЬ КОРПУСА", "HULL INTEGRITY")
-	draw_string(font, Vector2(hp_row_x, panel_rect.position.y + 62.0 * s), integ_label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(9.5 * s, 8.0, 14.0)), Color(0.72, 0.82, 1.0, 0.80))
+	var integ_fs := int(clampf(9.5 * s, 8.0, 14.0))
+	var integ_w := maxf(36.0, header_right - 38.0 * s - hp_row_x)
+	draw_string(font, Vector2(hp_row_x, panel_rect.position.y + 60.0 * s), _clip_to_width(integ_label, integ_w, float(integ_fs)), HORIZONTAL_ALIGNMENT_LEFT, integ_w, integ_fs, Color(0.72, 0.82, 1.0, 0.80))
 	var seg_gap := 5.0 * s
 	var seg_avail := panel_rect.end.x - 12.0 * s - hp_row_x
-	var seg_w := clampf((seg_avail - seg_gap * float(seg_count - 1)) / float(seg_count), 14.0 * s, 54.0 * s)
+	var seg_w := clampf((seg_avail - seg_gap * float(seg_count - 1)) / float(seg_count), 14.0 * s, 96.0 * s)
 	var seg_h := 17.0 * s
 	for i in range(seg_count):
 		var sr := Rect2(hp_row_x + float(i) * (seg_w + seg_gap), hp_row_y, seg_w, seg_h)
@@ -797,10 +800,10 @@ func _draw() -> void:
 			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + sr.size.y * 0.5), Vector2(sr.end.x - 5.0 * s, sr.position.y + sr.size.y * 0.5), Color(0.45, 0.55, 0.78, 0.24), 1.2, true)
 	# hp number tiny label at the right end of row
 	var hp_txt := "%d/%d" % [hp_val, max_hp]
-	draw_string(font, Vector2(panel_rect.end.x - 44.0 * s, panel_rect.position.y + 64.0 * s), hp_txt, HORIZONTAL_ALIGNMENT_RIGHT, 34.0 * s, int(clampf(10.0 * s, 8.0, 14.0)), Color(0.88, 0.94, 1.0, 0.84) if hp_val > 1 else Color(1.0, 0.55, 0.66, 0.95))
+	draw_string(font, Vector2(header_right - 34.0 * s, panel_rect.position.y + 60.0 * s), hp_txt, HORIZONTAL_ALIGNMENT_RIGHT, 34.0 * s, int(clampf(10.0 * s, 8.0, 14.0)), Color(0.88, 0.94, 1.0, 0.84) if hp_val > 1 else Color(1.0, 0.55, 0.66, 0.95))
 
 	# --- bottom row: collectibles counter + optional timer ---
-	var bottom_y := panel_rect.position.y + panel_h - 12.0 * s
+	var bottom_y := panel_rect.position.y + panel_h - 10.0 * s
 	var col_c := Vector2(panel_rect.position.x + 25.0 * s, bottom_y - 4.0 * s)
 	_draw_diamond(col_c, 7.6 * s, accent2 if collectibles_total <= 0 or collectibles_found < collectibles_total else UITheme.GOLD)
 	if collectibles_total > 0 and collectibles_found >= collectibles_total:
@@ -808,7 +811,7 @@ func _draw() -> void:
 	var count_txt := "%d / %d" % [collectibles_found, collectibles_total] if collectibles_total > 0 else "0 / 0"
 	draw_string(font, Vector2(panel_rect.position.x + 42.0 * s, bottom_y), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(13.0 * s, 10.0, 20.0)), Color(0.94, 0.97, 1.0, 0.96))
 	var col_lbl := GameState.txt("НАХОДКИ", "FINDS")
-	draw_string(font, Vector2(panel_rect.position.x + 42.0 * s, bottom_y - 17.0 * s), col_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(8.8 * s, 8.0, 12.0)), Color(accent2.r, accent2.g, accent2.b, 0.74))
+	draw_string(font, Vector2(panel_rect.position.x + 42.0 * s, bottom_y - 15.0 * s), col_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(8.8 * s, 8.0, 12.0)), Color(accent2.r, accent2.g, accent2.b, 0.74))
 	if not hide_optional:
 		# time readout pill
 		var t_txt := "%02d:%02d" % [int(elapsed / 60.0), int(elapsed) % 60]
@@ -832,7 +835,7 @@ func _draw() -> void:
 	# --- compass readout pill: direction + swipe hint / charge state ---
 	var dir_ru := ["ВНИЗ", "ВВЕРХ", "ВЛЕВО", "ВПРАВО"]
 	var dir_en := ["DOWN", "UP", "LEFT", "RIGHT"]
-	var dir_txt := (dir_ru[clampi(gdir, 0, 3)] if is_ru else dir_en[clampi(gdir, 0, 3)])
+	var dir_txt: String = str(dir_ru[clampi(gdir, 0, 3)] if is_ru else dir_en[clampi(gdir, 0, 3)])
 	var swipe_word := GameState.txt("СВАЙП", "SWIPE")
 	var state_word := ""
 	if transitioning:
@@ -875,6 +878,7 @@ func _draw() -> void:
 		hint_top = maxf(hint_top, pill_rect.end.y + (34.0 * s if trial_text != "" else 14.0 * s))
 
 	# ================= hint panel =================
+	_update_arrow_rects()
 	if hint_visible:
 		var hint_ru := str(level_data.get("hint_ru", ""))
 		var hint_en := str(level_data.get("hint_en", ""))
@@ -888,14 +892,16 @@ func _draw() -> void:
 		draw_multiline_string(font, hr.position + Vector2(18.0 * s, 45.0 * s), hint, HORIZONTAL_ALIGNMENT_LEFT, hp_w - 36.0 * s, int(clampf(13.5 * s, 10.0, 20.0)), 2, text_col)
 
 	# ================= large movement pads =================
-	_update_arrow_rects()
-	_draw_arrow_pad(_left_rect, true, _left_active, accent, accent2, opacity, is_ru)
-	_draw_arrow_pad(_right_rect, false, _right_active, accent, accent2, opacity, is_ru)
+	_draw_arrow_pad(_left_rect, true, _left_active, accent, accent2, opacity)
+	_draw_arrow_pad(_right_rect, false, _right_active, accent, accent2, opacity)
 
 	# ================= swipe hint / active gesture trail =================
 	if gravity_ctrl != null:
 		if not hide_optional:
-			_draw_swipe_hint(Vector2(vp.x - 62.0 * s, vp.y * 0.47), 26.0 * s, accent2, charge, s, font)
+			# keep the swipe hint clear of both the top buttons and the right thumb pad
+			var swipe_y := minf(vp.y * 0.47, _right_rect.position.y - 68.0 * s)
+			swipe_y = maxf(swipe_y, 104.0 * s)
+			_draw_swipe_hint(Vector2(vp.x - 62.0 * s, swipe_y), 26.0 * s, accent2, charge, s, font)
 		if _swipe_active:
 			var d := _swipe_current - _swipe_start
 			if d.length() > 4.0:
@@ -1022,7 +1028,7 @@ func _draw_boss_bar(vp: Vector2, s: float, top_y: float, accent: Color, accent2:
 		if alive:
 			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 2.6 * s), Vector2(sr.end.x - 4.0 * s, sr.position.y + 2.6 * s), Color(1, 1, 1, 0.30), 1.1, true)
 	# tiny core counter pill on the right edge of the bar (optional detail)
-	draw_circle(rect.position + Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(danger_col.r, danger_col.g, danger_col.b, 0.72))
+	draw_circle(rect.position + Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(accent.r, accent.g, accent.b, 0.78))
 	draw_circle(rect.end - Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(accent2.r, accent2.g, accent2.b, 0.62))
 	return rect.end.y
 
@@ -1097,7 +1103,7 @@ func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color,
 	draw_circle(center, pulse_r, accent.lerp(Color(1, 1, 1), 0.38))
 	draw_circle(center + active_d * pulse_r * 0.8, pulse_r * 0.52, Color(accent2.r, accent2.g, accent2.b, 0.92))
 
-func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color, accent2: Color, opacity: float, is_ru: bool) -> void:
+func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color, accent2: Color, opacity: float) -> void:
 	var c := rect.position + rect.size * 0.5
 	var rad := rect.size.x * 0.26
 	var base_a := maxf(opacity, 0.5)

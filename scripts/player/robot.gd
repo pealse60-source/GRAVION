@@ -24,6 +24,10 @@ const FOOT_Y := 13.0
 const HEAD_Y := -9.5
 const VISUAL_SCALE := 1.10
 const VISUAL_LIFT := -0.8
+const GRAVITY_FX_TIME := 0.26
+const MAX_PARTICLES := 56
+const GRAVITY_KICK_TIME := 0.24
+const DAMAGE_FLASH_TIME := 0.24
 
 var gravity: GravityController
 var max_hp := 3
@@ -46,10 +50,6 @@ var _turn_timer := 0.0
 var _land_squash := 0.0
 var _gravity_fx := 0.0
 var _gravity_fx_dir := Vector2(0, 1)
-const GRAVITY_FX_TIME := 0.26
-const MAX_PARTICLES := 56
-const GRAVITY_KICK_TIME := 0.24
-const DAMAGE_FLASH_TIME := 0.24
 var _particles: Array = []
 var _step_accum := 0.0
 var _damage_flash := 0.0
@@ -665,13 +665,14 @@ func _draw() -> void:
 
 	# --- palette / materials ---
 	var dmg_k := clampf(_damage_flash / DAMAGE_FLASH_TIME, 0.0, 1.0) if _damage_flash > 0.0 else 0.0
-	var metal_dark := Color(0.14, 0.13, 0.31).lerp(glow_col, 0.05)
-	var metal_mid := Color(0.31, 0.29, 0.56).lerp(glow_col, 0.07)
-	var metal_light := Color(0.48, 0.45, 0.78).lerp(glow_col, 0.08)
-	var metal_hi := Color(0.66, 0.63, 0.93).lerp(glow_col, 0.08)
-	var outline := Color(0.84, 0.81, 1.0, 0.92)
-	var visor := Color(0.045, 0.04, 0.12)
-	var joint := Color(0.20, 0.19, 0.42)
+	# White / grey / dark mechanical shell with world-tinted neon accents.
+	var metal_dark := Color(0.16, 0.18, 0.26).lerp(glow_col, 0.05)
+	var metal_mid := Color(0.40, 0.44, 0.54).lerp(glow_col, 0.06)
+	var metal_light := Color(0.70, 0.74, 0.82).lerp(glow_col, 0.06)
+	var metal_hi := Color(0.90, 0.93, 0.97).lerp(glow_col, 0.05)
+	var outline := Color(0.055, 0.075, 0.16, 0.95)
+	var visor := Color(0.035, 0.04, 0.09)
+	var joint := Color(0.26, 0.29, 0.38)
 	var eye_col := glow_col.lerp(Color("#f6ecff"), 0.42)
 	if is_hurt or is_dead:
 		eye_col = Color("#ff5c8a")
@@ -764,7 +765,7 @@ func _draw() -> void:
 		outline.darkened(0.25), metal_dark, metal_light, joint, accent2, true)
 
 	# --- torso ---
-	_draw_chamfer_rect(Vector2(0, 2.0), Vector2(16.0, 9.6), 2.1, metal_mid, outline, 1.1)
+	_draw_chamfer_rect(Vector2(0, 2.0), Vector2(16.0, 9.6), 2.1, metal_light, outline, 1.2)
 	# upper torso highlight bevel
 	draw_line(Vector2(-6.6, -2.0), Vector2(5.0, -2.0), Color(1, 1, 1, 0.32), 1.1, true)
 	draw_line(Vector2(6.4, -1.4), Vector2(6.4, 4.8), Color(1, 1, 1, 0.14), 1.0, true)
@@ -850,7 +851,7 @@ func _draw() -> void:
 		draw_circle(ant_tip, 3.0, Color(accent2.r, accent2.g, accent2.b, 0.20))
 	draw_circle(ant_tip, 1.35, accent2 if not is_dead else Color(0.3, 0.25, 0.4))
 	# head shell
-	_draw_chamfer_rect(head_off, Vector2(20.0, 12.2), 2.3, metal_light, outline, 1.2)
+	_draw_chamfer_rect(head_off, Vector2(20.0, 12.2), 2.3, metal_hi, outline, 1.2)
 	# top ridge highlight + brow bevel
 	draw_line(head_off + Vector2(-6.8, -5.2), head_off + Vector2(5.6, -5.2), Color(1, 1, 1, 0.36), 1.1, true)
 	draw_line(head_off + Vector2(-8.0, -3.4), head_off + Vector2(-8.0, 3.0), Color(1, 1, 1, 0.14), 1.0, true)

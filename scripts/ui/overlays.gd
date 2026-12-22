@@ -152,6 +152,83 @@ static func pause_menu(parent: Node, on_resume: Callable, on_restart: Callable, 
 	vbox.add_child(hint)
 	return layer
 
+static func _hud_slider_row(vbox: VBoxContainer, label_ru: String, label_en: String, key: String, min_v: float, max_v: float, step: float, percent: bool, accent: Color, accent2: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var lbl := UITheme.label(GameState.txt(label_ru, label_en), 16, Color(0.84, 0.91, 1.0, 0.94))
+	lbl.custom_minimum_size = Vector2(190, 30)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(lbl)
+	var sl := NeonSlider.new()
+	sl.min_value = min_v
+	sl.max_value = max_v
+	sl.step = step
+	sl.set_value_silent(float(GameState.settings.get(key, min_v)))
+	sl.accent = accent
+	sl.accent2 = accent2
+	sl.custom_minimum_size = Vector2(240, 38)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(sl)
+	var val_lbl := UITheme.label("", 14, Color(0.84, 0.96, 1.0, 0.97))
+	val_lbl.custom_minimum_size = Vector2(64, 30)
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(val_lbl)
+	val_lbl.text = _hud_fmt_value(sl.value, percent)
+	sl.value_changed.connect(_on_hud_slider_changed.bind(key, val_lbl, percent))
+	vbox.add_child(row)
+
+static func _hud_fmt_value(v: float, percent: bool) -> String:
+	if percent:
+		return "%d%%" % int(round(v * 100.0))
+	return "%d px" % int(round(v))
+
+static func _on_hud_slider_changed(v: float, key: String, lbl: Label, percent: bool) -> void:
+	GameState.set_setting(key, v)
+	lbl.text = _hud_fmt_value(v, percent)
+
+static func _hud_toggle_row(vbox: VBoxContainer, label_ru: String, label_en: String, key: String, accent: Color, accent2: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var lbl := UITheme.label(GameState.txt(label_ru, label_en), 16, Color(0.84, 0.91, 1.0, 0.94))
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(lbl)
+	var tg := NeonToggle.new()
+	tg.button_pressed = bool(GameState.settings.get(key, false))
+	tg.set_pressed_silent(tg.button_pressed)
+	tg.accent = accent
+	tg.accent2 = accent2
+	tg.toggled.connect(func(on: bool) -> void: GameState.set_setting(key, on))
+	row.add_child(tg)
+	vbox.add_child(row)
+
+static func hud_settings(parent: Node, palette: Dictionary, on_close: Callable) -> CanvasLayer:
+	var accent := UITheme.col(palette, "accent") if not palette.is_empty() else UITheme.ACCENT_VIOLET
+	var accent2 := UITheme.col(palette, "accent2") if not palette.is_empty() else UITheme.ACCENT_CYAN
+	var ui := _make_layer(parent, 0.76, accent, 580.0)
+	var layer: CanvasLayer = ui["layer"]
+	var vbox: VBoxContainer = ui["vbox"]
+	vbox.add_theme_constant_override("separation", 10)
+	_tag(vbox, "GRAVION // HUD", accent2)
+	_title(vbox, GameState.txt("Настройки интерфейса", "Interface Settings"), accent)
+	_body(vbox, GameState.txt("Изменения применяются сразу.", "Changes apply immediately."), 15, Color(0.76, 0.86, 1.0, 0.88), 500.0, HORIZONTAL_ALIGNMENT_CENTER)
+	_hud_slider_row(vbox, "Масштаб HUD", "HUD scale", "hud_scale", 0.75, 1.5, 0.05, true, accent, accent2)
+	_hud_slider_row(vbox, "Размер кнопок", "Button size", "button_size", 0.75, 1.5, 0.05, true, accent, accent2)
+	_hud_slider_row(vbox, "Прозрачность кнопок", "Button opacity", "button_opacity", 0.3, 1.0, 0.05, true, accent, accent2)
+	_hud_slider_row(vbox, "Смещение кнопок X", "Button offset X", "button_offset_x", -120.0, 120.0, 5.0, false, accent, accent2)
+	_hud_slider_row(vbox, "Смещение кнопок Y", "Button offset Y", "button_offset_y", -120.0, 120.0, 5.0, false, accent, accent2)
+	_hud_toggle_row(vbox, "Скрыть необязательные элементы", "Hide optional HUD", "hide_optional", accent, accent2)
+	var row := _button_row(vbox)
+	var close := _button(GameState.txt("Продолжить", "Resume"), true, "", "check")
+	close.accent = accent
+	close.accent2 = accent2
+	row.add_child(close)
+	close.pressed.connect(_close_and_call.bind(layer, on_close))
+	return layer
+
 static func _add_stat(grid: GridContainer, caption: String, value: String, accent: Color) -> void:
 	var cell := VBoxContainer.new()
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL

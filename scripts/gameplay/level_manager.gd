@@ -117,6 +117,9 @@ func _build_scene() -> void:
 	hud.swipe_gravity.connect(_on_swipe)
 	hud.pause_pressed.connect(_on_pause_pressed)
 	hud.hint_pressed.connect(_on_hint_pressed)
+	hud.settings_pressed.connect(_on_settings_pressed)
+	if boss != null:
+		hud.setup_boss(boss.data, boss.cores_total, boss.phase, boss.max_phases)
 	hud.collectibles_found = collected_this_level.size()
 	hud.collectibles_total = level.get("collectibles", []).size()
 	if not gravity_ctrl.direction_changed.is_connected(_on_gravity_direction_changed):
@@ -286,7 +289,8 @@ func _update_boss_hud() -> void:
 	for c in boss.cores:
 		if c.get("alive", false):
 			left += 1
-	hud.set_trial_text(GameState.txt("Ядра босса: %d / %d" % [left, boss.cores_total], "Boss cores: %d / %d" % [left, boss.cores_total]))
+	hud.set_trial_text("")
+	hud.update_boss(left, boss.phase)
 
 func _on_move(axis: float) -> void:
 	touch_axis = axis
@@ -369,6 +373,17 @@ func _on_hint_pressed() -> void:
 	hud.show_hint()
 	Audio.play_sfx("sfx_robot", 1.12)
 
+func _on_settings_pressed() -> void:
+	if state != "playing":
+		return
+	state = "paused"
+	_paused_overlay_open = true
+	robot.input_enabled = false
+	hud.enabled = false
+	hud.release_input()
+	get_tree().paused = true
+	_overlay = Overlays.hud_settings(self, palette, _resume)
+
 func _restart() -> void:
 	get_tree().paused = false
 	if main != null:
@@ -400,7 +415,9 @@ func _on_collectible_taken(uid: String, def_id: String) -> void:
 		hud.collectibles_found = collected_this_level.size()
 	var item := GameState.get_item(def_id)
 	if hud != null and not item.is_empty():
-		hud.show_toast(GameState.txt("Находка: ", "Found: ") + GameState.item_name(item))
+		hud.show_toast(GameState.txt("Находка: ", "Found: ") + GameState.item_name(item), 2.4, "collectible")
+	elif hud != null:
+		hud.show_toast(GameState.txt("Находка найдена", "Collectible found"), 2.2, "collectible")
 	if robot != null:
 		room.spawn_burst(robot.position, Color("#7b5cff"), 8)
 
@@ -434,16 +451,26 @@ func _close_story(record_id: String) -> void:
 		robot.input_enabled = true
 		if hud != null:
 			hud.enabled = true
+			var rec := GameState.get_record(record_id)
+			if not rec.is_empty():
+				var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
+				var title := str(rec.get("title_ru" if is_ru else "title_en", ""))
+				if record_id.begins_with("secret_"):
+					hud.show_toast(GameState.txt("Секрет: ", "Secret: ") + title, 2.8, "secret")
+				else:
+					hud.show_toast(GameState.txt("Запись: ", "Log: ") + title, 2.4, "info")
 
 func _on_boss_core(left: int) -> void:
 	if boss != null and hud != null:
 		_update_boss_hud()
 		if left <= 0:
-			hud.show_toast(GameState.txt("Босс повержен!", "Boss defeated!"))
+			hud.show_toast(GameState.txt("Босс повержен!", "Boss defeated!"), 2.8, "boss")
 
 func _on_boss_phase(phase: int) -> void:
+	if boss != null and hud != null:
+		_update_boss_hud()
 	if hud != null:
-		hud.show_toast(GameState.txt("Фаза босса: %d" % phase, "Boss phase: %d" % phase))
+		hud.show_toast(GameState.txt("Фаза босса: %d" % phase, "Boss phase: %d" % phase), 2.2, "boss")
 
 func _on_boss_defeated(_key: String) -> void:
 	if state != "playing":
