@@ -1,0 +1,224 @@
+{
+ "collectibles": [
+  {
+   "id": "c01",
+   "world": 1,
+   "rarity": "common",
+   "name_ru": "Старая микросхема",
+   "name_en": "Old Microchip",
+   "desc_ru": "Повреждённый чип с маркировкой станции.",
+   "desc_en": "Damaged chip stamped with station markings.",
+   "shape": "chip",
+   "color": "#39d5ff"
+  },
+  {
+   "id": "c02",
+   "world": 1,
+   "rarity": "common",
+   "name_ru": "Шестерёнка коридора",
+   "name_en": "Corridor Gear",
+   "desc_ru": "Металлическая шестерёнка от вентиляции.",
+   "desc_en": "Metal gear from a ventilation unit.",
+   "shape": "gear",
+   "color": "#7b5cff"
+  },
+  {
+   "id": "c03",
+   "world": 1,
+   "rarity": "rare",
+   "name_ru": "Повреждённый процессор",
+   "name_en": "Fractured Processor",
+   "desc_ru": "Процессор с выжженной гравитационной схемой.",
+   "desc_en": "Processor with a burnt gravity circuit.",
+   "shape": "cube",
+   "color": "#5ff5e0"
+  },
+  {
+   "id": "c04",
+   "world": 1,
+   "rarity": "epic",
+   "name_ru": "Энергетическое ядро",
+   "name_en": "Energy Core",
+   "desc_ru": "Тёплое ядро неизвестной установки.",
+   "desc_en": "Warm core from an unknown installation.",
+   "shape": "core",
+   "color": "#b388ff"
+  },
+  {
+   "id": "c05",
+   "world": 2,
+   "rarity": "common",
+   "name_ru": "Металлическая деталь",
+   "name_en": "Metal Part",
+   "desc_ru": "Обугленный промышленный клапан.",
+   "desc_en": "Scorched industrial valve.",
+   "shape": "gear",
+   "color": "#ffb347"
+  },
+  {
+   "id": "c06",
+   "world": 2,
+   "rarity": "common",
+   "name_ru": "Фрагмент механизма",
+   "name_en": "Mechanism Fragment",
+   "desc_ru": "Обломок тяжёлого редуктора.",
+   "desc_en": "Fragment of a heavy reduction gear.",
+   "shape": "chip",
+   "color": "#ff8a2b"
+  },
+  {
+   "id": "c07",
+   "world": 2,
+   "rarity": "rare",
+   "name_ru": "Магнитный сердечник",
+   "name_en": "Magnetic Core",
+   "desc_ru": "Сохраняет остаточное поле притяжения.",
+   "desc_en": "Retains a residual attraction field.",
+   "shape": "core",
+   "color": "#ffe066"
+  },
+  {
+   "id": "c08",
+   "world": 2,
+   "rarity": "epic",
+   "name_ru": "Неизвестный эксперимент",
+   "name_en": "Unknown Experiment",
+   "desc_ru": "Капсула с нестабильным образцом.",
+   "desc_en": "Capsule holding an unstable sample.",
+   "shape": "cube",
+   "color": "#ff6b35"
+  },
+  {
+   "id": "c09",
+   "world": 3,
+   "rarity": "common",
+   "name_ru": "Лабораторная плата",
+   "name_en": "Lab Board",
+   "desc_ru": "Плата научного терминала.",
+   "desc_en": "Circuit board from a science terminal.",
+   "shape": "chip",
+   "color": "#5ff5e0"
+  },
+  {
+   "id": "c10",
+   "world": 3,
+   "rarity": "rare",
+   "name_ru": "Квантовый ключ",
+   "name_en": "Quantum Key",
+   "desc_ru": "Ключ к закрытым лабораториям.",
+   "desc_en": "Key to sealed laboratories.",
+   "shape": "core",
+   "color": "#48d8ff"
+  },
+  {
+   "id": "c11",
+   "world": 3,
+   "rarity": "rare",
+   "name_ru": "Осколок портала",
+   "name_en": "Portal Shard",
+   "desc_ru": "Мерцающий осколок разорванного перехода.",
+   "desc_en": "Shimmering shard of a torn portal.",
+   "shape": "shard",
+   "color": "#b8fff4"
+  },
+  {
+   "id": "c12",
+   "world": 3,
+   "rarity": "epic",
+   "name_ru": "Прототип гравитона",
+   "name_en": "Graviton Prototype",
+   "desc_ru": "Экспериментальный источник тяготения.",
+   "desc_en": "Experimental source of gravity.",
+   "shape": "cube",
+   "color": "#2ee6c8"
+  },
+  {
+   "id": "c13",
+   "world": 4,
+   "rarity": "common",
+   "name_ru": "Заражённая плата",
+   "name_en": "Infected Board",
+   "desc_ru": "Плата, оплетённая биолюминесцентными нитями.",
+   "desc_en": "Board wrapped in bioluminescent threads.",
+   "shape": "chip",
+   "color": "#8dff2e"
+  },
+  {
+   "id": "c14",
+   "world": 4,
+   "rarity": "rare",
+   "name_ru": "Кислотный фильтр",
+   "name_en": "Acid Filter",
+   "desc_ru": "Фильтр с остатками едкого вещества.",
+   "desc_en": "Filter with traces of corrosive agent.",
+   "shape": "gear",
+   "color": "#c6ff5e"
+  },
+  {
+   "id": "c15",
+   "world": 4,
+   "rarity": "epic",
+   "name_ru": "Мутировавший образец",
+   "name_en": "Mutated Sample",
+   "desc_ru": "Образец, изменивший структуру под действием гравитации.",
+   "desc_en": "Sample reshaped by gravity anomalies.",
+   "shape": "core",
+   "color": "#b24dff"
+  },
+  {
+   "id": "c16",
+   "world": 4,
+   "rarity": "legendary",
+   "name_ru": "Ядро заражения",
+   "name_en": "Plague Core",
+   "desc_ru": "Пульсирующее скопление энергии неизвестного происхождения.",
+   "desc_en": "Pulsing energy mass of unknown origin.",
+   "shape": "shard",
+   "color": "#ff2e7a"
+  },
+  {
+   "id": "c17",
+   "world": 5,
+   "rarity": "rare",
+   "name_ru": "Фрагмент ИИ",
+   "name_en": "AI Fragment",
+   "desc_ru": "Кусок памяти центральной системы.",
+   "desc_en": "A shard of the central system's memory.",
+   "shape": "chip",
+   "color": "#ff5cf0"
+  },
+  {
+   "id": "c18",
+   "world": 5,
+   "rarity": "epic",
+   "name_ru": "Пурпурное ядро",
+   "name_en": "Violet Core",
+   "desc_ru": "Ядро, питающее гравитационные контуры станции.",
+   "desc_en": "Core powering the station's gravity circuits.",
+   "shape": "core",
+   "color": "#c13dff"
+  },
+  {
+   "id": "c19",
+   "world": 5,
+   "rarity": "legendary",
+   "name_ru": "Ключ ядра",
+   "name_en": "Core Key",
+   "desc_ru": "Последний ключ к центральному ядру.",
+   "desc_en": "The final key to the central core.",
+   "shape": "cube",
+   "color": "#ff7af5"
+  },
+  {
+   "id": "c20",
+   "world": 5,
+   "rarity": "legendary",
+   "name_ru": "Тайна станции",
+   "name_en": "Station Secret",
+   "desc_ru": "Артефакт, раскрывающий правду о первых днях станции.",
+   "desc_en": "Artifact revealing the truth of the station's first days.",
+   "shape": "shard",
+   "color": "#ff3d81"
+  }
+ ]
+}
