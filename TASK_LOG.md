@@ -597,3 +597,17 @@
   запускался (запрет ТЗ); рантайм новых механик требует проверки при первом запуске в Godot 4.2+/4.8.
   Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`, `README.md`;
   коммит без несвязанного `night.log`.
+
+### NIGHT_2 — заключительная контрольная сверка (сессия 2026-12-23)
+- Заново прочитаны `NIGHT_2_LEVELS.md`, `MASTER_PROMPT.md`, `PROJECT_STATUS.md`, `TASK_LOG.md`,
+  `KNOWN_ISSUES.md`, `ARCHITECTURE.md`; перепроверены все пункты задания и метрики 175 уровней.
+- **Проверки:** `python3 tools/validate_project.py` → `VALIDATION OK`; `python3
+  tools/verify_levels.py` → `VERIFY: 175 levels checked, 0 failed`; `python3
+  tools/enhance_levels.py` → `enhanced: 175 levels checked, 0 rejected, 0 lever conversions`;
+  `python3 -m py_compile tools/*.py` — OK; `gdparse` всех 22 `.gd` — без ошибок; `git diff
+  --check` чисто. Диапазоны метрик по мирам совпали с документацией (`actions` 3–7 / 6–13 /
+  10–18 / 12–19 / 14–28; `key_actions` 4–5 / 8–12 / 16–21 / 19–26 / 25–39; `footprint`
+  20–26 / 30–45 / 40–55 / 50–64 / 61–103; `mechanics` 2/5/7/9/9). Боссы 20/40/60/80/100/120/150
+  имеют по 3 ядра; секреты/испытания включают 5 `swipe_limit` и 5 `time_limit`.
+- Игровой код не менялся; Godot через proot/headless не запускался по запрету ТЗ. Обновлены
+  `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`; коммит без `night.log`.

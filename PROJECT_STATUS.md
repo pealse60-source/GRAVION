@@ -696,3 +696,23 @@ Godot 4 CLI и Android export templates в Termux отсутствуют; реа
   `python3 -m py_compile tools/prepare_reference_assets.py` — OK; `git diff --check` чисто.
   Godot через proot/headless не запускался по запрету ТЗ. Изменений игрового кода не
   потребовалось; обновлены документы, выполнен git commit без несвязанных `night.log`/`night_run.sh`.
+
+## NIGHT_2 — заключительная контрольная сверка (сессия 2026-12-23)
+- Повторно сверены все пункты `NIGHT_2_LEVELS.md` по коду, данным и документации: 175 уровней
+  (150 основных + 7 боссов в их составе + 15 секретов + 10 испытаний) проходят BFS-решатель с
+  оптимальным replay, depth-полосами миров, обязательностью всех размещённых механик, кнопок,
+  дверей, платформ, порталов, `X`, `Y`, `H`, `F`, конвейеров и опасностей; off-route коллекции,
+  сюжетные предметы и ящики с опорой; боссы 20/40/60/80/100/120/150 имеют по 3 ядра.
+- Фактические диапазоны совпадают с зафиксированными: `actions` 3–7 / 6–13 / 10–18 / 12–19 /
+  14–28, `key_actions` 4–5 / 8–12 / 16–21 / 19–26 / 25–39, `footprint` 20–26 / 30–45 / 40–55 /
+  50–64 / 61–103, `mechanics` 2/5/7/9/9, `mandatory_subgoals` 2–5 / 6–9 / 11–15 / 15–19 /
+  18–25. В W2+ присутствуют `Y` и конвейеры, в W3+ `H`, в W4+ `F` и `X`; секреты/испытания
+  включают 5 `swipe_limit` и 5 `time_limit`.
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `python3 tools/enhance_levels.py` →
+  **enhanced: 175 levels checked, 0 rejected, 0 lever conversions** (идемпотентно);
+  `python3 -m py_compile tools/*.py` — OK; `gdparse` всех 22 скриптов — OK; `git diff --check`
+  чисто. Godot через proot/headless не запускался по запрету ТЗ; рантайм новых механик
+  остаётся на проверку в Godot 4.2+/4.8. Изменений игрового кода не потребовалось; обновлены
+  документы, коммит без несвязанного `night.log`.

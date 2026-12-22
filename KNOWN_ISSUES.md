@@ -281,3 +281,9 @@
   на опасность (группа `"hazard"`) добавлены в NIGHT_1. Меню использует PNG-ассеты из
   `refs/*` (подготовка `tools/prepare_reference_assets.py`); анимации меню ускорены в ~1.5×,
   добавлены моргание и взгляд на кнопки (NIGHT_1).
+- **NIGHT_2 (заключительная сверка 2026-12-23):** `validate_project.py` — VALIDATION OK,
+  `verify_levels.py` — 175 levels checked, 0 failed, `enhance_levels.py` — 175 checked, 0 rejected,
+  0 lever conversions (идемпотентно), `py_compile tools/*.py` и `gdparse` всех 22 скриптов — OK;
+  фактические диапазоны метрик и состав механик совпали с документацией. Рантайм новых
+  механик (`Y/H/F/l/r/u/d`) в Godot 4.2+/4.8 по-прежнему требует первого запуска на устройстве;
+  `night.log` остаётся несвязанным изменением рабочей копии и не включается в коммит.
