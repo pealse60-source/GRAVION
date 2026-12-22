@@ -229,14 +229,27 @@ def check_one(lvl, require_cores=False):
                                is_trial=lvl.get("type") == "trial"))
 
     reach = reachable_cells(lvl)
+    visited = metrics.get("visited", set())
     if e_cells and e_cells[0] not in reach:
         issues.append("exit not reachable")
+    for c in lvl.get("crates", []):
+        x, y = int(c.get("x", -1)), int(c.get("y", -1))
+        if (x, y) not in reach:
+            issues.append(f"crate unreachable at ({x},{y})")
+        elif (x, y) in visited:
+            issues.append(f"crate at ({x},{y}) sits on the optimal route")
+        if 0 <= y < ROWS - 1 and not (0 <= x < COLS and grid[y + 1][x] == "#"):
+            issues.append(f"crate at ({x},{y}) has no floor support")
     for c in lvl.get("collectibles", []):
         if (c["x"], c["y"]) not in reach:
             issues.append(f"collectible {c.get('uid')} unreachable at ({c['x']},{c['y']})")
+        elif (c["x"], c["y"]) in visited:
+            issues.append(f"collectible {c.get('uid')} sits on the optimal route")
     if isinstance(sp, dict) and "x" in sp and "y" in sp:
         if (sp["x"], sp["y"]) not in reach:
             issues.append("story pickup unreachable")
+        elif (sp["x"], sp["y"]) in visited:
+            issues.append("story pickup sits on the optimal route")
     if is_boss:
         for c in boss.get("cores", []):
             if (c["x"], c["y"]) not in reach:

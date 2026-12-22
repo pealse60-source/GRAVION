@@ -434,7 +434,11 @@ def solve(level, max_states=80000, require_cores=None, max_swipes=None):
 
 
 def reachable_cells(level):
-    """All cells the robot can ever occupy (for collectible/subgoal placement)."""
+    """All cells the robot can ever occupy (for collectible/subgoal placement).
+
+    Includes cells passed through while falling/landing, not only resting cells,
+    because collectibles/cores are picked up on contact along the fall path.
+    """
     rt = _make_runtime(level)
     grid = rt["grid"]
     blocked = rt["blocked"]
@@ -451,10 +455,29 @@ def reachable_cells(level):
                 exit_cell = (x, y)
     if start is None:
         return set()
+
+    def fall_path(x, y, g, mask):
+        dx, dy = DIRS[g]
+        path = set()
+        seen = set()
+        while True:
+            nx, ny = x + dx, y + dy
+            if blocked(nx, ny, mask) or (nx, ny) in seen:
+                break
+            seen.add((nx, ny))
+            x, y = nx, ny
+            x, y = teleport(x, y)
+            mask = press(x, y, mask)
+            path.add((x, y))
+        return x, y, mask, path
+
     sx, sy, m0, _c0 = landing(start[0], start[1], "down", 0, 0)
+    cells = {(sx, sy)}
+    # Include the starting descent path.
+    _, _, _, sp = fall_path(start[0], start[1], "down", 0)
+    cells |= sp
     seen = {(sx, sy, "down", m0)}
     q = deque([(sx, sy, "down", m0)])
-    cells = {(sx, sy)}
     limit = 120000
     while q and len(seen) < limit:
         x, y, g, mask = q.popleft()
@@ -462,7 +485,8 @@ def reachable_cells(level):
         for g2 in DIR_LIST:
             if g2 == g:
                 continue
-            nx, ny, nm, _ = landing(x, y, g2, mask, 0)
+            nx, ny, nm, path = fall_path(x, y, g2, mask)
+            cells |= path
             st = (nx, ny, g2, nm)
             if st not in seen:
                 seen.add(st)
@@ -474,15 +498,17 @@ def reachable_cells(level):
                 continue
             nx, ny = teleport(nx, ny)
             nm = press(nx, ny, mask)
+            cells.add((nx, ny))
             dx, dy = DIRS[g]
             if not blocked(nx + dx, ny + dy, nm):
-                nx, ny, nm, _ = landing(nx, ny, g, nm, 0)
+                nx2, ny2, nm2, path = fall_path(nx, ny, g, nm)
+                cells |= path
+                nx, ny, nm = nx2, ny2, nm2
             st = (nx, ny, g, nm)
             if st not in seen:
                 seen.add(st)
                 q.append(st)
     return cells
-
 
 def _grid_has(grid, chars):
     return any(ch in chars for row in grid for ch in row)
@@ -564,6 +590,7 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "key_actions": 0, "footprint": 0, "states": states,
         "buttons": 0, "doors": 0, "portals": 0, "platforms": 0,
         "breakables": 0, "mechanics": 0,
+        "branch_cells": 0, "hazard_shortcut": True,
         "mandatory": {}, "mandatory_groups": 0, "mandatory_subgoals": 0,
         "solution": sol,
     }
@@ -611,6 +638,19 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         if out[k] > 0:
             types += 1
     out["mechanics"] = types
+    # Branching depth: reachable cells that the optimal solution never visits.
+    reach = reachable_cells(level)
+    out["reachable"] = reach
+    out["branch_cells"] = len(reach - set(ev["visited"]))
+    # Hazards must guard a real shortcut: opening them has to shorten the solve.
+    has_hazard = _grid_has(grid, "^LV")
+    if has_hazard:
+        free = _mutate_grid(level, {"^": ".", "L": ".", "V": "."})
+        free_sol = solve(free, max_states=max_states, require_cores=require_cores)
+        out["hazard_shortcut"] = bool(free_sol is not None and len(free_sol) < len(sol))
+        out["hazard_free_actions"] = len(free_sol) if free_sol is not None else -1
+    else:
+        out["hazard_free_actions"] = out["actions"]
     # mandatory-feature checks by disabling each mechanic family
     has_buttons = bool(parsed["buttons"])
     has_doors = bool(parsed["doors"])
@@ -684,16 +724,21 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
 # mechanics = distinct mandatory mechanic families; mandatory_subgoals = number
 # of individual mandatory interactions (buttons/doors/platforms/portals/x).
 DEPTH_SPEC = {
-    1: {"actions": (3, 24), "swipes": (2, 5), "key": (2, 5), "footprint": (20, 30),
-        "mechanics": (1, 3), "mandatory": (1, 3), "subgoals": (1, 5)},
-    2: {"actions": (5, 40), "swipes": (4, 10), "key": (5, 10), "footprint": (30, 45),
-        "mechanics": (2, 4), "mandatory": (2, 5), "subgoals": (2, 8)},
-    3: {"actions": (7, 52), "swipes": (6, 16), "key": (10, 16), "footprint": (40, 55),
-        "mechanics": (3, 5), "mandatory": (3, 5), "subgoals": (3, 12)},
-    4: {"actions": (9, 64), "swipes": (8, 22), "key": (15, 24), "footprint": (50, 65),
-        "mechanics": (4, 5), "mandatory": (4, 5), "subgoals": (5, 16)},
-    5: {"actions": (12, 80), "swipes": (12, 34), "key": (24, 42), "footprint": (60, 95),
-        "mechanics": (4, 5), "mandatory": (4, 5), "subgoals": (8, 24)},
+    1: {"actions": (3, 14), "swipes": (1, 5), "key": (2, 5), "footprint": (20, 30),
+        "mechanics": (1, 3), "mandatory": (1, 3), "subgoals": (1, 5),
+        "branch": (2, 40), "hazards": (0, 0)},
+    2: {"actions": (5, 20), "swipes": (2, 8), "key": (5, 10), "footprint": (30, 45),
+        "mechanics": (2, 3), "mandatory": (2, 3), "subgoals": (3, 10),
+        "branch": (6, 90), "hazards": (1, 7)},
+    3: {"actions": (8, 28), "swipes": (4, 12), "key": (10, 16), "footprint": (40, 55),
+        "mechanics": (3, 4), "mandatory": (3, 4), "subgoals": (5, 16),
+        "branch": (10, 100), "hazards": (1, 7)},
+    4: {"actions": (12, 34), "swipes": (6, 16), "key": (15, 24), "footprint": (50, 65),
+        "mechanics": (4, 5), "mandatory": (4, 5), "subgoals": (8, 22),
+        "branch": (16, 110), "hazards": (2, 8)},
+    5: {"actions": (14, 58), "swipes": (8, 22), "key": (24, 42), "footprint": (60, 110),
+        "mechanics": (5, 5), "mandatory": (5, 5), "subgoals": (11, 36),
+        "branch": (24, 130), "hazards": (2, 9)},
 }
 
 
@@ -712,6 +757,8 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         ("mechanics", metrics.get("mechanics", 0), spec["mechanics"]),
         ("mandatory", metrics.get("mandatory_groups", 0), spec["mandatory"]),
         ("subgoals", metrics.get("mandatory_subgoals", 0), spec["subgoals"]),
+        ("branch", metrics.get("branch_cells", 0), spec["branch"]),
+        ("hazards", metrics.get("hazards", 0), spec["hazards"]),
     )
     for name, val, (lo, hi) in checks:
         if val < lo or val > hi:
@@ -740,6 +787,8 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
     if metrics.get("portals", 0) > 0 and not mandatory.get("portals"):
         issues.append("portals not mandatory")
     # World mechanic expectations and hazard presence.
+    if metrics.get("hazards", 0) > 0 and not metrics.get("hazard_shortcut", False):
+        issues.append("hazards do not guard a meaningful shortcut")
     if int(world) >= 2 and metrics.get("hazards", 0) < 1:
         issues.append("no hazard zones")
     if int(world) >= 2 and metrics.get("platforms", 0) < 1:

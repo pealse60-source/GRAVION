@@ -20,7 +20,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from level_solver import analyze_level, depth_issues, solution_valid, COLS, ROWS  # noqa: E402
+from level_solver import (analyze_level, depth_issues, solution_valid, reachable_cells,  # noqa: E402
+                          COLS, ROWS)
 
 
 def grid_list(lvl):
@@ -32,35 +33,33 @@ def grid_str(g):
 
 
 def safe_lever_pass(lvl, counter, world, require_cores):
-    """Convert every 3rd B to R if it keeps the same optimal solution/metrics."""
+    """Turn one plain pressure button into a lever (identical trigger semantics)
+    when the solver replay and all depth metrics stay unchanged.
+
+    Levels that already contain a lever are left untouched, so the pass is
+    idempotent: a second run converts 0 levels.
+    """
     if "R" in "".join(lvl.get("grid", [])):
         return counter, False
     g = grid_list(lvl)
     candidates = [(x, y) for y in range(ROWS) for x in range(COLS) if g[y][x] == "B"]
     if not candidates:
         return counter, False
-    chosen = None
     for (x, y) in candidates:
         counter += 1
-        if counter % 3 == 0:
-            chosen = (x, y)
-            break
-    if chosen is None:
-        # still keep deterministic counter progression for later levels
-        counter += 0
-        return counter, False
-    g[chosen[1]][chosen[0]] = "R"
-    trial = dict(lvl)
-    trial["grid"] = grid_str(g)
-    m = analyze_level(trial, check_mandatory=True, require_cores=require_cores)
-    if not m.get("solvable") or depth_issues(m, world):
-        return counter, False
-    ok, _ev = solution_valid(trial, lvl.get("solution", []), require_cores=require_cores)
-    if not ok:
-        return counter, False
-    lvl["grid"] = trial["grid"]
-    return counter, True
-
+        g2 = [row[:] for row in g]
+        g2[y][x] = "R"
+        trial = dict(lvl)
+        trial["grid"] = grid_str(g2)
+        m = analyze_level(trial, check_mandatory=True, require_cores=require_cores)
+        if not m.get("solvable") or depth_issues(m, world):
+            continue
+        ok, _ev = solution_valid(trial, lvl.get("solution", []), require_cores=require_cores)
+        if not ok:
+            continue
+        lvl["grid"] = trial["grid"]
+        return counter, True
+    return counter, False
 
 def main():
     errors = []
@@ -93,6 +92,24 @@ def main():
                         issues.append("recorded solution replay failed")
                     if len(recorded) != m["actions"]:
                         issues.append(f"recorded length {len(recorded)} != optimal {m['actions']}")
+                if not issues:
+                    reach = reachable_cells(lvl)
+                    visited = m.get("visited", set())
+                    grid = lvl.get("grid", [])
+                    for c in lvl.get("crates", []):
+                        x, y = int(c.get("x", -1)), int(c.get("y", -1))
+                        if (x, y) not in reach or (x, y) in visited or \
+                                not (0 <= y < ROWS - 1 and 0 <= x < COLS and grid[y + 1][x] == "#"):
+                            issues.append(f"crate {x},{y} must be a supported off-route cell")
+                    for c in lvl.get("collectibles", []):
+                        pos = (int(c.get("x", -1)), int(c.get("y", -1)))
+                        if pos not in reach or pos in visited:
+                            issues.append(f"collectible {c.get('uid')} must be off-route and reachable")
+                    sp = lvl.get("story_pickup")
+                    if isinstance(sp, dict) and "x" in sp and "y" in sp:
+                        pos = (int(sp["x"]), int(sp["y"]))
+                        if pos not in reach or pos in visited:
+                            issues.append("story pickup must be off-route and reachable")
                 if issues:
                     errors.append(f"{lvl.get('id')}: {'; '.join(issues)}")
                     continue
