@@ -218,10 +218,10 @@ func _perform_attack() -> void:
 func _fire_homing(count: int) -> void:
 	if robot == null:
 		return
-	var base_dir := (robot.position - boss_pos).normalized()
+	var aim_dir := (robot.position - boss_pos).normalized()
 	for i in range(count):
 		var spread := (float(i) - float(count - 1) * 0.5) * 0.28
-		var d := base_dir.rotated(spread)
+		var d := aim_dir.rotated(spread)
 		projectiles.append({
 			"pos": boss_pos + d * 26.0, "vel": d * 185.0, "homing": 0.7,
 			"life": 5.0, "color": UITheme.col(palette, "hazard"), "radius": 7.0
@@ -229,7 +229,6 @@ func _fire_homing(count: int) -> void:
 	Audio.play_sfx("sfx_alert", 1.25)
 
 func _fire_spread(count: int) -> void:
-	var base_dir := (robot.position - boss_pos).normalized() if robot != null else Vector2.LEFT
 	for i in range(count):
 		var a := TAU * float(i) / float(count) + _time * 0.7
 		var d := Vector2.from_angle(a)
@@ -277,8 +276,8 @@ func _swap_cores() -> void:
 			p1.position = p2.position
 			p2.position = tp
 
-func _add_ring(pos: Vector2, color: Color) -> void:
-	rings.append({"pos": pos, "r": 14.0, "life": 0.45, "max": 0.45, "color": color})
+func _add_ring(pos: Vector2, tint: Color) -> void:
+	rings.append({"pos": pos, "r": 14.0, "life": 0.45, "max": 0.45, "color": tint})
 
 func _update_rings(delta: float) -> void:
 	for i in range(rings.size() - 1, -1, -1):
@@ -325,7 +324,7 @@ func _draw() -> void:
 	for r in rings:
 		var life := float(r["life"]) / float(r["max"])
 		var c: Color = r["color"]
-		draw_arc(r["pos"], float(r["r"]), 0, TAU, 32, Color(c.r, c.g, c.b, 0.34 * life), 1.8)
+		draw_arc(r["pos"], float(r["r"]), 0, TAU, 32, Color(c.r, c.g, c.b, 0.34 * life), 1.8, true)
 	# active cores
 	for i in range(cores.size()):
 		var core: Dictionary = cores[i]
@@ -337,7 +336,7 @@ func _draw() -> void:
 			UITheme.draw_glow_circle(self, p, 22.0, accent2)
 			draw_circle(p, 14.0, Color(accent2.r, accent2.g, accent2.b, 0.18))
 		draw_circle(p, 9.5, Color(0.10, 0.08, 0.26))
-		draw_arc(p, 11.5, _t * 1.7 + i, _t * 1.7 + i + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.9 * pulse), 2.4)
+		draw_arc(p, 11.5, _t * 1.7 + i, _t * 1.7 + i + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.9 * pulse), 2.4, true)
 		draw_circle(p, 4.5 + sin(_t * 5.0 + i) * 0.7, Color(1.0, 0.95, 1.0, 0.9))
 	# boss body
 	var bp := boss_pos
@@ -352,12 +351,12 @@ func _draw() -> void:
 			var a := _t * 0.7 * speed + TAU * float(i) / float(arm_count)
 			var r := 48.0 + sin(_t * 2.0 + i) * 5.0
 			var ap := bp + Vector2.from_angle(a) * r
-			draw_line(bp, ap, Color(shell.r, shell.g, shell.b, 0.9), 7.0)
+			draw_line(bp, ap, Color(shell.r, shell.g, shell.b, 0.9), 7.0, true)
 			draw_circle(ap, 10.0, shell)
 			draw_circle(ap, 5.0, Color(accent.r, accent.g, accent.b, 0.85))
 		draw_circle(bp, 36.0, body_col)
-		draw_arc(bp, 36.0, 0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.8), 3.0)
-		draw_arc(bp, 27.0, _t, _t + PI * 1.5, 24, Color(accent2.r, accent2.g, accent2.b, 0.55), 2.0)
+		draw_arc(bp, 36.0, 0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.8), 3.0, true)
+		draw_arc(bp, 27.0, _t, _t + PI * 1.5, 24, Color(accent2.r, accent2.g, accent2.b, 0.55), 2.0, true)
 		var eye_col := hazard if phase >= 2 else accent2
 		draw_circle(bp, 14.0 + phase, Color(eye_col.r, eye_col.g, eye_col.b, 0.25))
 		draw_circle(bp, 8.0 + sin(_t * 3.0) * 1.5, eye_col)
@@ -367,7 +366,7 @@ func _draw() -> void:
 			var px := bp.x - (max_phases - 1) * 5.0 + i * 10.0
 			draw_circle(Vector2(px, bp.y + 48.0), 2.6, Color(1, 1, 1, 0.85) if i < phase else Color(1, 1, 1, 0.2))
 	else:
-		draw_arc(bp, 30.0, 0, TAU, 24, Color(1, 1, 1, 0.12), 2.0)
+		draw_arc(bp, 30.0, 0, TAU, 24, Color(1, 1, 1, 0.12), 2.0, true)
 	# projectiles
 	for p in projectiles:
 		var pos: Vector2 = p["pos"]

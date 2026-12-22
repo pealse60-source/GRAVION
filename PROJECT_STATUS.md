@@ -1,10 +1,10 @@
 # PROJECT STATUS — GRAVION
 
-STATUS: IN PROGRESS (POLISH_TASK_5, пункты 1–3 выполнены в пределах Termux; пункты 4–6 впереди)
+STATUS: IN PROGRESS (POLISH_TASK_5: пункты 1–3 и 6 выполнены в пределах Termux; пункты 4–5 впереди)
 CURRENT_STAGE: 7
-CURRENT_TASK: POLISH_TASK_5 — меню по референсу, робот 07 и палитры/окружение миров (пункты 1–3)
-NEXT_TASK: POLISH_TASK_5 пункты 4–6 (звук, анимации, мелкие баги) и финальная проверка в Godot/на устройстве
-LAST_COMMIT: POLISH_TASK_5 (пункты 1–3)
+CURRENT_TASK: POLISH_TASK_5 — меню по референсу, робот 07, палитры миров (1–3) и мелкие баги (6)
+NEXT_TASK: POLISH_TASK_5 пункты 4–5 (звук, крупные анимации) и финальная проверка в Godot/на устройстве
+LAST_COMMIT: POLISH_TASK_5 (пункт 6 — integer division, shadowing, antialiasing, UI)
 
 ## Что готово
 - **Этап 1–3:** проект Godot 4.2 (landscape 1280x720, GL Compatibility), `scenes/main.tscn`,
@@ -250,6 +250,38 @@ LAST_COMMIT: POLISH_TASK_5 (пункты 1–3)
 - **Не входило в эту часть:** пункты 4 (звук), 5 (анимации сверх шарфа/робота меню), 6 (мелкие
   баги) POLISH_TASK_5 не перерабатывались; существующие изменения `oc_run.sh` не трогались.
 
+## POLISH_TASK_5 (пункт 6) — мелкие баги: integer division, shadowing, antialiasing, UI
+- **Integer division:** все найденные `int / int` с предупреждением приведены к float-делению
+  с явным `int()`/`floori`: `game_state.gd` (`unlock_secret_for`, `get_level`, `world_for_level`),
+  `level_manager.gd` (таймер испытания), `hud.gd` (таймер), `overlays.gd` (минуты в результатах),
+  `level_select.gd` и `main_menu.gd` (номер текущего мира из `unlocked_main`). Формулы миров
+  и таймеров не изменили поведение (проверено на граничных значениях 1/30/31/150).
+- **Shadowing:** переименованы локальные переменные и параметры, конфликтующие с `Object.tr()`/
+  базовыми именами: `tr` → `toast_rect` (`hud.gd`), `room` → `linked_room` (внутренние классы
+  `Crate`/`Portal` в `objects.gd`), `base_dir` → `aim_dir` + удалена неиспользуемая ветка
+  (`boss.gd`), `edge` → `edge_col` (`objects.gd`, `room.gd`, `main_menu.gd`, `archive.gd`,
+  `neon_card.gd`), `color` → `tint` (`ui_theme.gd`, `overlays.gd`, `hud.gd`, `boss.gd`,
+  `room.gd`, `main_menu.gd`), параметр `theme` → `th` (`main_menu.gd._draw_platform`), а также
+  удалены неиспользуемые `sign_x`/`sign_y` и помечен `_accent` (`room.gd`). Идентификаторы
+  `df`/`exf` в проекте отсутствовали.
+- **Сглаживание `_draw`:** во все вызовы `draw_line`/`draw_polyline`/`draw_arc` без аргумента
+  `antialiased` добавлен `true` (23 вызова: `boss.gd` — 6, `objects.gd` — 7, `room.gd` — 8,
+  `hud.gd` — 3). В `project.godot` включён `anti_aliasing/quality/msaa_2d=1` (2x) для смягчения
+  процедурных ромбов/полигонов и дуг; при просадке FPS на слабых устройствах значение можно
+  вернуть в 0 (см. `KNOWN_ISSUES.md`).
+- **UI и сохранения:** дополнительно проверены `settings.gd`, `level_select.gd`, `archive.gd`,
+  `about.gd`, `overlays.gd` и `ui_theme.gd` — все панели/карточки используют тёмный
+  стеклянный стиль и `UIBackdrop`, белых `PanelContainer` без стиля не найдено. Логика
+  `main_menu.gd` сверена с `GameState`: при `new_game == true` показывается Мир 1 / 5 и
+  неактивная «Продолжить», иначе мир считается от `clamp(unlocked_main, 1, 150)`; `continue_level()`
+  и `world_for_level()` согласованы. Звук и крупные анимации не затрагивались.
+- **Проверки POLISH_TASK_5 (пункт 6):** `python3 tools/validate_project.py` → **VALIDATION OK**
+  (22 GDScript, 13 class_names, 150 main + 7 боссов + secrets/trials, 18 WAV);
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**; `gdparse`
+  изменённых скриптов без ошибок; аудит подтвердил 0 вызовов `draw_line`/`draw_polyline`/
+  `draw_arc` без `antialiased=true` и отсутствие оставшихся `int/int` с предупреждением;
+  `git diff --check` чисто. Godot через proot/headless не запускался.
+
 ## Проверки в Termux (без Godot CLI)
 - `python3 tools/validate_project.py` → **VALIDATION OK** (17 GDScript, 150 main + 7 боссов +
   secrets/trials, 18 WAV, ссылки/JSON/баланс скобок) — перезапущено после POLISH_TASK_1.
@@ -294,6 +326,12 @@ LAST_COMMIT: POLISH_TASK_5 (пункты 1–3)
   чисто. Дополнительно `gdparse` подтвердил синтаксис изменённых `main_menu.gd`, `robot.gd`,
   `room.gd`, `ui_theme.gd`; проведён ручной аудит типов/сигнатур `draw_*` и формул вёрстки меню
   для 1280x720 и 20:9 (2400x1080). Godot через proot/headless не запускался по запрету ТЗ.
+- **POLISH_TASK_5 (пункт 6):** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript,
+  13 class_names, 150 main + 7 боссов + secrets/trials, 18 WAV, ссылки/JSON/скобки);
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**; `gdparse`
+  изменённых скриптов без ошибок; `gdlint` — только прежние стилевые замечания (длина строк,
+  число аргументов/return, размер файла); `git diff --check` чисто. Godot через proot/headless
+  не запускался по запрету ТЗ.
 
 ## Что проверить при финальной сборке в Godot 4.2+/4.8
 1. Импорт `assets/audio/*.wav` и `assets/icons/icon.svg`, отсутствие Parse Error во всех 22
@@ -329,7 +367,9 @@ LAST_COMMIT: POLISH_TASK_5 (пункты 1–3)
     экранов, переполнений вёрстки и корректность touch-ввода слайдеров на устройстве.
 12. Проверить в рантайме локации/робота POLISH_TASK_5: фоны и палитры всех 5 миров в комнатах,
     контраст стен/объектов/робота/боссов на светлых W1/W3 и тёмных W2/W4/W5, адаптацию
-    свечения/шарфа робота, а также оставшиеся пункты 4–6 POLISH_TASK_5 (звук, анимации, мелкие баги).
+    свечения/шарфа робота, сглаживание линий/дуг и MSAA 2x без просадки FPS (при необходимости
+    вернуть `msaa_2d=0`), отсутствие предупреждений integer division/shadowing в редакторе,
+    а также оставшиеся пункты 4–5 POLISH_TASK_5 (звук, крупные анимации).
 
 ## Ограничения
 Godot 4 CLI и Android export templates в Termux отсутствуют; реальный запуск движка и экспорт APK

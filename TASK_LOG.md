@@ -225,3 +225,34 @@
   чисто. Godot (включая proot/headless) не запускался по запрету ТЗ.
 - Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`; выполнен
   git commit (пункты 1–3 POLISH_TASK_5).
+
+### POLISH_TASK_5 (пункт 6) — мелкие баги: integer division, shadowing, antialiasing, UI
+- Прочитан `POLISH_TASK_5.md`, в работу взят только пункт 6; звук (пункт 4) и крупные анимации
+  (пункт 5) не затрагивались. Существующие несвязанные изменения `oc_run.sh` сохранены.
+- **Integer division:** приведены к float-делению с явным `int()`: `scripts/autoload/game_state.gd`
+  (`unlock_secret_for`, `get_level`, `world_for_level`), `scripts/gameplay/level_manager.gd`
+  (таймер испытания `int(t / 60.0)`), `scripts/ui/hud.gd` (таймер), `scripts/ui/overlays.gd`
+  (минуты в результатах), `scripts/ui/level_select.gd` и `scripts/ui/main_menu.gd` (номер мира
+  из `unlocked_main`). Поведение формул на границах 1/30/31/150 сохранено.
+- **Shadowing:** `tr` → `toast_rect` (`hud.gd`); `room` → `linked_room` (`Crate`/`Portal` в
+  `objects.gd`); `base_dir` → `aim_dir` и удалена неиспользуемая строка (`boss.gd`);
+  `edge` → `edge_col` (`objects.gd`, `room.gd`, `main_menu.gd`, `archive.gd`, `neon_card.gd`);
+  `color` → `tint` (`ui_theme.gd`, `overlays.gd`, `hud.gd`, `boss.gd`, `room.gd`, `main_menu.gd`);
+  `theme` → `th` в `main_menu.gd._draw_platform`; удалены неиспользуемые `sign_x`/`sign_y`,
+  помечен `_accent` (`room.gd`). `df`/`exf` в проекте не найдены.
+- **Antialiasing `_draw`:** добавлен `antialiased=true` во все 23 вызова `draw_line`/
+  `draw_polyline`/`draw_arc`, где его не было (`boss.gd` — 6, `objects.gd` — 7, `room.gd` — 8,
+  `hud.gd` — 3). В `project.godot` включён `anti_aliasing/quality/msaa_2d=1` (2x) для
+  процедурных полигонов/ромбов; при просадке FPS на устройстве можно вернуть 0.
+- **UI/сохранения:** проверены `settings.gd`, `level_select.gd`, `archive.gd`, `about.gd`,
+  `overlays.gd`, `ui_theme.gd` — все панели тёмные стеклянные (`UIBackdrop` + glass-стили),
+  белых экранов/панелей нет. Сверена логика `main_menu.gd` с `GameState`: без сохранения —
+  Мир 1 / 5 и disabled «Продолжить»; иначе мир от `unlocked_main`, `continue_level()` и
+  `world_for_level()` согласованы.
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13 class_names,
+  150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py` → **VERIFY:
+  175 levels checked, 0 failed**; `gdparse` изменённых скриптов без ошибок; аудит подтвердил
+  0 вызовов `draw_line`/`draw_polyline`/`draw_arc` без `antialiased=true`; `git diff --check`
+  чисто. Godot через proot/headless не запускался по запрету ТЗ.
+- Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`; выполнен git commit
+  (только пункт 6 POLISH_TASK_5).

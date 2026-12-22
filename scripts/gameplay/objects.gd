@@ -4,7 +4,7 @@ extends RefCounted
 class Crate:
 	extends RigidBody2D
 	var kind := "normal"
-	var room = null
+	var linked_room = null
 	var palette: Dictionary = {}
 	var broken := false
 	var _t := 0.0
@@ -12,7 +12,7 @@ class Crate:
 	func setup(crate_kind: String, pal: Dictionary, p_room) -> void:
 		kind = crate_kind
 		palette = pal
-		room = p_room
+		linked_room = p_room
 
 	func _ready() -> void:
 		collision_layer = 4
@@ -48,11 +48,11 @@ class Crate:
 		_t += delta
 		if broken:
 			return
-		if kind == "magnetic" and room != null and room.magnet_points.size() > 0:
+		if kind == "magnetic" and linked_room != null and linked_room.magnet_points.size() > 0:
 			var best := Vector2.ZERO
 			var best_d := 99999.0
-			for mp in room.magnet_points:
-				var target: Vector2 = room.to_global(mp)
+			for mp in linked_room.magnet_points:
+				var target: Vector2 = linked_room.to_global(mp)
 				var d := global_position.distance_to(target)
 				if d < best_d:
 					best_d = d
@@ -81,15 +81,15 @@ class Crate:
 		set_deferred("freeze", true)
 		set_deferred("collision_layer", 0)
 		Audio.play_sfx("sfx_hit", 1.25)
-		if room != null and room.has_method("spawn_burst"):
-			room.spawn_burst(global_position, Color("#ffb347"), 10)
+		if linked_room != null and linked_room.has_method("spawn_burst"):
+			linked_room.spawn_burst(global_position, Color("#ffb347"), 10)
 		queue_free()
 
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
 		var col := UITheme.col(palette, "accent")
-		var edge := UITheme.col(palette, "wall_edge")
+		var edge_col := UITheme.col(palette, "wall_edge")
 		var glow_on := bool(GameState.settings.get("glow", true))
 		var bg := Color(0.44, 0.29, 0.17)
 		var border := Color("#d79a5d")
@@ -169,8 +169,8 @@ class Crate:
 			draw_circle(Vector2.ZERO, 3.0, hi)
 			draw_circle(Vector2.ZERO, 1.4, inner)
 		if glow_on:
-			draw_circle(Vector2(0, 9.5), 3.6, Color(edge.r, edge.g, edge.b, 0.18))
-		draw_circle(Vector2(0, 9.5), 1.6, Color(edge.r, edge.g, edge.b, 0.92))
+			draw_circle(Vector2(0, 9.5), 3.6, Color(edge_col.r, edge_col.g, edge_col.b, 0.18))
+		draw_circle(Vector2(0, 9.5), 1.6, Color(edge_col.r, edge_col.g, edge_col.b, 0.92))
 
 
 class PressureButton:
@@ -337,7 +337,7 @@ class Door:
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
-		var edge := UITheme.col(palette, "wall_edge")
+		var edge_col := UITheme.col(palette, "wall_edge")
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
 		var glow_on := bool(GameState.settings.get("glow", true))
@@ -345,8 +345,8 @@ class Door:
 			var a := 1.0 - _open_t
 			draw_rect(Rect2(-16, -16, 4, 32), Color(0.10, 0.12, 0.26, a), true)
 			draw_rect(Rect2(12, -16, 4, 32), Color(0.10, 0.12, 0.26, a), true)
-			draw_line(Vector2(-14, -14), Vector2(-14, 14), Color(edge.r, edge.g, edge.b, 0.75 * a), 1.6, true)
-			draw_line(Vector2(14, -14), Vector2(14, 14), Color(edge.r, edge.g, edge.b, 0.75 * a), 1.6, true)
+			draw_line(Vector2(-14, -14), Vector2(-14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, true)
+			draw_line(Vector2(14, -14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, true)
 			if glow_on:
 				draw_line(Vector2(0, -13), Vector2(0, 13), Color(accent2.r, accent2.g, accent2.b, 0.35 * a), 4.0, true)
 			return
@@ -362,13 +362,13 @@ class Door:
 		for i in range(2):
 			draw_rect(Rect2(-12, -6 + i * 12, 3, 6), Color(accent2.r, accent2.g, accent2.b, 0.55), true)
 			draw_rect(Rect2(9, -6 + i * 12, 3, 6), Color(accent2.r, accent2.g, accent2.b, 0.55), true)
-		draw_rect(Rect2(-16, -16, 32, 32), Color(edge.r, edge.g, edge.b, 0.95), false, 2.4)
+		draw_rect(Rect2(-16, -16, 32, 32), Color(edge_col.r, edge_col.g, edge_col.b, 0.95), false, 2.4)
 		for corner_v in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.4, Color(0.85, 0.88, 1.0, 0.6))
 		if glow_on:
-			draw_circle(Vector2.ZERO, 7.0, Color(edge.r, edge.g, edge.b, 0.14))
-		draw_circle(Vector2.ZERO, 5.0, Color(edge.r, edge.g, edge.b, 0.9))
+			draw_circle(Vector2.ZERO, 7.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.14))
+		draw_circle(Vector2.ZERO, 5.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.9))
 		draw_circle(Vector2.ZERO, 2.6, Color(0.06, 0.07, 0.18))
 		draw_circle(Vector2.ZERO, 1.1, accent2)
 
@@ -589,7 +589,7 @@ class Portal:
 	extends Area2D
 	var pair_id := "T"
 	var palette: Dictionary = {}
-	var room = null
+	var linked_room = null
 	var _cooldown := 0.0
 	var _t := 0.0
 
@@ -611,17 +611,17 @@ class Portal:
 		queue_redraw()
 
 	func _on_body(body: Node) -> void:
-		if _cooldown > 0.0 or room == null or not body.is_in_group("robot"):
+		if _cooldown > 0.0 or linked_room == null or not body.is_in_group("robot"):
 			return
-		var other = room.get_portal_target(pair_id)
+		var other = linked_room.get_portal_target(pair_id)
 		if other == null or other == self:
 			return
 		_cooldown = 0.7
 		other._cooldown = 0.7
 		Audio.play_sfx("sfx_pickup", 1.4)
-		if room.has_method("spawn_burst"):
-			room.spawn_burst(global_position, Color("#b46bff"), 10)
-			room.spawn_burst(other.global_position, Color("#b46bff"), 10)
+		if linked_room.has_method("spawn_burst"):
+			linked_room.spawn_burst(global_position, Color("#b46bff"), 10)
+			linked_room.spawn_burst(other.global_position, Color("#b46bff"), 10)
 		body.velocity = Vector2.ZERO
 		body.global_position = other.global_position
 
@@ -703,27 +703,27 @@ class Collectible:
 			"gear":
 				for i in range(8):
 					var a := TAU * float(i) / 8.0 + _t * 0.8
-					draw_line(p + Vector2.from_angle(a) * 6.0, p + Vector2.from_angle(a) * 10.5, c, 3.0)
-				draw_arc(p, 6.0, 0, TAU, 16, c, 3.0)
+					draw_line(p + Vector2.from_angle(a) * 6.0, p + Vector2.from_angle(a) * 10.5, c, 3.0, true)
+				draw_arc(p, 6.0, 0, TAU, 16, c, 3.0, true)
 				draw_circle(p, 2.5, Color(0.08, 0.08, 0.2))
 			"cube":
 				var s := 8.0
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5)]), Color(c.r, c.g, c.b, 0.85))
-				draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5), p + Vector2(0, -s)]), Color(1, 1, 1, 0.9), 1.6)
+				draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5), p + Vector2(0, -s)]), Color(1, 1, 1, 0.9), 1.6, true)
 			"core":
 				draw_circle(p, 8.0, c)
 				draw_circle(p, 4.0, Color(1, 1, 1, 0.65))
-				draw_arc(p, 11.0, _t, _t + PI * 1.4, 16, Color(c.r, c.g, c.b, 0.7), 1.6)
+				draw_arc(p, 11.0, _t, _t + PI * 1.4, 16, Color(c.r, c.g, c.b, 0.7), 1.6, true)
 			"shard":
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -11), p + Vector2(7, 0), p + Vector2(0, 11), p + Vector2(-7, 0)]), Color(c.r, c.g, c.b, 0.9))
-				draw_line(p + Vector2(0, -11), p + Vector2(0, 11), Color(1, 1, 1, 0.7), 1.4)
+				draw_line(p + Vector2(0, -11), p + Vector2(0, 11), Color(1, 1, 1, 0.7), 1.4, true)
 			_:
 				draw_rect(Rect2(p + Vector2(-9, -7), Vector2(18, 14)), Color(0.04, 0.06, 0.16, 0.85), true)
 				draw_rect(Rect2(p + Vector2(-8, -6), Vector2(16, 12)), c, true)
 				draw_rect(Rect2(p + Vector2(-5, -3), Vector2(10, 6)), Color(1, 1, 1, 0.5), false, 1.2)
 				for i in range(3):
-					draw_line(p + Vector2(-11, -7 + i * 5), p + Vector2(-8, -7 + i * 5), c, 2.0)
-					draw_line(p + Vector2(8, -7 + i * 5), p + Vector2(11, -7 + i * 5), c, 2.0)
+					draw_line(p + Vector2(-11, -7 + i * 5), p + Vector2(-8, -7 + i * 5), c, 2.0, true)
+					draw_line(p + Vector2(8, -7 + i * 5), p + Vector2(11, -7 + i * 5), c, 2.0, true)
 
 
 class StoryPickup:
@@ -816,7 +816,7 @@ class ExitPortal:
 			palette = UITheme.WORLD_DEFAULT
 		var col := Color(1.0, 0.4, 0.5) if locked else UITheme.col(palette, "accent2")
 		var accent := UITheme.col(palette, "accent")
-		var edge := UITheme.col(palette, "wall_edge")
+		var edge_col := UITheme.col(palette, "wall_edge")
 		var glow_on := bool(GameState.settings.get("glow", true))
 		var pulse := 0.8 + 0.2 * sin(_t * 4.0)
 		if glow_on:
@@ -834,7 +834,7 @@ class ExitPortal:
 		draw_rect(Rect2(-13, -16, 26, 32), Color(col.r, col.g, col.b, 0.95), false, 2.4)
 		for corner_v in [Vector2(-13, -16), Vector2(13, -16), Vector2(-13, 16), Vector2(13, 16)]:
 			var corner: Vector2 = corner_v
-			draw_circle(corner, 1.8, edge)
+			draw_circle(corner, 1.8, edge_col)
 		if locked:
 			for i in range(3):
 				draw_line(Vector2(-9, -11 + i * 10), Vector2(9, -11 + i * 10), Color(col.r, col.g, col.b, 0.65), 2.4, true)

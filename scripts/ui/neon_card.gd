@@ -96,14 +96,14 @@ func _draw() -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 2.4)
 	var rad := 14.0
 	var box := Rect2(0.0, press_off, w, h)
-	var edge := accent2
+	var edge_col := accent2
 	if boss:
-		edge = Color("#c08cff")
+		edge_col = Color("#c08cff")
 	elif completed:
-		edge = Color("#6fe8ff")
+		edge_col = Color("#6fe8ff")
 	# outer hover glow
 	if hv > 0.02 or completed or boss:
-		var gcol := edge if (completed or boss) else accent2
+		var gcol := edge_col if (completed or boss) else accent2
 		var ga := 0.05 + 0.08 * hv + (0.03 * pulse if boss else 0.0)
 		for gi in range(2, -1, -1):
 			var grow := 2.0 + float(gi) * 3.0
@@ -126,14 +126,14 @@ func _draw() -> void:
 		border = Color(0.78, 0.55, 1.0, 0.62)
 	if locked:
 		border = Color(0.36, 0.46, 0.72, 0.18)
-	border = border.lerp(Color(edge.r, edge.g, edge.b, 0.90), hv * 0.85)
+	border = border.lerp(Color(edge_col.r, edge_col.g, edge_col.b, 0.90), hv * 0.85)
 	var outline := _round_pts(box, rad)
 	outline.append(outline[0])
 	draw_polyline(outline, border, 1.4, true)
 	# left accent vertical line
 	if not locked:
 		var bar_h := h * lerpf(0.36, 0.64, hv)
-		draw_line(Vector2(box.position.x + 7.0, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 7.0, box.position.y + (h + bar_h) * 0.5), Color(edge.r, edge.g, edge.b, 0.42 + 0.50 * hv), 2.4, true)
+		draw_line(Vector2(box.position.x + 7.0, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 7.0, box.position.y + (h + bar_h) * 0.5), Color(edge_col.r, edge_col.g, edge_col.b, 0.42 + 0.50 * hv), 2.4, true)
 
 	# tag chip
 	var tag_fs := 11

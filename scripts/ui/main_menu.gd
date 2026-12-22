@@ -236,7 +236,7 @@ func _ready() -> void:
 	var unlocked := 1
 	if has_save:
 		unlocked = clampi(int(GameState.progress.get("unlocked_main", 1)), 1, 150)
-	_world = 1 if not has_save else clampi(((unlocked - 1) / 30) + 1, 1, 5)
+	_world = 1 if not has_save else clampi(int((unlocked - 1) / 30.0) + 1, 1, 5)
 	_build_ui()
 	if get_viewport() != null and not get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.connect(_layout)
@@ -652,12 +652,12 @@ func _star(i: int, salt: float) -> Vector2:
 	var sy := fposmod(sin(float(i) * 269.5 + salt * 1.7) * 23421.631, 1.0)
 	return Vector2(sx, sy)
 
-func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+func _draw_ellipse(center: Vector2, radii: Vector2, tint: Color) -> void:
 	var pts := PackedVector2Array()
 	for i in range(28):
 		var a := TAU * float(i) / 28.0
 		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
-	draw_colored_polygon(pts, color)
+	draw_colored_polygon(pts, tint)
 
 func _soft_blob(c: Vector2, r: float, col: Color, steps := 8) -> void:
 	for i in range(steps):
@@ -1104,18 +1104,18 @@ func _draw_arch(th: Dictionary, vp: Vector2, ground_y: float, t: float, px: floa
 			var lc := Color(line.r, line.g, line.b, 0.55)
 			draw_rect(Rect2(px0 - pw * 0.22, ground_y - r * 0.10 + 22.0 * scale_k, pw * 0.44, 5.0 * scale_k), lc)
 
-func _draw_platform(theme: Dictionary, rect: Rect2, t: float, glow_on: bool) -> void:
-	var stone: Color = theme["stone"]
-	var shade: Color = theme["stone_shade"]
-	var accent2: Color = theme["accent2"]
-	var edge := Color(0.07, 0.12, 0.24, 0.45) if _world == 1 or _world == 3 else Color(0.02, 0.02, 0.06, 0.55)
+func _draw_platform(th: Dictionary, rect: Rect2, t: float, glow_on: bool) -> void:
+	var stone: Color = th["stone"]
+	var shade: Color = th["stone_shade"]
+	var accent2: Color = th["accent2"]
+	var edge_col := Color(0.07, 0.12, 0.24, 0.45) if _world == 1 or _world == 3 else Color(0.02, 0.02, 0.06, 0.55)
 	# underside support shadow
 	draw_rect(Rect2(rect.position + Vector2(8.0, 10.0), rect.size), Color(0.0, 0.0, 0.03, 0.28), true)
 	# main slab
 	draw_rect(rect, stone, true)
 	draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y * 0.62), Vector2(rect.size.x, rect.size.y * 0.38)), shade, true)
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 3.0)), Color(1, 1, 1, 0.55), true)
-	draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y - 2.4), Vector2(rect.size.x, 2.4)), edge, true)
+	draw_rect(Rect2(rect.position + Vector2(0.0, rect.size.y - 2.4), Vector2(rect.size.x, 2.4)), edge_col, true)
 	# block seams
 	var seams := 8
 	for i in range(1, seams):
@@ -1338,11 +1338,11 @@ func _draw_menu_cape(start: Vector2, t: float, cloth: Color, shade: Color, accen
 		var tail_mid := start + dir * 58.0
 		draw_circle(tail_mid, 16.0, Color(accent2.r, accent2.g, accent2.b, 0.045))
 
-func _draw_menubot_leg(hip: Vector2, knee: Vector2, ankle: Vector2, foot_c: Vector2, edge: Color, armor: Color, shade: Color, dark: Color, joint: Color, glow_col: Color, glow_on: bool, is_back: bool) -> void:
+func _draw_menubot_leg(hip: Vector2, knee: Vector2, ankle: Vector2, foot_c: Vector2, edge_col: Color, armor: Color, shade: Color, dark: Color, joint: Color, glow_col: Color, glow_on: bool, is_back: bool) -> void:
 	var arm := armor if not is_back else armor.darkened(0.12)
 	var sh := shade if not is_back else shade.darkened(0.10)
 	# thigh: dark core + white armor plate
-	draw_line(hip, knee, edge, 15.0, true)
+	draw_line(hip, knee, edge_col, 15.0, true)
 	draw_line(hip, knee, dark, 11.8, true)
 	var td := (knee - hip).normalized()
 	var tp := Vector2(-td.y, td.x)
@@ -1350,10 +1350,10 @@ func _draw_menubot_leg(hip: Vector2, knee: Vector2, ankle: Vector2, foot_c: Vect
 		hip + tp * 4.6 - td * 1.0, hip - tp * 4.2 - td * 1.0,
 		knee - tp * 3.6 + td * 2.0, knee + tp * 4.0 + td * 2.0,
 	])
-	_draw_poly(thigh_plate, arm, edge, 1.4)
+	_draw_poly(thigh_plate, arm, edge_col, 1.4)
 	draw_line(hip + tp * 2.2 - td * 1.0, knee + tp * 1.8 + td * 1.0, Color(1, 1, 1, 0.35), 1.1, true)
 	# shin: greave
-	draw_line(knee, ankle, edge, 13.6, true)
+	draw_line(knee, ankle, edge_col, 13.6, true)
 	draw_line(knee, ankle, dark, 10.4, true)
 	var sd := (ankle - knee).normalized()
 	var sp := Vector2(-sd.y, sd.x)
@@ -1361,15 +1361,15 @@ func _draw_menubot_leg(hip: Vector2, knee: Vector2, ankle: Vector2, foot_c: Vect
 		knee + sp * 5.0 + sd * 2.0, knee - sp * 4.6 + sd * 2.0,
 		ankle - sp * 3.8 - sd * 1.4, ankle + sp * 4.0 - sd * 1.4,
 	])
-	_draw_poly(greave, arm, edge, 1.4)
+	_draw_poly(greave, arm, edge_col, 1.4)
 	draw_line(knee + sp * 2.4 + sd * 4.0, ankle + sp * 1.8 - sd * 3.0, Color(glow_col.r, glow_col.g, glow_col.b, 0.82 if not is_back else 0.42), 1.5, true)
 	# knee joint
-	draw_circle(knee, 6.6, edge)
+	draw_circle(knee, 6.6, edge_col)
 	draw_circle(knee, 5.2, sh)
 	draw_circle(knee, 2.6, joint)
 	draw_circle(knee, 1.2, glow_col if glow_on else joint.lightened(0.2))
 	# boot
-	_draw_chamfer_rect(foot_c, Vector2(25.0, 10.5), 3.2, arm, edge, 1.6)
+	_draw_chamfer_rect(foot_c, Vector2(25.0, 10.5), 3.2, arm, edge_col, 1.6)
 	draw_rect(Rect2(foot_c + Vector2(-10.4, 2.6), Vector2(20.8, 2.2)), dark, true)
 	draw_line(foot_c + Vector2(-7.5, -3.2), foot_c + Vector2(7.5, -3.2), Color(1, 1, 1, 0.40), 1.2, true)
 	draw_line(foot_c + Vector2(-2.0, -0.4), foot_c + Vector2(5.4, -0.4), Color(glow_col.r, glow_col.g, glow_col.b, 0.86 if not is_back else 0.40), 1.6, true)

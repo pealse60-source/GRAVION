@@ -133,11 +133,11 @@ static func apply_button(btn: Button, primary := false, dark := false) -> void:
 	btn.add_theme_font_size_override("font_size", 18)
 	btn.focus_mode = Control.FOCUS_ALL
 
-static func label(text: String, size := 18, color := TEXT_LIGHT) -> Label:
+static func label(text: String, size := 18, tint := TEXT_LIGHT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_color", tint)
 	return l
 
 static func fade_in(node: CanvasItem, delay := 0.0, dur := 0.24) -> void:
@@ -184,10 +184,10 @@ static func style_scroll(scroll: ScrollContainer, accent := ACCENT_CYAN) -> void
 	vb.add_theme_stylebox_override("grabber_highlight", grab_hi)
 	vb.add_theme_stylebox_override("grabber_pressed", grab_pr)
 
-static func draw_glow_circle(ci: CanvasItem, pos: Vector2, r: float, color: Color, steps := 4) -> void:
+static func draw_glow_circle(ci: CanvasItem, pos: Vector2, r: float, tint: Color, steps := 4) -> void:
 	for i in range(steps, 0, -1):
 		var k := float(i) / float(steps)
-		ci.draw_circle(pos, r * (0.6 + k * 0.8), Color(color.r, color.g, color.b, 0.07 * (1.0 - k) + 0.03))
+		ci.draw_circle(pos, r * (0.6 + k * 0.8), Color(tint.r, tint.g, tint.b, 0.07 * (1.0 - k) + 0.03))
 
 static func rarity_color(rarity: String) -> Color:
 	match rarity:

@@ -221,8 +221,8 @@ func _fill_records() -> void:
 		var rid := str(rec.get("id", ""))
 		var found := GameState.has_record(rid)
 		var card := PanelContainer.new()
-		var edge := UITheme.ACCENT_VIOLET if found else Color(0.42, 0.52, 0.78, 0.35)
-		var st := UITheme.glass_card_style(edge, 15, found)
+		var edge_col := UITheme.ACCENT_VIOLET if found else Color(0.42, 0.52, 0.78, 0.35)
+		var st := UITheme.glass_card_style(edge_col, 15, found)
 		if not found:
 			st.bg_color = Color(0.035, 0.052, 0.13, 0.46)
 			st.border_color = Color(0.42, 0.52, 0.78, 0.20)

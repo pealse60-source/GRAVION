@@ -44,8 +44,8 @@ static func _close_and_call(layer: CanvasLayer, cb: Callable) -> void:
 	if cb.is_valid():
 		cb.call()
 
-static func _tag(vbox: VBoxContainer, text: String, color := UITheme.ACCENT_CYAN) -> Label:
-	var l := UITheme.label(text, 12, Color(color.r, color.g, color.b, 0.90))
+static func _tag(vbox: VBoxContainer, text: String, tint := UITheme.ACCENT_CYAN) -> Label:
+	var l := UITheme.label(text, 12, Color(tint.r, tint.g, tint.b, 0.90))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(l)
 	return l
@@ -58,16 +58,16 @@ static func _accent_line(vbox: VBoxContainer, accent: Color) -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(line)
 
-static func _title(vbox: VBoxContainer, text: String, accent := UITheme.ACCENT_CYAN, color := UITheme.TEXT_WHITE) -> Label:
-	var l := UITheme.label(text, 30, color)
+static func _title(vbox: VBoxContainer, text: String, accent := UITheme.ACCENT_CYAN, tint := UITheme.TEXT_WHITE) -> Label:
+	var l := UITheme.label(text, 30, tint)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(l)
 	_accent_line(vbox, accent)
 	return l
 
-static func _body(vbox: VBoxContainer, text: String, size := 18, color := UITheme.TEXT_LIGHT, width := 500.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var l := UITheme.label(text, size, color)
+static func _body(vbox: VBoxContainer, text: String, size := 18, tint := UITheme.TEXT_LIGHT, width := 500.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := UITheme.label(text, size, tint)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(width, 0)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -190,7 +190,7 @@ static func results(parent: Node, level: Dictionary, stats: Dictionary, on_next:
 	var cols_found := int(stats.get("collectibles_found", 0))
 	var cols_total := int(stats.get("collectibles_total", 0))
 	var time_s := float(stats.get("time", 0.0))
-	var mins := int(time_s) / 60
+	var mins := int(time_s / 60.0)
 	var secs := int(time_s) % 60
 	var stats_card := PanelContainer.new()
 	stats_card.add_theme_stylebox_override("panel", UITheme.glass_card_style(UITheme.ACCENT_VIOLET, 16, false))

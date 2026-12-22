@@ -16,7 +16,7 @@ var _worlds_row: HBoxContainer
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_world = clampi(((int(GameState.progress.get("unlocked_main", 1)) - 1) / 30) + 1, 1, 5)
+	_world = clampi(int((int(GameState.progress.get("unlocked_main", 1)) - 1) / 30.0) + 1, 1, 5)
 	_build()
 	if not get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.connect(_layout)

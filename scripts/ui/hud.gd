@@ -501,8 +501,8 @@ func _draw() -> void:
 		draw_rect(mm, Color(0.02, 0.03, 0.10, 0.7), true)
 		draw_rect(mm, Color(accent2.r, accent2.g, accent2.b, 0.42), false, 1.4)
 		for i in range(1, 8):
-			draw_line(Vector2(mm.position.x + mm.size.x * i / 8.0, mm.position.y), Vector2(mm.position.x + mm.size.x * i / 8.0, mm.end.y), Color(1, 1, 1, 0.07), 1.0)
-			draw_line(Vector2(mm.position.x, mm.position.y + mm.size.y * i / 6.0), Vector2(mm.end.x, mm.position.y + mm.size.y * i / 6.0), Color(1, 1, 1, 0.07), 1.0)
+			draw_line(Vector2(mm.position.x + mm.size.x * i / 8.0, mm.position.y), Vector2(mm.position.x + mm.size.x * i / 8.0, mm.end.y), Color(1, 1, 1, 0.07), 1.0, true)
+			draw_line(Vector2(mm.position.x, mm.position.y + mm.size.y * i / 6.0), Vector2(mm.end.x, mm.position.y + mm.size.y * i / 6.0), Color(1, 1, 1, 0.07), 1.0, true)
 		if robot != null:
 			var ex: Dictionary = level_data.get("exit", {})
 			if ex.has("x"):
@@ -524,7 +524,7 @@ func _draw() -> void:
 	var state_col := Color(0.65, 0.72, 0.92, 0.72) if charge < 0.999 else Color(accent2.r, accent2.g, accent2.b, 0.9)
 	draw_string(font, Vector2(gc.x + gr + 16 * s, gc.y - 4 * s), GameState.txt("СМЕНА ГРАВИТАЦИИ", "GRAVITY SHIFT"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * s), Color(0.85, 0.9, 1.0, 0.86))
 	draw_string(font, Vector2(gc.x + gr + 16 * s, gc.y + 13 * s), ready_txt + "  •  " + GameState.txt("СВАЙП", "SWIPE"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(11 * s), state_col)
-	var t_txt := "%02d:%02d" % [int(elapsed) / 60, int(elapsed) % 60]
+	var t_txt := "%02d:%02d" % [int(elapsed / 60.0), int(elapsed) % 60]
 	draw_string(font, Vector2(gc.x - 40 * s, gc.y + gr + 24 * s), t_txt, HORIZONTAL_ALIGNMENT_CENTER, 80 * s, int(15 * s), Color(0.88, 0.93, 1.0, 0.88))
 	if trial_text != "":
 		draw_string(font, Vector2(vp.x * 0.5 - 170 * s, gc.y + gr + 44 * s), trial_text, HORIZONTAL_ALIGNMENT_CENTER, 340 * s, int(14 * s), Color("#ffd166"))
@@ -577,11 +577,11 @@ func _draw() -> void:
 	# --- toast ---
 	if toast_text != "":
 		var w := minf(460.0 * s, vp.x * 0.56)
-		var tr := Rect2(vp.x * 0.5 - w * 0.5, vp.y - 112 * s, w, 46 * s)
-		draw_style_box(UITheme.style(Color(0.045, 0.06, 0.17, 0.9), Color(accent2.r, accent2.g, accent2.b, 0.55), 14, 1), tr)
-		draw_string(font, Vector2(tr.position.x, tr.position.y + 29 * s), toast_text, HORIZONTAL_ALIGNMENT_CENTER, w, int(16 * s), text_col)
+		var toast_rect := Rect2(vp.x * 0.5 - w * 0.5, vp.y - 112 * s, w, 46 * s)
+		draw_style_box(UITheme.style(Color(0.045, 0.06, 0.17, 0.9), Color(accent2.r, accent2.g, accent2.b, 0.55), 14, 1), toast_rect)
+		draw_string(font, Vector2(toast_rect.position.x, toast_rect.position.y + 29 * s), toast_text, HORIZONTAL_ALIGNMENT_CENTER, w, int(16 * s), text_col)
 
-func _draw_heart(center: Vector2, r: float, filled: bool, color: Color) -> void:
+func _draw_heart(center: Vector2, r: float, filled: bool, tint: Color) -> void:
 	var pts := PackedVector2Array()
 	for i in range(20):
 		var t := TAU * float(i) / 20.0
@@ -589,13 +589,13 @@ func _draw_heart(center: Vector2, r: float, filled: bool, color: Color) -> void:
 		var x := 16.0 * st * st * st
 		var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
 		pts.append(center + Vector2(x, y) * (r / 15.0))
-	draw_colored_polygon(pts, color)
+	draw_colored_polygon(pts, tint)
 	if filled:
 		draw_circle(center + Vector2(-r * 0.3, -r * 0.25), r * 0.18, Color(1, 1, 1, 0.55))
 
-func _draw_diamond(center: Vector2, r: float, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r * 0.75, 0), center + Vector2(0, r), center + Vector2(-r * 0.75, 0)]), color)
-	draw_line(center + Vector2(0, -r), center + Vector2(0, r), Color(1, 1, 1, 0.6), 1.0)
+func _draw_diamond(center: Vector2, r: float, tint: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r * 0.75, 0), center + Vector2(0, r), center + Vector2(-r * 0.75, 0)]), tint)
+	draw_line(center + Vector2(0, -r), center + Vector2(0, r), Color(1, 1, 1, 0.6), 1.0, true)
 
 func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color, accent2: Color, charge: float, transitioning: bool, opacity: float) -> void:
 	# glass disc
@@ -679,16 +679,16 @@ func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color
 			var by := c.y - rect.size.y * 0.13 + float(i) * rect.size.y * 0.13
 			draw_line(Vector2(bar_x - 5.0, by), Vector2(bar_x, by), bar_col, 2.4, true)
 
-func _draw_swipe_hint(center: Vector2, r: float, color: Color, charge: float) -> void:
+func _draw_swipe_hint(center: Vector2, r: float, tint: Color, charge: float) -> void:
 	var alpha := 0.38 + 0.08 * sin(_t * 2.4)
 	if charge < 0.999:
 		alpha *= 0.45
 	draw_circle(center, r * 1.28, Color(0.05, 0.07, 0.17, 0.42))
-	draw_arc(center, r * 1.28, 0.0, TAU, 28, Color(color.r, color.g, color.b, alpha * 0.65), 1.4, true)
+	draw_arc(center, r * 1.28, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, alpha * 0.65), 1.4, true)
 	for dv in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		var d: Vector2 = dv
 		var tip: Vector2 = center + d * r
 		var base: Vector2 = center + d * (r * 0.5)
 		var side: Vector2 = Vector2(-d.y, d.x) * (r * 0.22)
-		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(color.r, color.g, color.b, alpha + 0.2))
-	draw_circle(center, r * 0.2, Color(color.r, color.g, color.b, alpha + 0.35))
+		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(tint.r, tint.g, tint.b, alpha + 0.2))
+	draw_circle(center, r * 0.2, Color(tint.r, tint.g, tint.b, alpha + 0.35))

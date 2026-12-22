@@ -272,7 +272,7 @@ func _update_trial_hud() -> void:
 		hud.set_trial_text(GameState.txt("Свайпов осталось: %d" % maxi(0, trial_limit_swipes - swipes), "Swipes left: %d" % maxi(0, trial_limit_swipes - swipes)))
 	elif trial_limit_time > 0.0:
 		var t := maxf(0.0, trial_time_left)
-		hud.set_trial_text(GameState.txt("Время: %02d:%02d" % [int(t) / 60, int(t) % 60], "Time: %02d:%02d" % [int(t) / 60, int(t) % 60]))
+		hud.set_trial_text(GameState.txt("Время: %02d:%02d" % [int(t / 60.0), int(t) % 60], "Time: %02d:%02d" % [int(t / 60.0), int(t) % 60]))
 
 func _update_boss_hud() -> void:
 	if boss == null or hud == null:

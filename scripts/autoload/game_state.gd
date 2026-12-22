@@ -208,7 +208,7 @@ func _update_trial_unlocks() -> void:
 			progress["trials_unlocked"].append(tid)
 
 func unlock_secret_for(level_id: int) -> String:
-	var path := "res://levels/world_%02d.json" % (((level_id - 1) / 30) + 1)
+	var path := "res://levels/world_%02d.json" % (int((level_id - 1) / 30.0) + 1)
 	if not _level_cache.has(path):
 		_level_cache[path] = load_json(path)
 	for lvl in _level_cache[path].get("levels", []):
@@ -250,7 +250,7 @@ func _apply_fps_limit() -> void:
 
 func get_level(id) -> Dictionary:
 	if typeof(id) == TYPE_INT:
-		var w := ((int(id) - 1) / 30) + 1
+		var w := int((int(id) - 1) / 30.0) + 1
 		var path := "res://levels/world_%02d.json" % w
 		if not _level_cache.has(path):
 			_level_cache[path] = load_json(path)
@@ -275,7 +275,7 @@ func get_level(id) -> Dictionary:
 
 func world_for_level(id) -> int:
 	if typeof(id) == TYPE_INT:
-		return (((int(id) - 1) / 30) % 5) + 1
+		return (int((int(id) - 1) / 30.0) % 5) + 1
 	var sid := str(id)
 	var tail := sid.substr(maxi(0, sid.length() - 2), 2)
 	var w := int(tail) if tail.is_valid_int() else 1
