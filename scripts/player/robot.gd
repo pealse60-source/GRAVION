@@ -196,17 +196,27 @@ func _physics_process(delta: float) -> void:
 	# surface is no longer underneath). Treat it as air so the robot cleanly starts
 	# falling along the new axis and never inherits a wrong floor velocity.
 	if is_on_floor() and not gravity.transitioning:
+		var flow := Vector2.ZERO
+		var parent_node := get_parent()
+		if parent_node != null and parent_node.has_method("flow_vector_for_local"):
+			flow = parent_node.flow_vector_for_local(position)
+		var drive_axis := want_axis
+		if flow != Vector2.ZERO:
+			drive_axis = signf(tangent.dot(flow))
+			if drive_axis != 0.0 and signf(drive_axis) != facing:
+				facing = signf(drive_axis)
 		var tv := tangent.dot(velocity)
-		if want_axis != 0.0:
-			tv = move_toward(tv, want_axis * SPEED, ACCEL * delta)
+		if drive_axis != 0.0:
+			var flow_scale := 0.86 if flow != Vector2.ZERO else 1.0
+			tv = move_toward(tv, drive_axis * SPEED * flow_scale, ACCEL * delta)
 		else:
 			tv = move_toward(tv, 0.0, FRICTION * delta)
 		var n := -g
 		velocity = tangent * tv + n * (-8.0)
 		if state != "hurt" and state != "gravity" and state != "win" and state != "interact":
-			_set_state("move" if absf(want_axis) > 0.05 else "idle")
-		if absf(want_axis) > 0.05:
-			_step_accum += delta * (0.55 + 0.45 * absf(want_axis))
+			_set_state("move" if absf(drive_axis) > 0.05 else "idle")
+		if absf(drive_axis) > 0.05:
+			_step_accum += delta * (0.55 + 0.45 * absf(drive_axis))
 			if _step_accum >= 0.20:
 				_step_accum = 0.0
 				_trail.append(global_position + g * 12.0 + tangent * (-facing * 6.0))

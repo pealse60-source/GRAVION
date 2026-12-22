@@ -7,7 +7,8 @@ Checks:
   (and collects all boss cores) with optimal length;
 - per-world NIGHT_2 depth bands: optimal action/swipe/key-action counts,
   footprint, mandatory mechanic families and mandatory subgoals;
-- every placed button/door/platform/breakable/portal pair is actually required;
+- every placed button/door/platform/breakable/portal pair/barrier/bridge/
+  fragile support/belt is actually required and used;
 - reachability of exit, collectibles, story pickups, boss cores;
 - trial swipe/time limits and valid mechanic placement.
 """
@@ -21,7 +22,7 @@ sys.path.insert(0, HERE)
 from level_solver import (analyze_level, depth_issues, solution_valid, reachable_cells,  # noqa: E402
                           solve, COLS, ROWS)
 
-ALLOWED = set("#.PEDBX^LVTtR")
+ALLOWED = set("#.PEDBX^LVTtRYHFlrud")
 
 
 def _cell(grid, x, y):
@@ -32,22 +33,28 @@ def _cell(grid, x, y):
 
 def _check_channels(lvl, grid, issues):
     channels = lvl.get("channels")
-    has_explicit = any(ch in "BRD" for row in grid for ch in row)
+    has_explicit = any(ch in "BRDYH" for row in grid for ch in row)
     if channels is None:
         if has_explicit:
-            issues.append("buttons/doors require an explicit channels map")
+            issues.append("buttons/doors/barriers/bridges require an explicit channels map")
         return
     if not isinstance(channels, dict):
         issues.append("channels must be a dict")
         return
     btn_map = channels.get("buttons", {})
     door_map = channels.get("doors", {})
+    barrier_map = channels.get("barriers", {})
+    bridge_map = channels.get("bridges", {})
     req_map = channels.get("requirements", {})
-    if not isinstance(btn_map, dict) or not isinstance(door_map, dict) or not isinstance(req_map, dict):
-        issues.append("channels buttons/doors/requirements must be dicts")
+    if not isinstance(btn_map, dict) or not isinstance(door_map, dict) \
+            or not isinstance(barrier_map, dict) or not isinstance(bridge_map, dict) \
+            or not isinstance(req_map, dict):
+        issues.append("channels buttons/doors/barriers/bridges/requirements must be dicts")
         return
     grid_buttons = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in "BR"}
     grid_doors = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "D"}
+    grid_barriers = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "Y"}
+    grid_bridges = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "H"}
     mapped_buttons = set()
     for key in btn_map:
         try:
@@ -61,19 +68,25 @@ def _check_channels(lvl, grid, issues):
     for cell in grid_buttons:
         if cell not in mapped_buttons:
             issues.append(f"button at {cell[0]},{cell[1]} missing from channels.buttons")
-    mapped_doors = set()
-    for key in door_map:
-        try:
-            x, y = (int(v) for v in str(key).split(","))
-        except Exception:
-            issues.append(f"bad door channel key {key!r}")
-            continue
-        mapped_doors.add((x, y))
-        if (x, y) not in grid_doors:
-            issues.append(f"channel door at {key} has no D cell")
-    for cell in grid_doors:
-        if cell not in mapped_doors:
-            issues.append(f"door at {cell[0]},{cell[1]} missing from channels.doors")
+    mappings = (
+        ("door", door_map, grid_doors, "D", "doors"),
+        ("barrier", barrier_map, grid_barriers, "Y", "barriers"),
+        ("bridge", bridge_map, grid_bridges, "H", "bridges"),
+    )
+    for label, mapping, grid_cells, ch, bucket in mappings:
+        mapped = set()
+        for key in mapping:
+            try:
+                x, y = (int(v) for v in str(key).split(","))
+            except Exception:
+                issues.append(f"bad {label} channel key {key!r}")
+                continue
+            mapped.add((x, y))
+            if (x, y) not in grid_cells:
+                issues.append(f"channel {label} at {key} has no {ch} cell")
+        for cell in grid_cells:
+            if cell not in mapped:
+                issues.append(f"{label} at {cell[0]},{cell[1]} missing from channels.{bucket}")
     reqs = {}
     for k, v in req_map.items():
         try:
@@ -95,16 +108,17 @@ def _check_channels(lvl, grid, issues):
         button_counts[cid] = button_counts.get(cid, 0) + 1
         if cid not in reqs:
             issues.append(f"channel {cid} has no requirements entry")
-    for key, val in door_map.items():
-        try:
-            cid = int(val)
-        except Exception:
-            issues.append(f"bad door channel id at {key}")
-            continue
-        if cid not in button_counts:
-            issues.append(f"door channel {cid} has no button/lever")
-        if cid not in reqs:
-            issues.append(f"door channel {cid} has no requirements entry")
+    for label, mapping, grid_cells, ch, bucket in mappings:
+        for key, val in mapping.items():
+            try:
+                cid = int(val)
+            except Exception:
+                issues.append(f"bad {label} channel id at {key}")
+                continue
+            if cid not in button_counts:
+                issues.append(f"{label} channel {cid} has no button/lever")
+            if cid not in reqs:
+                issues.append(f"{label} channel {cid} has no requirements entry")
     for p in lvl.get("platforms", []):
         try:
             cid = int(p.get("channel", -1))
@@ -164,12 +178,12 @@ def check_one(lvl, require_cores=False):
             issues.append("platform source equals target")
     for c in lvl.get("collectibles", []):
         x, y = int(c.get("x", -1)), int(c.get("y", -1))
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVD":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
             issues.append(f"collectible at {x},{y} is not on an open cell")
     sp = lvl.get("story_pickup")
     if isinstance(sp, dict) and "x" in sp and "y" in sp:
         x, y = int(sp["x"]), int(sp["y"])
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVD":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
             issues.append("story pickup is not on an open cell")
 
     is_boss = bool(lvl.get("boss")) or lvl.get("type") == "boss"
@@ -187,7 +201,7 @@ def check_one(lvl, require_cores=False):
             except Exception:
                 issues.append("malformed boss core")
                 continue
-            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVD":
+            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
                 issues.append(f"boss core at {x},{y} is not on an open cell")
             if (x, y) in core_cells:
                 issues.append("duplicate boss core cell")

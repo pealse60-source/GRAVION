@@ -438,6 +438,10 @@ var robot: Robot
 var grid: Array = []
 var doors_open := false
 var doors: Array = []
+var barriers: Array = []
+var bridges: Array = []
+var fragiles: Array = []
+var flow_tiles: Array = []
 var platforms: Array = []
 var buttons: Array = []
 var portals: Dictionary = {}
@@ -458,6 +462,7 @@ var channel_progress: Dictionary = {}
 var channel_active: Dictionary = {}
 var channel_buttons: Dictionary = {}
 var channel_doors: Dictionary = {}
+var channel_bridges: Dictionary = {}
 var channel_platforms: Dictionary = {}
 var _doors_opened_emitted := false
 
@@ -485,6 +490,10 @@ func _clear() -> void:
 	for c in get_children():
 		c.queue_free()
 	doors.clear()
+	barriers.clear()
+	bridges.clear()
+	fragiles.clear()
+	flow_tiles.clear()
 	platforms.clear()
 	buttons.clear()
 	portals.clear()
@@ -501,6 +510,7 @@ func _clear() -> void:
 	channel_active.clear()
 	channel_buttons.clear()
 	channel_doors.clear()
+	channel_bridges.clear()
 	channel_platforms.clear()
 	_doors_opened_emitted = false
 
@@ -538,6 +548,24 @@ func get_cell(cx: int, cy: int) -> String:
 	if cx < 0 or cx >= row.length():
 		return "#"
 	return row[cx]
+
+func flow_vector_for_local(p: Vector2) -> Vector2:
+	## Tangential conveyor/flow push for a robot local position.
+	var cx := int(floor(p.x / TILE))
+	var cy := int(floor(p.y / TILE))
+	var ch := get_cell(cx, cy)
+	var v := Vector2.ZERO
+	match ch:
+		"l": v = Vector2.LEFT
+		"r": v = Vector2.RIGHT
+		"u": v = Vector2.UP
+		"d": v = Vector2.DOWN
+		_: return Vector2.ZERO
+	if gravity != null:
+		var g := gravity.gravity_vector()
+		if absf(v.dot(g)) > 0.5:
+			return Vector2.ZERO
+	return v
 
 func player_start_local() -> Vector2:
 	var ps: Dictionary = level.get("player_start", {})
@@ -580,6 +608,8 @@ func _register_channel(bucket: Dictionary, cid: int, node) -> void:
 func _build_walls_and_cells() -> void:
 	var button_channels: Dictionary = {}
 	var door_channels: Dictionary = {}
+	var barrier_channels: Dictionary = {}
+	var bridge_channels: Dictionary = {}
 	var ch_raw = level.get("channels", {})
 	if ch_raw is Dictionary:
 		var b_raw = ch_raw.get("buttons", {})
@@ -590,6 +620,14 @@ func _build_walls_and_cells() -> void:
 		if d_raw is Dictionary:
 			for k in d_raw.keys():
 				door_channels[str(k)] = int(d_raw[k])
+		var y_raw = ch_raw.get("barriers", {})
+		if y_raw is Dictionary:
+			for k in y_raw.keys():
+				barrier_channels[str(k)] = int(y_raw[k])
+		var h_raw = ch_raw.get("bridges", {})
+		if h_raw is Dictionary:
+			for k in h_raw.keys():
+				bridge_channels[str(k)] = int(h_raw[k])
 		var r_raw = ch_raw.get("requirements", {})
 		if r_raw is Dictionary:
 			for k in r_raw.keys():
@@ -635,6 +673,46 @@ func _build_walls_and_cells() -> void:
 					add_child(d)
 					doors.append(d)
 					_register_channel(channel_doors, door_ch, d)
+				"Y":
+					var bar_ch := _channel_at(barrier_channels, x, y)
+					var bar = Objects.Door.new()
+					bar.palette = palette
+					bar.style = "barrier"
+					bar.channel = bar_ch
+					bar.channel_requirement = _channel_req(bar_ch)
+					bar.channel_progress = int(channel_progress.get(bar_ch, 0))
+					bar.position = pos
+					add_child(bar)
+					barriers.append(bar)
+					_register_channel(channel_doors, bar_ch, bar)
+				"H":
+					var br_ch := _channel_at(bridge_channels, x, y)
+					var br = Objects.Bridge.new()
+					br.palette = palette
+					br.channel = br_ch
+					br.position = pos
+					add_child(br)
+					bridges.append(br)
+					_register_channel(channel_bridges, br_ch, br)
+				"F":
+					var ft = Objects.FragileTile.new()
+					ft.palette = palette
+					ft.room = self
+					ft.cell = Vector2i(x, y)
+					ft.position = pos
+					add_child(ft)
+					fragiles.append(ft)
+				"l", "r", "u", "d":
+					var fl = Objects.FlowTile.new()
+					fl.palette = palette
+					fl.position = pos
+					match ch:
+						"l": fl.dir = Vector2.LEFT
+						"r": fl.dir = Vector2.RIGHT
+						"u": fl.dir = Vector2.UP
+						"d": fl.dir = Vector2.DOWN
+					add_child(fl)
+					flow_tiles.append(fl)
 				"X":
 					var b = Objects.Breakable.new()
 					b.palette = palette
@@ -826,6 +904,16 @@ func _activate_channel(cid: int) -> void:
 		for d in channel_doors.get(cid, []):
 			if is_instance_valid(d):
 				spawn_burst(d.position, UITheme.col(palette, "accent2"), 6)
+	var bridge_opened := false
+	for b in channel_bridges.get(cid, []):
+		if is_instance_valid(b) and not b.active:
+			b.activate()
+			bridge_opened = true
+	if bridge_opened:
+		Audio.play_sfx("sfx_door", 1.14)
+		for b in channel_bridges.get(cid, []):
+			if is_instance_valid(b):
+				spawn_burst(b.position, UITheme.col(palette, "accent2"), 8)
 	_update_doors_open()
 	queue_redraw()
 
@@ -857,6 +945,9 @@ func open_doors() -> void:
 		if is_instance_valid(p):
 			p.set_meta("active", true)
 			p.activate()
+	for b in bridges:
+		if is_instance_valid(b):
+			b.activate()
 	_update_doors_open()
 	queue_redraw()
 

@@ -2,7 +2,8 @@
 """Safe deterministic post-generation pass and depth gate.
 
 The NIGHT_2 generator already places channelled buttons/levers, platforms,
-portals and breakables on the solved route. This pass:
+portals, breakables, energy barriers, hard-light bridges, fragile supports and
+conveyor/flow belts on the solved route. This pass:
 - rejects any level that does not solve optimally or falls outside its world's
   NIGHT_2 depth/mandatory bands (exit code 1);
 - optionally turns a share of plain pressure buttons into visually distinct

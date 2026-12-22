@@ -207,7 +207,7 @@ def check_levels():
                 err(f"level {lid}: grid must be 32x18")
             if not lvl.get("solution"):
                 err(f"level {lid}: missing solution")
-            allowed = set("#.PEDBX^LVTtR")
+            allowed = set("#.PEDBX^LVTtRYHFlrud")
             bad_chars = sorted({ch for row in grid for ch in row if ch not in allowed})
             if bad_chars:
                 err(f"level {lid}: unknown grid chars {bad_chars}")

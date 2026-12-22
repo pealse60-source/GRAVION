@@ -552,3 +552,48 @@
   инструментов — OK. Godot через proot/headless не запускался (запрет ТЗ). Обновлены
   `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`, `README.md`; выполнен
   git commit без несвязанного `night.log`.
+
+### NIGHT_2 — новые механики, глубина и перегенерация всех 175 уровней (сессия 2026-12-23)
+- Прочитаны `NIGHT_2_LEVELS.md`, `MASTER_PROMPT.md`, документация, солвер/генератор/верификатор и
+  скрипты комнаты/объектов. В солвер (`tools/level_solver.py`) добавлены механики:
+  - `Y` — энергобарьер канала `channels.barriers` (заблокирован до активации, затем проходим;
+    обязательность: `Y -> #` делает уровень нерешаемым);
+  - `H` — временный hard-light мост `channels.bridges` (неактивный — непроходимый разрыв,
+    активный — проходимая палуба; обязательность: `H -> #`);
+  - `F` — хрупкая опора: твёрдая, пока робот на ней стоит, необратимо обрушается после ухода
+    (состояние `fragile_mask`; обязательность: без `F` нерешаемо или строго длиннее);
+  - `l/r/u/d` — конвейер/поток: тангенциальный автосдвиг стоящего робота, перенос в соседнюю
+    клетку/падение (обязательность: без конвейера нерешаемо или строго длиннее).
+  `_trace`/`_search`/`reachable_cells`/`analyze_level`/`depth_issues` считают `barriers/bridges/
+  belts/fragiles`, обязательность каждой механики и каждой кнопки, `branch_cells`, `hazard_shortcut`.
+- `tools/verify_levels.py`: `ALLOWED` включает `Y H F l r u d`, проверяются каналы
+  `barriers/bridges`, исключение `Y/H/F` из open-cell проверок, обязательность и использование всех
+  новых механик; `tools/validate_project.py` синхронизирован по символам.
+- `tools/generate_levels.py`: постепенное введение — W1 база, W2 `Y`+потоки, W3 `H`, W4+ `F`
+  (W4/W5 — 9 семейств), `try_add_gate` для `barrier`/`bridge`, `try_add_fragile` (замена опорной
+  стены), `try_add_belt` (клетка отдыха, проверка пользы), combo/платформы/порталы/`X`/опасности
+  сохранены. Добавлены атомарный кэш готовых уровней в temp (`GRAVION_GEN_CACHE`) для возобновления
+  после таймаута и безопасная обработка ошибок воркеров. Перегенерированы все
+  `levels/world_01..05.json`, `secrets.json`, `trials.json` (150 main + 7 боссов + 15 секретов +
+  10 испытаний).
+- `scripts/gameplay/objects.gd`, `room.gd`, `scripts/player/robot.gd`: `Door.style="barrier"` с
+  оранжевой лазерной решёткой; `Bridge` (неактивный блокирует, `activate()` отключает коллизию и
+  рисует светящуюся палубу); `FragileTile` (трещины, обрушение после ухода робота, `sfx_hit` и
+  частицы); `FlowTile` (анимированные стрелки) и `flow_vector_for_local`/тангенциальный толчок в
+  `Robot`; разбор `channels.barriers/bridges`, регистрация и активация по каналам. Сохранены
+  `RoomArt`/фоны/палитры/анимации и legacy-канал `-1`.
+- Фактические диапазоны: `actions` W1 3–7, W2 6–13, W3 10–18, W4 12–19, W5 14–28; `swipes`
+  2–3/3–7/5–11/6–12/9–21; `key_actions` 4–5/8–12/16–21/19–26/25–39; `footprint`
+  20–26/30–45/40–55/50–64/61–103; `mechanics` 2/5/7/9/9; `mandatory_subgoals`
+  2–5/6–9/11–15/15–19/18–25; `branch_cells` 11–28/34–75/48–91/50–93/39–105. Секреты: actions
+  5–30, key 4–39, footprint 21–109; испытания: actions 4–24, key 4–33 (5 `swipe_limit`, 5
+  `time_limit`). Боссы 20/40/60/80/100/120/150 совместимы (actions 6/8/12/12/16/15/24, key
+  5/9/10/19/21/26/31). В W2+ размещены `Y` (30) и конвейеры (30), в W3+ `H` (30), в W4+ `F` (30);
+  новые символы есть также в секретах и испытаниях.
+- **Проверки:** `python3 tools/validate_project.py` -> **VALIDATION OK**;
+  `python3 tools/verify_levels.py` -> **VERIFY: 175 levels checked, 0 failed**;
+  `python3 tools/enhance_levels.py` -> **enhanced: 175 levels checked, 0 rejected, 56 lever conversions**; `python3 -m py_compile tools/*.py` — OK;
+  `gdparse` всех 22 GDScript — OK; `git diff --check` чисто. Godot через proot/headless не
+  запускался (запрет ТЗ); рантайм новых механик требует проверки при первом запуске в Godot 4.2+/4.8.
+  Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`, `README.md`;
+  коммит без несвязанного `night.log`.

@@ -3,25 +3,28 @@
 
 Levels are built as multi-room gravity puzzles laid out on a 3x2 slot grid:
 rooms are joined by narrow corridors, mechanic gates sit on corridor choke
-points with buttons hidden on forced detours, portals bridge a physically cut
-main corridor, hazards guard real solver-verified shortcuts, and crates,
-collectibles and story pickups sit on reachable off-route cells. Every
-candidate is accepted only when the shared BFS solver proves it optimal and
-inside its world's depth bands.
+points with buttons hidden on forced detours, energy barriers Y / hard-light
+bridges H / collapsing supports F / conveyor-flow tiles l/r/u/d add the world
+mechanics, portals bridge a physically cut main corridor, hazards guard real
+solver-verified shortcuts, and crates, collectibles and story pickups sit on
+reachable off-route cells. Every candidate is accepted only when the shared BFS
+solver proves it optimal and inside its world's depth bands.
 """
 import copy
 import json
 import os
 import random
 import sys
+import tempfile
 import time
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from level_solver import (solve, analyze_level, depth_issues, solution_valid, reachable_cells,
-                          count_char, _make_runtime, _search, _trace,
-                          COLS, ROWS, DEPTH_SPEC)  # noqa: E402
+                          count_char, _make_runtime, _search, _trace, _mutate_grid,
+                          COLS, ROWS, DEPTH_SPEC, BELT_CHARS, BELT_DIRS, DIRS)  # noqa: E402
 
 WORLD_INFO = [
     {
@@ -271,7 +274,7 @@ def cells_of_grid(level, chars):
 
 
 def used_cells(level):
-    used = set(cells_of_grid(level, "PEDBX^LVTtBR"))
+    used = set(cells_of_grid(level, "PEDBX^LVTtBRYHFlrud"))
     for p in level.get("platforms", []):
         used.add((int(p["x"]), int(p["y"])))
         used.add((int(p["to_x"]), int(p["to_y"])))
@@ -416,7 +419,7 @@ def physical_component(level, start_cell, blocked=None, through_portals=False, b
         for x in range(COLS):
             if g[y][x] in "Tt":
                 portals[g[y][x]] = (x, y)
-    blocked_chars = "#^LV" + ("D" if block_doors else "")
+    blocked_chars = "#^LV" + ("DY" if block_doors else "")
     seen = {start_cell}
     q = deque([start_cell])
     while q:
@@ -554,16 +557,23 @@ def metrics_from(ev, sol):
     portals = ev["portals"]
     plats = len(ev["platforms"])
     breaks = len(ev["breakables"])
+    barriers = len(ev.get("barriers", ()))
+    bridges = len(ev.get("bridges", ()))
+    belts = len(ev.get("belts", ()))
+    fragiles = len(ev.get("fragiles", ()))
     swipes = ev["swipes"]
     moves = ev["moves"]
-    mech = sum(1 for v in (btns, doors, portals, plats, breaks) if v > 0)
+    mech = sum(1 for v in (btns, doors, portals, plats, breaks,
+                           barriers, bridges, belts, fragiles) if v > 0)
     return {
         "solvable": True, "actions": len(sol), "moves": moves, "swipes": swipes,
-        "key_actions": swipes + btns + doors + portals + plats + breaks,
+        "key_actions": swipes + btns + doors + portals + plats + breaks + barriers,
         "footprint": len(ev["visited"]), "buttons": btns, "doors": doors,
         "portals": portals, "platforms": plats, "breakables": breaks,
-        "mechanics": mech, "visited": ev["visited"], "order": ev["order"],
-        "solution": sol,
+        "barriers": barriers, "bridges": bridges, "belts": belts,
+        "fragiles": fragiles, "mechanics": mech, "visited": ev["visited"],
+        "order": ev["order"], "rests": ev.get("rests", []),
+        "supports": ev.get("supports", set()), "solution": sol,
     }
 
 
@@ -643,9 +653,13 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
     channels = trial.setdefault("channels", {"buttons": {}, "doors": {}, "requirements": {}})
     channels.setdefault("buttons", {})
     channels.setdefault("doors", {})
+    channels.setdefault("barriers", {})
+    channels.setdefault("bridges", {})
     channels.setdefault("requirements", {})
     ids = [int(v) for v in channels["buttons"].values()]
     ids += [int(v) for v in channels["doors"].values()]
+    ids += [int(v) for v in channels.get("barriers", {}).values()]
+    ids += [int(v) for v in channels.get("bridges", {}).values()]
     ids += [int(p.get("channel", -1)) for p in trial.get("platforms", [])]
     ch = max(ids) + 1 if ids else 0
     channels["requirements"][str(ch)] = int(req)
@@ -653,15 +667,27 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
         chchar = "R" if rng.random() < 0.35 else "B"
         set_cell(trial, bx, by, chchar)
         channels["buttons"][cell_key(bx, by)] = ch
-    if kind == "door":
-        set_cell(trial, gx, gy, "D")
-        channels["doors"][cell_key(gx, gy)] = ch
+    if kind in ("door", "barrier", "bridge"):
+        if kind == "door":
+            set_cell(trial, gx, gy, "D")
+            channels["doors"][cell_key(gx, gy)] = ch
+        elif kind == "barrier":
+            channels.setdefault("barriers", {})
+            set_cell(trial, gx, gy, "Y")
+            channels["barriers"][cell_key(gx, gy)] = ch
+        else:
+            set_cell(trial, gx, gy, "H")
+            channels["bridges"][cell_key(gx, gy)] = ch
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
         if sol2 is None:
             return False
         if m2["buttons"] != len(channels["buttons"]):
             return False
         if m2["doors"] != len(channels["doors"]):
+            return False
+        if m2.get("barriers", 0) != len(channels.get("barriers", {})):
+            return False
+        if m2.get("bridges", 0) != len(channels.get("bridges", {})):
             return False
         if m2["platforms"] != len(trial.get("platforms", [])):
             return False
@@ -701,6 +727,8 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
         if m2["doors"] != len(t2["channels"]["doors"]):
             continue
         if m2["platforms"] != len(t2.get("platforms", [])):
+            continue
+        if m2.get("barriers", 0) != len(t2.get("channels", {}).get("barriers", {})):
             continue
         level.clear()
         level.update(t2)
@@ -743,9 +771,13 @@ def try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False):
     channels = trial.setdefault("channels", {"buttons": {}, "doors": {}, "requirements": {}})
     channels.setdefault("buttons", {})
     channels.setdefault("doors", {})
+    channels.setdefault("barriers", {})
+    channels.setdefault("bridges", {})
     channels.setdefault("requirements", {})
     ids = [int(v) for v in channels["buttons"].values()]
     ids += [int(v) for v in channels["doors"].values()]
+    ids += [int(v) for v in channels["barriers"].values()]
+    ids += [int(v) for v in channels["bridges"].values()]
     ids += [int(p.get("channel", -1)) for p in trial.get("platforms", [])]
     ch = max(ids) + 1 if ids else 0
     channels["requirements"][str(ch)] = int(req)
@@ -818,6 +850,109 @@ def try_add_breakable(level, rng, corridor_cells, require_cores=False, route_set
     return True
 
 
+def _counts_ok(trial, m2):
+    ch = trial.get("channels", {})
+    if m2["buttons"] != len(ch.get("buttons", {})):
+        return False
+    if m2["doors"] != len(ch.get("doors", {})):
+        return False
+    if m2.get("barriers", 0) != len(ch.get("barriers", {})):
+        return False
+    if m2.get("bridges", 0) != len(ch.get("bridges", {})):
+        return False
+    if m2["platforms"] != len(trial.get("platforms", [])):
+        return False
+    if m2.get("belts", 0) != count_char(trial, BELT_CHARS):
+        return False
+    if m2.get("fragiles", 0) != count_char(trial, "F"):
+        return False
+    if m2.get("breakables", 0) != count_char(trial, "X"):
+        return False
+    if count_char(trial, "Tt") == 2 and m2.get("portals", 0) < 1:
+        return False
+    return True
+
+
+def try_add_bridge(level, rng, req, corridor_cells, require_cores=False):
+    """Add a channel-gated hard-light bridge H across a corridor cell."""
+    return try_add_gate(level, rng, "bridge", req, corridor_cells,
+                        require_cores=require_cores)
+
+
+def try_add_fragile(level, rng, require_cores=False):
+    """Replace a wall support on the route with a collapsing fragile tile F."""
+    sol, ev, _base_m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    cand = []
+    seen = set()
+    for (cx, cy, sx, sy, _g) in ev.get("supports", ()):
+        key = (cx, cy, sx, sy)
+        if key in seen:
+            continue
+        seen.add(key)
+        if level["grid"][sy][sx] != "#" or level["grid"][cy][cx] != ".":
+            continue
+        if (cx, cy) in used or (sx, sy) in used:
+            continue
+        cand.append((cx, cy, sx, sy))
+    rng.shuffle(cand)
+    for (_cx, _cy, sx, sy) in cand[:24]:
+        trial = copy.deepcopy(level)
+        set_cell(trial, sx, sy, "F")
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or not _counts_ok(trial, m2):
+            continue
+        no_frag = _mutate_grid(trial, {"F": "."})
+        sol_nf = solve(no_frag, max_states=30000, require_cores=require_cores)
+        if sol_nf is not None and len(sol_nf) <= len(sol2):
+            continue
+        level.clear()
+        level.update(trial)
+        return True
+    return False
+
+
+def try_add_belt(level, rng, require_cores=False):
+    """Place a conveyor/flow tile on the route so it is used and saves actions."""
+    sol, ev, _base_m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    cand = []
+    seen = set()
+    for (x, y, g) in ev.get("rests", []):
+        if (x, y) in seen:
+            continue
+        seen.add((x, y))
+        if level["grid"][y][x] != "." or (x, y) in used or (x, y) in (P, E):
+            continue
+        cand.append((x, y, g))
+    rng.shuffle(cand)
+    for (x, y, g) in cand[:24]:
+        gx, gy = DIRS[g]
+        for ch in BELT_CHARS:
+            bx, by = BELT_DIRS[ch]
+            if bx * gx + by * gy != 0:
+                continue
+            trial = copy.deepcopy(level)
+            set_cell(trial, x, y, ch)
+            sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+            if sol2 is None or not _counts_ok(trial, m2):
+                continue
+            no_belt = _mutate_grid(trial, {c: "." for c in BELT_CHARS})
+            sol_nb = solve(no_belt, max_states=30000, require_cores=require_cores)
+            if sol_nb is not None and len(sol_nb) <= len(sol2):
+                continue
+            level.clear()
+            level.update(trial)
+            return True
+    return False
+
+
 def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32):
     sol, ev, m = light_solve(level, require_cores=require_cores)
     if sol is None:
@@ -878,25 +1013,33 @@ def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32):
 def _world_config(world, tier):
     if world == 1:
         return {"n_main": 2, "n_side": 0, "doors": [(1,)], "combo": [], "platforms": 0,
+                "barriers": [], "bridges": 0, "fragiles": 0, "belts": 0,
                 "portal": False, "breaks": 0, "haz_min": 0, "w": (4, 6), "h": (3, 4),
                 "crate_n": 2, "kinds": ["normal"]}
     if world == 2:
         return {"n_main": 2, "n_side": 1, "doors": [], "combo": [(1,)], "platforms": 0,
+                "barriers": [(1,)], "bridges": 0, "fragiles": 0, "belts": 1,
                 "portal": False, "breaks": 0, "haz_min": 1, "w": (5, 7), "h": (4, 5),
                 "crate_n": 2, "kinds": ["normal", "heavy"]}
     if world == 3:
         return {"n_main": 3, "n_side": 1, "doors": [(2,)] if tier >= 16 else [(1,)],
-                "combo": [(1,)], "platforms": 0, "portal": True, "breaks": 0,
+                "combo": [(1,)], "platforms": 0, "barriers": [(1,)],
+                "bridges": 1, "fragiles": 0, "belts": 1,
+                "portal": True, "breaks": 0,
                 "haz_min": 1, "w": (5, 7), "h": (4, 5), "crate_n": 3,
                 "kinds": ["energy", "magnetic", "normal"]}
     if world == 4:
         return {"n_main": 4, "n_side": 1, "doors": [(1,)], "combo": [(2,)],
-                "platforms": 0, "portal": True, "breaks": 2 if tier < 20 else 3,
+                "platforms": 0, "barriers": [(1,)], "bridges": 1,
+                "fragiles": 1, "belts": 1,
+                "portal": True, "breaks": 2 if tier < 20 else 3,
                 "haz_min": 2, "w": (4, 6), "h": (4, 5), "bdist": 5, "crate_n": 3,
                 "kinds": ["normal", "magnetic", "breakable", "energy"]}
     return {"n_main": 5, "n_side": 1,
             "doors": [(2,), (1,), (1,)] if tier < 20 else [(2,), (2,), (1,)],
-            "combo": [], "platforms": 1 if tier < 20 else 2, "portal": True,
+            "combo": [], "platforms": 1 if tier < 20 else 2,
+            "barriers": [(1,)], "bridges": 1, "fragiles": 1, "belts": 1,
+            "portal": True,
             "breaks": 2 if tier < 20 else 3, "haz_min": 2,
             "w": (4, 6), "h": (4, 5), "crate_n": 4,
             "kinds": ["energy", "heavy", "magnetic", "normal", "breakable"]}
@@ -1018,6 +1161,14 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         if not okall:
             fail("door")
             continue
+        for (req,) in cfg.get("barriers", []):
+            if not try_add_gate(level, rng, "barrier", req, corridor_cells,
+                                require_cores=False, max_dist=cfg.get("bdist")):
+                okall = False
+                break
+        if not okall:
+            fail("barrier")
+            continue
         for _ in range(cfg["platforms"]):
             if not try_add_gate(level, rng, "platform", 1, corridor_cells,
                                 require_cores=False, max_dist=cfg.get("bdist")):
@@ -1043,6 +1194,31 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         if cfg["breaks"]:
             ev["breakables"] = set(cells_of_grid(level, "X"))
             m = metrics_from(ev, sol)
+        for _ in range(cfg.get("bridges", 0)):
+            if not try_add_bridge(level, rng, 1, corridor_cells, require_cores=False):
+                okall = False
+                break
+        if not okall:
+            fail("bridge")
+            continue
+        for _ in range(cfg.get("fragiles", 0)):
+            if not try_add_fragile(level, rng, require_cores=False):
+                okall = False
+                break
+        if not okall:
+            fail("fragile")
+            continue
+        for _ in range(cfg.get("belts", 0)):
+            if not try_add_belt(level, rng, require_cores=False):
+                okall = False
+                break
+        if not okall:
+            fail("belt")
+            continue
+        sol, ev, m = light_solve(level, require_cores=False)
+        if sol is None:
+            fail("post_new_unsolv")
+            continue
         rsn = target_reason(m, TARGET)
         if rsn:
             if debug:
@@ -1139,7 +1315,49 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
 
 # ---------------------------------------------------------------------------
 # Deterministic build pipeline (parallel per-level generation).
+# Completed levels are cached under the temp directory so an interrupted run
+# can resume without recomputing the expensive solver-verified candidates.
 # ---------------------------------------------------------------------------
+NIGHT2_GEN_CACHE_VERSION = "night2-v1"
+NIGHT2_GEN_CACHE_DIR = os.environ.get(
+    "GRAVION_GEN_CACHE", os.path.join(tempfile.gettempdir(), "gravion_gen_cache"))
+
+
+def _task_cache_path(task):
+    safe_id = str(task["id"]).replace("/", "_")
+    name = f"{task['kind']}_{task['world']}_{task['index']}_{safe_id}.json"
+    return os.path.join(NIGHT2_GEN_CACHE_DIR, name)
+
+
+def _cached_build_task(task):
+    path = _task_cache_path(task)
+    try:
+        with open(path, encoding="utf-8") as f:
+            cached = json.load(f)
+        if cached.get("version") == NIGHT2_GEN_CACHE_VERSION and cached.get("task") == task:
+            return task, cached["level"], cached["line"]
+    except Exception:
+        pass
+    result = _build_task(task)
+    try:
+        os.makedirs(NIGHT2_GEN_CACHE_DIR, exist_ok=True)
+        tmp = path + ".tmp.%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"version": NIGHT2_GEN_CACHE_VERSION, "task": task,
+                       "line": result[2], "level": result[1]}, f,
+                      ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+    return result
+
+
+def _safe_build_task(task):
+    try:
+        return _cached_build_task(task)
+    except Exception:
+        return task, None, traceback.format_exc(limit=4)
+
 
 def _build_task(task):
     kind = task["kind"]
@@ -1255,20 +1473,28 @@ def main():
         jobs = min(4, os.cpu_count() or 1)
     results = {}
 
+    failures = []
+
     def handle(res):
         task, lvl, line = res
+        if lvl is None:
+            failures.append((task, line))
+            print(f"FAIL task={task}: {line}", flush=True)
+            return
         results[(task["kind"] if task["kind"] in ("secret", "trial") else "main",
                  task["world"], task["index"])] = lvl
         print(line, flush=True)
 
     if jobs <= 1:
         for t in tasks:
-            handle(_build_task(t))
+            handle(_safe_build_task(t))
     else:
         ctx = mp.get_context("fork")
         with ctx.Pool(processes=jobs) as pool:
-            for res in pool.imap_unordered(_build_task, tasks, chunksize=1):
+            for res in pool.imap_unordered(_safe_build_task, tasks, chunksize=1):
                 handle(res)
+    if failures:
+        raise RuntimeError(f"{len(failures)} level task(s) failed; successful results are cached")
 
     total_main = 0
     for w in range(1, 6):
