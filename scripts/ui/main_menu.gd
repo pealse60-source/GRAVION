@@ -147,8 +147,10 @@ func _tween_button(b: Button, target: Vector2, dur := 0.12) -> void:
 	if b == null or not is_instance_valid(b):
 		return
 	b.pivot_offset = b.size * 0.5
-	var old = b.get_meta("tw", null)
-	if old is Tween:
+	var old = null
+	if b.has_meta("tw"):
+		old = b.get_meta("tw")
+	if is_instance_valid(old) and old is Tween:
 		var old_tw: Tween = old as Tween
 		if old_tw.is_valid():
 			old_tw.kill()

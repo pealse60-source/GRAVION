@@ -33,6 +33,18 @@
   без ошибок парсинга; `python3 tools/validate_project.py` — VALIDATION OK. Изменения POLISH_TASK_1
   в движке не перепроверялись (см. выше).
 
+## Исправлено после POLISH_TASK_1
+- `scripts/ui/main_menu.gd` (`_tween_button`): вызов `b.get_meta("tw", null)` заменён на
+  безопасную проверку `if b.has_meta("tw"): old = b.get_meta("tw")`; перед использованием
+  старого `Tween` добавлена проверка `is_instance_valid(old) and old is Tween` (плюс
+  `old_tw.is_valid()`), что устраняет ошибку `The object does not have any meta values
+  with the key "tw"` и вылеты при наведении/нажатии кнопок меню.
+- Аудит всех скриптов через `grep` (`get_meta(`): вызовы с default-значением также заменены
+  на `has_meta`-проверки в `scripts/ui/level_select.gd` (`mode`) и `scripts/gameplay/room.gd`
+  (`channel`); в `scripts/ui/settings.gd` метаданные читаются только после `set_meta`.
+- Проверено статически: `python3 tools/validate_project.py` — VALIDATION OK; запуск Godot
+  в окружении Termux по-прежнему недоступен (см. выше).
+
 ## Чек-лист финальной проверки в Godot 4.2+ на устройстве/ПК
 1. Открыть проект, убедиться в импорте всех `assets/audio/*.wav`, `assets/icons/icon.svg`,
    отсутствии ошибок парсинга GDScript во всех 17 файлах (особенно после POLISH_TASK_1) и запуске

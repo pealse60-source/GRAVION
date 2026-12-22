@@ -459,7 +459,12 @@ func open_doors() -> void:
 		if is_instance_valid(d):
 			d.open()
 	for p in platforms:
-		if is_instance_valid(p) and int(p.get_meta("channel", -1)) == -1:
+		if not is_instance_valid(p):
+			continue
+		var channel := -1
+		if p.has_meta("channel"):
+			channel = int(p.get_meta("channel"))
+		if channel == -1:
 			p.set_meta("active", true)
 			p.activate()
 	Audio.play_sfx("sfx_door")

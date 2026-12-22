@@ -114,7 +114,10 @@ func _rebuild() -> void:
 		_world_btns[i].modulate = Color(1, 1, 1, 1) if (_mode == "main" and i + 1 == _world) else Color(0.85, 0.88, 0.96, 0.85)
 		_world_btns[i].disabled = _mode != "main"
 	for i in range(_mode_btns.size()):
-		var active := str(_mode_btns[i].get_meta("mode", "")) == _mode
+		var mode_value := ""
+		if _mode_btns[i].has_meta("mode"):
+			mode_value = str(_mode_btns[i].get_meta("mode"))
+		var active := mode_value == _mode
 		UITheme.apply_button(_mode_btns[i], active)
 	if _mode == "main":
 		_fill_main()
