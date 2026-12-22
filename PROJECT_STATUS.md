@@ -516,6 +516,13 @@ LAST_COMMIT: NIGHT_1 (ускоренное меню с морганием, пр�
   тряски корпуса при уроне (`shake.y`) теперь учитывается в трансформе отрисовки. Прогнаны
   `validate_project.py` и `verify_levels.py` — оба успешно; Godot через proot/headless не
   запускался.
+- **Финальная сверка (сессия 2026-12-23):** повторно пройдены все пункты
+  `NIGHT_1_MENU_HUD_CHAR.md`; проверены `menu_robot_head.png`/`menu_robot_head_blink.png`
+  (отличие только в области глаза/века), палитры W1–W5, размеры/пропорции робота и раскладка
+  HUD. `gdparse` всех 22 скриптов — OK; `validate_project.py` — **VALIDATION OK**;
+  `verify_levels.py` — **VERIFY: 175 levels checked, 0 failed**; `py_compile`
+  `tools/prepare_reference_assets.py` — OK. Изменений игрового кода не потребовалось;
+  обновлены документы, выполнен отдельный commit без несвязанных `night.log`/`night_run.sh`.
 
 ## Что проверить при финальной сборке в Godot 4.2+/4.8
 1. Импорт `assets/audio/*.wav` и `assets/icons/icon.svg`, отсутствие Parse Error во всех 22

@@ -217,6 +217,11 @@
   корпуса при уроне (`shake.y`). `validate_project.py` — VALIDATION OK, `verify_levels.py` —
   175 levels checked, 0 failed, `gdparse` — без ошибок. Godot через proot/headless не
   запускался; рантайм-проверка по списку из п. 17 остаётся на запуск в Godot 4.2+/4.8.
+- **NIGHT_1 (финальная сверка):** дополнительных дефектов не выявлено, игровой код не менялся.
+  `gdparse` всех 22 GDScript — OK, `validate_project.py` — VALIDATION OK, `verify_levels.py` —
+  175 levels checked, 0 failed, `py_compile` `tools/prepare_reference_assets.py` — OK;
+  расчётная раскладка HUD на 16:9/18:9/20:9 при масштабах 0.75–1.5 без пересечений/обрезки.
+  Обновлены только документы; рантайм-проверка по п. 17 по-прежнему требуется в Godot 4.2+/4.8.
 
 ## Технические заметки
 - Уровни детерминированно сгенерированы (`tools/generate_levels.py`) и дополнены
