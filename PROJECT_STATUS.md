@@ -590,3 +590,22 @@ LAST_COMMIT: NIGHT_1 (ускоренное меню с морганием, пр�
 ## Ограничения
 Godot 4 CLI и Android export templates в Termux отсутствуют; реальный запуск движка и экспорт APK
 не выполнялись. Подробный чек-лист — в `KNOWN_ISSUES.md`.
+
+## NIGHT_1 — заключительная сверка (сессия 2026-12-23)
+- Прочитаны `NIGHT_1_MENU_HUD_CHAR.md`, `MASTER_PROMPT.md`, `PROJECT_STATUS.md`, `TASK_LOG.md`,
+  `KNOWN_ISSUES.md`, `ARCHITECTURE.md` и референсы `refs/*.png`; сверены все пункты задания:
+  меню на утверждённом PNG-арте (ускорение ~1.45–1.5×, моргание каждые 3–6 c, поворот головы к
+  кнопкам, палитры W2–W5), процедурный робот без плаща (корпус/визор/глаза/антенна/ядро/
+  конечности, ~0.9 тайла, коллизия 24x26, строго 4 оси, частицы и реакция визора на `"hazard"`),
+  glass sci-fi HUD (сегменты целостности 3–5 с вспышкой/тряской, компас с кольцом заряда и
+  подсказкой «СВАЙП/SWIPE», панель уровня/мира/коллекций/таймера/сворачиваемой мини-карты,
+  кнопки паузы/подсказки/настроек и `Overlays.hud_settings`, thumb-кнопки, босс-бар, тосты).
+- **Ассеты:** проверен кадр моргания `menu_robot_head_blink.png` — 1431 отличающийся пиксель
+  строго в области глаз (bbox 240,109–295,166) при прозрачности слоёв меню 580x470; слои
+  `menu_robot_{cape,body,head}.png` и `menu_bg_w1..w5.png`/`logo_gravion.png` на месте.
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `gdparse` всех 22 скриптов без ошибок;
+  `python3 -m py_compile tools/prepare_reference_assets.py` — ок. Godot через proot/headless не
+  запускался по запрету ТЗ. Изменений игрового кода не потребовалось; обновлены документы,
+  выполнен отдельный git commit без несвязанных `night.log`/`night_run.sh`.
