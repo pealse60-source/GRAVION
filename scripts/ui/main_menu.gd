@@ -69,7 +69,7 @@ class GravionMenuButton:
 	func _process(delta: float) -> void:
 		t += delta
 		var want := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
-		hover = move_toward(hover, want, delta * 9.0)
+		hover = move_toward(hover, want, delta * 13.0)
 		pivot_offset = size * 0.5
 		queue_redraw()
 
@@ -81,7 +81,7 @@ class GravionMenuButton:
 		var font := ThemeDB.fallback_font
 		var hv := hover
 		var live := 1.0 if not disabled else 0.34
-		var pulse := 0.5 + 0.5 * sin(t * 2.0)
+		var pulse := 0.5 + 0.5 * sin(t * 2.9)
 		var slide := lerpf(0.0, 12.0, hv) - (2.5 if held else 0.0)
 		if disabled:
 			slide = 0.0
@@ -187,7 +187,13 @@ var _panel: VBoxContainer
 var _footer: Label
 var _buttons: Array = []
 var _button_hover := -1
+var _button_held := -1
 var _world := 1
+var _blink_timer := 3.0
+var _blink_left := 0.0
+var _look := 0.0
+var _glance_timer := 7.0
+var _glance_left := 0.0
 var _parallax := Vector2.ZERO
 var _parallax_target := Vector2.ZERO
 var _mouse_seen := false
@@ -209,6 +215,8 @@ func _ready() -> void:
 	call_deferred("_layout")
 	if not GameState.language_changed.is_connected(_rebuild_labels):
 		GameState.language_changed.connect(_rebuild_labels)
+	_blink_timer = randf_range(3.0, 6.0)
+	_glance_timer = randf_range(6.5, 11.0)
 	call_deferred("_play_intro")
 
 func _theme() -> Dictionary:
@@ -404,7 +412,7 @@ func _play_intro() -> void:
 		_panel.modulate = Color(1, 1, 1, 0)
 		var twp := _panel.create_tween()
 		twp.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		twp.tween_property(_panel, "modulate:a", 1.0, 0.35)
+		twp.tween_property(_panel, "modulate:a", 1.0, 0.24)
 	for i in range(_buttons.size()):
 		var b: Control = _buttons[i]
 		if not is_instance_valid(b):
@@ -413,9 +421,9 @@ func _play_intro() -> void:
 		b.scale = Vector2(0.96, 0.96)
 		var tw := b.create_tween()
 		tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_interval(0.08 + float(i) * 0.05)
-		tw.tween_property(b, "modulate:a", 1.0, 0.22)
-		tw.parallel().tween_property(b, "scale", Vector2.ONE, 0.22)
+		tw.tween_interval(0.055 + float(i) * 0.034)
+		tw.tween_property(b, "modulate:a", 1.0, 0.155)
+		tw.parallel().tween_property(b, "scale", Vector2.ONE, 0.155)
 
 func _tween_button(b: Control, target: Vector2, dur := 0.12) -> void:
 	if b == null or not is_instance_valid(b):
@@ -440,7 +448,7 @@ func _on_button_hover(i: int) -> void:
 	if b.disabled or _button_hover == i:
 		return
 	_button_hover = i
-	_tween_button(b, Vector2(1.012, 1.012), 0.12)
+	_tween_button(b, Vector2(1.012, 1.012), 0.085)
 	Audio.play_sfx("sfx_robot", 1.28)
 
 func _on_button_unhover(i: int) -> void:
@@ -449,7 +457,9 @@ func _on_button_unhover(i: int) -> void:
 	var b: GravionMenuButton = _buttons[i]
 	if not is_instance_valid(b):
 		return
-	_tween_button(b, Vector2.ONE, 0.14)
+	if _button_held == i:
+		_button_held = -1
+	_tween_button(b, Vector2.ONE, 0.10)
 	if _button_hover == i and not b.has_focus():
 		_button_hover = -1
 
@@ -459,7 +469,8 @@ func _on_button_down(i: int) -> void:
 	var b: GravionMenuButton = _buttons[i]
 	if b.disabled:
 		return
-	_tween_button(b, Vector2(0.985, 0.985), 0.07)
+	_button_held = i
+	_tween_button(b, Vector2(0.985, 0.985), 0.05)
 	Audio.play_sfx("sfx_button", 1.1)
 
 func _on_button_up(i: int) -> void:
@@ -468,8 +479,10 @@ func _on_button_up(i: int) -> void:
 	var b: GravionMenuButton = _buttons[i]
 	if not is_instance_valid(b):
 		return
+	if _button_held == i:
+		_button_held = -1
 	var target := Vector2(1.012, 1.012) if _button_hover == i and not b.disabled else Vector2.ONE
-	_tween_button(b, target, 0.12)
+	_tween_button(b, target, 0.085)
 
 func _on_action(action: String) -> void:
 	match action:
@@ -518,8 +531,27 @@ func _on_intro_closed() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if not _mouse_seen:
-		_parallax_target = Vector2(sin(_t * 0.16) * 0.30, sin(_t * 0.11) * 0.16)
-	_parallax = _parallax.lerp(_parallax_target, clampf(delta * 2.4, 0.0, 1.0))
+		_parallax_target = Vector2(sin(_t * 0.224) * 0.30, sin(_t * 0.154) * 0.16)
+	_parallax = _parallax.lerp(_parallax_target, clampf(delta * 3.4, 0.0, 1.0))
+	# Periodic blink (every 3-6 s) and occasional glance toward the menu column.
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_timer = randf_range(3.0, 6.0)
+		_blink_left = 0.15
+	if _blink_left > 0.0:
+		_blink_left = maxf(0.0, _blink_left - delta)
+	_glance_timer -= delta
+	if _glance_timer <= 0.0:
+		_glance_timer = randf_range(6.5, 11.5)
+		_glance_left = randf_range(0.8, 1.35)
+	if _glance_left > 0.0:
+		_glance_left = maxf(0.0, _glance_left - delta)
+	var look_target := 0.0
+	if _button_hover >= 0 or _button_held >= 0:
+		look_target = 1.0
+	elif _glance_left > 0.0:
+		look_target = 0.62
+	_look = move_toward(_look, look_target, delta * 4.6)
 	queue_redraw()
 
 func _draw_cloud_puff(c: Vector2, s: float, col: Color, a: float) -> void:
@@ -537,13 +569,13 @@ func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
 	# Two depth layers drift at different speeds with a subtle mouse parallax.
 	for i in range(7):
 		var depth := 0.55 + 0.45 * float(i % 3) / 2.0
-		var speed := 5.0 + float(i % 4) * 2.2
+		var speed := 7.5 + float(i % 4) * 3.3
 		var drift := fposmod(float(i) * 0.163 * span + _t * speed, span)
-		var cx := left + drift - _parallax.x * 26.0 * depth
+		var cx := left + drift - _parallax.x * 34.0 * depth
 		# wrap softly near the left edge of the cloud band
 		if cx < left - 80.0:
 			cx += span
-		var cy := vp.y * (0.06 + float(i % 5) * 0.085) + sin(_t * 0.21 + float(i) * 1.4) * 7.0
+		var cy := vp.y * (0.06 + float(i % 5) * 0.085) + sin(_t * 0.31 + float(i) * 1.4) * 7.0
 		var cs := vp.y * (0.055 + float(i % 3) * 0.018) * depth
 		_draw_cloud_puff(Vector2(cx, cy), cs, col, base_a * depth)
 
@@ -552,9 +584,9 @@ func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
 	var span := vp.x * 0.56
 	var left := vp.x * 0.32
 	for i in range(4):
-		var bx := left + fposmod(float(i) * 131.0 + _t * (11.0 + float(i) * 3.2), span)
-		var by := vp.y * (0.15 + float(i) * 0.045) + sin(_t * 0.62 + float(i) * 1.7) * 11.0
-		var flap := sin(_t * 5.2 + float(i) * 1.3) * 0.62
+		var bx := left + fposmod(float(i) * 131.0 + _t * (16.5 + float(i) * 4.8), span)
+		var by := vp.y * (0.15 + float(i) * 0.045) + sin(_t * 0.90 + float(i) * 1.7) * 11.0
+		var flap := sin(_t * 7.6 + float(i) * 1.3) * 0.62
 		var s := 5.5 + float(i % 2) * 2.4
 		draw_polyline(PackedVector2Array([
 			Vector2(bx - s, by - s * 0.42 * flap), Vector2(bx, by + s * 0.12),
@@ -562,40 +594,60 @@ func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
 		]), bird_col, 1.5, true)
 	var pcol: Color = th["particle"]
 	for i in range(18):
-		var px := left + fposmod(float(i) * 73.1 + sin(_t * 0.4 + float(i)) * 26.0
-			+ _t * (4.0 + float(i % 5) * 2.0), vp.x - left)
-		var py := fposmod(float(i) * 59.7 - _t * (7.0 + float(i % 4) * 3.0), vp.y)
-		var twinkle := 0.5 + 0.5 * sin(_t * 1.9 + float(i) * 2.1)
+		var px := left + fposmod(float(i) * 73.1 + sin(_t * 0.58 + float(i)) * 26.0
+			+ _t * (5.6 + float(i % 5) * 2.8), vp.x - left)
+		var py := fposmod(float(i) * 59.7 - _t * (9.8 + float(i % 4) * 4.2), vp.y)
+		var twinkle := 0.5 + 0.5 * sin(_t * 2.75 + float(i) * 2.1)
 		var a := 0.16 + 0.30 * twinkle
 		var r := 1.1 + float(i % 3) * 0.65
 		draw_circle(Vector2(px, py), r * 2.8, Color(pcol.r, pcol.g, pcol.b, a * 0.16))
 		draw_circle(Vector2(px, py), r, Color(pcol.r, pcol.g, pcol.b, a))
 
 func _draw_robot_layer(tex: Texture2D, dx: float, dy: float, cover: float,
-		pivot: Vector2, rot: float, offset: Vector2, modulate_col: Color) -> void:
+		pivot: Vector2, rot: float, offset: Vector2, modulate_col: Color, draw_blink := false) -> void:
 	var origin_screen := Vector2(dx, dy) + (pivot + offset) * cover
 	draw_set_transform(origin_screen, rot, Vector2(cover, cover))
 	var local_pos := ROBOT_CROP.position - pivot
 	draw_texture_rect(tex, Rect2(local_pos, ROBOT_CROP.size), false, modulate_col)
+	if draw_blink and _blink_left > 0.0:
+		# The head PNG is the 580x470 crop (pivot at crop 296,168). Cover the glowing
+		# eyes with a matching visor patch and draw closed-eyelid slits in the same
+		# transform as the head so the blink always stays on the face.
+		var visor_local := PackedVector2Array([
+			Vector2(-24, -78), Vector2(-6, -74), Vector2(2, -56), Vector2(4, -36),
+			Vector2(-2, -16), Vector2(-14, -5), Vector2(-32, -6), Vector2(-46, -18),
+			Vector2(-55, -38), Vector2(-55, -52), Vector2(-44, -66)
+		])
+		draw_colored_polygon(visor_local, Color(0.022, 0.05, 0.125, 0.97))
+		var visor_edge := PackedVector2Array(visor_local)
+		visor_edge.append(visor_local[0])
+		draw_polyline(visor_edge, Color(0.12, 0.25, 0.46, 0.65), 1.2, true)
+		var lid_col := Color(0.42, 0.74, 1.0, 0.88)
+		draw_line(Vector2(-25, -34), Vector2(-15, -31), lid_col, 1.8, true)
+		draw_line(Vector2(-46, -21), Vector2(-39, -18), lid_col, 1.5, true)
 
 func _draw_robot_layers(dx: float, dy: float, cover: float, th: Dictionary) -> void:
 	var tint: Color = th["robot_tint"]
-	var breath := sin(_t * 1.5)
+	var breath := sin(_t * 2.2)
 	var bob := Vector2(0.0, breath * 1.7)
 	# Cape flutters from the shoulders; layers overlap slightly so no seams open.
-	var cape_rot := sin(_t * 1.9) * 0.022 + sin(_t * 3.3 + 0.7) * 0.010
-	var cape_off := bob + Vector2(sin(_t * 2.3) * 1.3, -sin(_t * 1.7) * 0.9)
+	var cape_rot := sin(_t * 2.75) * 0.024 + sin(_t * 4.8 + 0.7) * 0.011
+	var cape_off := bob + Vector2(sin(_t * 3.3) * 1.5, -sin(_t * 2.45) * 1.0)
 	_draw_robot_layer(ROBOT_CAPE_TEX, dx, dy, cover, Vector2(1004.0, 396.0),
 		cape_rot, cape_off, tint)
 	# Torso breathes subtly around the hips.
-	var body_rot := sin(_t * 0.9) * 0.0035
+	var body_rot := sin(_t * 1.3) * 0.004
 	_draw_robot_layer(ROBOT_BODY_TEX, dx, dy, cover, Vector2(902.0, 686.0),
 		body_rot, bob * 0.7, tint)
-	# Head turns gently and follows the pointer parallax a little.
-	var head_rot := sin(_t * 1.15) * 0.026 + _parallax.x * 0.030
+	# Head turns gently, follows pointer parallax, and glances toward the menu
+	# buttons on hover/press (plus an occasional idle glance toward them).
+	var head_rot := sin(_t * 1.65) * 0.026 + _parallax.x * 0.032
 	var head_off := bob * 1.15 + Vector2(_parallax.x * 2.4, _parallax.y * 1.2)
+	if _look > 0.001:
+		head_rot += _look * (-0.125 + sin(_t * 3.4) * 0.012)
+		head_off += Vector2(-4.2 * _look, 2.6 * _look)
 	_draw_robot_layer(ROBOT_HEAD_TEX, dx, dy, cover, Vector2(996.0, 398.0),
-		head_rot, head_off, tint)
+		head_rot, head_off, tint, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw() -> void:
@@ -646,10 +698,10 @@ func _draw() -> void:
 		]))
 
 	# --- 3. reference wordmark (transparent crop of the real logo), gently pulsing ---
-	var reveal_raw := clampf((_t - 0.02) / 0.50, 0.0, 1.0)
+	var reveal_raw := clampf((_t - 0.02) / 0.34, 0.0, 1.0)
 	var reveal := 1.0 - pow(1.0 - reveal_raw, 3.0)
 	if reveal > 0.001:
-		var logo_pulse := 0.5 + 0.5 * sin(_t * 1.6)
+		var logo_pulse := 0.5 + 0.5 * sin(_t * 2.3)
 		var logo_pos := Vector2(col_x + 2.0, logo_top + (1.0 - reveal) * 10.0)
 		var logo_center := logo_pos + Vector2(logo_w, logo_h) * 0.5
 		var logo_s := 1.0 + 0.006 * logo_pulse

@@ -47,6 +47,19 @@ var _land_squash := 0.0
 var _gravity_fx := 0.0
 var _gravity_fx_dir := Vector2(0, 1)
 const GRAVITY_FX_TIME := 0.26
+const MAX_PARTICLES := 56
+const GRAVITY_KICK_TIME := 0.24
+const DAMAGE_FLASH_TIME := 0.24
+var _particles: Array = []
+var _step_accum := 0.0
+var _damage_flash := 0.0
+var _grav_kick := 0.0
+var _on_floor := false
+var _danger := 0.0
+var _danger_target := 0.0
+var _danger_check := 0.0
+var _dead_fx_timer := 0.0
+var _win_fx_timer := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
@@ -62,7 +75,7 @@ func _ready() -> void:
 	shape.shape = rect
 	add_child(shape)
 	_set_state("idle")
-	_blink_timer = randf_range(1.8, 3.4)
+	_blink_timer = randf_range(2.2, 4.6)
 
 func setup(grav: GravityController, pal: Dictionary) -> void:
 	gravity = grav
@@ -94,12 +107,15 @@ func _on_gravity_changed(dir: Vector2) -> void:
 	_gravity_fx_dir = dir
 	velocity = Vector2.ZERO
 	_was_on_floor = false
+	_on_floor = false
 	_gravity_fx = GRAVITY_FX_TIME
+	_grav_kick = GRAVITY_KICK_TIME
 	_land_squash = 0.0
 	if not dead:
 		_state_timer = 0.26
 		_set_state("gravity")
 		gravity_state_flash()
+		_spawn_gravity_impulse_fx(dir)
 
 func _on_gravity_finished() -> void:
 	if dead:
@@ -109,6 +125,7 @@ func _on_gravity_finished() -> void:
 		visual_angle = gravity.visual_angle()
 	if state == "gravity":
 		if is_on_floor():
+			_on_floor = true
 			_land_squash = 0.10
 			_set_state("idle")
 		else:
@@ -129,9 +146,13 @@ func _physics_process(delta: float) -> void:
 		_land_squash = maxf(0.0, _land_squash - delta)
 	if _gravity_fx > 0.0:
 		_gravity_fx = maxf(0.0, _gravity_fx - delta)
+	if _grav_kick > 0.0:
+		_grav_kick = maxf(0.0, _grav_kick - delta)
+	if _damage_flash > 0.0:
+		_damage_flash = maxf(0.0, _damage_flash - delta)
 	_blink_timer -= delta
 	if _blink_timer <= 0.0:
-		_blink_timer = randf_range(2.2, 4.8)
+		_blink_timer = randf_range(2.4, 5.0)
 		_blink_left = 0.11
 	if _blink_left > 0.0:
 		_blink_left = maxf(0.0, _blink_left - delta)
@@ -139,10 +160,21 @@ func _physics_process(delta: float) -> void:
 		_state_timer -= delta
 		if _state_timer <= 0.0 and state in ["hurt", "gravity", "interact"]:
 			_set_state("idle")
+	_update_danger(delta)
+	_update_particles(delta)
 	if dead:
+		_dead_fx_timer -= delta
+		if _dead_fx_timer <= 0.0:
+			_dead_fx_timer = randf_range(0.18, 0.36)
+			_spawn_dead_fx()
 		velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
 		queue_redraw()
 		return
+	if state == "win":
+		_win_fx_timer -= delta
+		if _win_fx_timer <= 0.0:
+			_win_fx_timer = randf_range(0.10, 0.20)
+			_spawn_win_sparkle()
 	if gravity == null:
 		queue_redraw()
 		return
@@ -173,10 +205,16 @@ func _physics_process(delta: float) -> void:
 		velocity = tangent * tv + n * (-8.0)
 		if state != "hurt" and state != "gravity" and state != "win" and state != "interact":
 			_set_state("move" if absf(want_axis) > 0.05 else "idle")
-		if absf(want_axis) > 0.05 and randf() < delta * 7.0:
-			_trail.append(global_position + g * 12.0 + tangent * (-facing * 6.0))
-			if _trail.size() > 10:
-				_trail.pop_front()
+		if absf(want_axis) > 0.05:
+			_step_accum += delta * (0.55 + 0.45 * absf(want_axis))
+			if _step_accum >= 0.20:
+				_step_accum = 0.0
+				_trail.append(global_position + g * 12.0 + tangent * (-facing * 6.0))
+				if _trail.size() > 10:
+					_trail.pop_front()
+				_spawn_step_dust(g, tangent, facing, false)
+		else:
+			_step_accum = 0.0
 	else:
 		# air / free fall along gravity with slight tangential control
 		velocity += g * FALL_GRAVITY * delta
@@ -197,6 +235,11 @@ func _physics_process(delta: float) -> void:
 				Audio.play_sfx("sfx_robot", 1.1)
 			landed.emit()
 			_land_squash = 0.22 if impact > 120.0 else 0.14
+			if gravity != null:
+				var lg := gravity.gravity_vector()
+				_spawn_step_dust(lg, gravity.tangent_right(), facing, true)
+				if impact > 150.0:
+					_spawn_land_sparks(lg, gravity.tangent_right())
 			if _state_timer <= 0.0:
 				_set_state("idle")
 	_was_on_floor = now_floor
@@ -225,6 +268,8 @@ func take_damage(amount := 1, from_pos := Vector2.ZERO) -> void:
 	Audio.play_sfx("sfx_hit")
 	GameState.vibrate(45)
 	_land_squash = 0.18
+	_damage_flash = DAMAGE_FLASH_TIME
+	_spawn_damage_sparks(from_pos)
 	if from_pos != Vector2.ZERO:
 		var away := (global_position - from_pos).normalized()
 		if gravity != null:
@@ -252,12 +297,171 @@ func win() -> void:
 	_set_state("win")
 	_state_timer = 0.0
 	_gravity_fx = GRAVITY_FX_TIME
+	_win_fx_timer = 0.0
 	Audio.play_sfx("sfx_win")
 
 func interact_flash() -> void:
 	_state_timer = 0.3
 	_set_state("interact")
 	Audio.play_sfx("sfx_robot", 1.2)
+
+# ---------------------------------------------------------------------------
+# Particle / feedback helpers
+# ---------------------------------------------------------------------------
+
+func _fx_enabled() -> bool:
+	return bool(GameState.settings.get("particles", true))
+
+func _spawn_fx_particle(pos: Vector2, vel: Vector2, life: float, size: float, color: Color, kind := "dot", grav_scale := 0.0) -> void:
+	if not _fx_enabled():
+		return
+	if _particles.size() >= MAX_PARTICLES:
+		_particles.pop_front()
+	_particles.append({
+		"p": pos, "v": vel, "life": life, "max_life": life,
+		"size": size, "color": color, "kind": kind, "grav": grav_scale,
+	})
+	queue_redraw()
+
+func _spawn_step_dust(g: Vector2, tangent: Vector2, dir_sign: float, landing: bool) -> void:
+	if not _fx_enabled():
+		return
+	var accent2 := _palette_glow()
+	var up := -g
+	var foot := global_position + g * (FOOT_Y * VISUAL_SCALE) + up * 1.0
+	if landing:
+		# landing puffs spread both sides along the floor
+		var n := 8
+		for i in range(n):
+			var side := -1.0 if i % 2 == 0 else 1.0
+			var spread := (0.35 + 0.65 * float(i) / float(n)) * side
+			var vel := tangent * spread * randf_range(52.0, 105.0) + up * randf_range(18.0, 62.0)
+			var col := Color(0.78, 0.84, 1.0, 0.60) if i % 3 != 0 else Color(accent2.r, accent2.g, accent2.b, 0.72)
+			_spawn_fx_particle(foot + tangent * spread * randf_range(4.0, 11.0) + up * randf_range(0.0, 2.2),
+				vel, randf_range(0.26, 0.46), randf_range(1.5, 2.7), col, "dust", 0.2)
+		return
+	# two small dust motes kicked back from the boot on each step
+	for i in range(2):
+		var vel := tangent * (-dir_sign) * randf_range(16.0, 40.0) + up * randf_range(8.0, 24.0) + tangent * randf_range(-12.0, 12.0)
+		var col := Color(0.72, 0.80, 1.0, 0.42) if i == 0 else Color(accent2.r, accent2.g, accent2.b, 0.56)
+		_spawn_fx_particle(foot - tangent * dir_sign * randf_range(3.0, 7.0) + tangent * randf_range(-2.0, 2.0),
+			vel, randf_range(0.20, 0.34), randf_range(1.1, 1.9), col, "dust", 0.15)
+
+func _spawn_land_sparks(g: Vector2, tangent: Vector2) -> void:
+	if not _fx_enabled():
+		return
+	var accent := _palette_accent()
+	var accent2 := _palette_glow()
+	var foot := global_position + g * (FOOT_Y * VISUAL_SCALE)
+	for i in range(5):
+		var side := randf_range(-1.0, 1.0)
+		var vel := tangent * side * randf_range(70.0, 150.0) - g * randf_range(28.0, 80.0)
+		var col := accent if i % 2 == 0 else accent2
+		_spawn_fx_particle(foot + tangent * side * 4.0, vel, randf_range(0.16, 0.30), randf_range(1.0, 1.7), col, "spark", 0.35)
+
+func _spawn_gravity_impulse_fx(dir: Vector2) -> void:
+	# Small axial impulse burst along the new gravity vector (clean, not a screen effect).
+	if not _fx_enabled():
+		return
+	var accent := _palette_accent()
+	var accent2 := _palette_glow()
+	var d := dir.normalized() if dir.length_squared() > 0.01 else Vector2(0, 1)
+	var perp := Vector2(-d.y, d.x)
+	var origin := global_position
+	for i in range(8):
+		var off := (float(i) - 3.5) * 3.4
+		var vel := d * randf_range(55.0, 105.0) + perp * off * 1.8
+		var col := accent2 if i % 3 != 0 else accent
+		_spawn_fx_particle(origin + perp * off * 0.5 + d * randf_range(2.0, 8.0),
+			vel, randf_range(0.16, 0.28), randf_range(1.1, 1.9), col, "spark", 0.15)
+
+func _spawn_damage_sparks(from_pos: Vector2) -> void:
+	if not _fx_enabled():
+		return
+	var glow := _palette_glow()
+	var center := global_position
+	var base_dir := (center - from_pos)
+	if base_dir.length_squared() < 1.0:
+		base_dir = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
+	base_dir = base_dir.normalized()
+	for i in range(9):
+		var a := base_dir.angle() + randf_range(-1.4, 1.4)
+		var vel := Vector2.from_angle(a) * randf_range(70.0, 160.0)
+		var col := Color("#ff6a8a") if i % 3 != 0 else glow.lerp(Color("#ffd166"), 0.5)
+		_spawn_fx_particle(center + Vector2.from_angle(a) * randf_range(3.0, 9.0),
+			vel, randf_range(0.20, 0.38), randf_range(1.2, 2.3), col, "spark", 0.25)
+	# tiny shock arcs around the chassis
+	for i in range(3):
+		var va := randf() * TAU
+		_spawn_fx_particle(center + Vector2(cos(va), sin(va)) * 11.0,
+			Vector2(cos(va), sin(va)) * randf_range(30.0, 70.0), randf_range(0.14, 0.24),
+			randf_range(1.6, 2.6), Color(1.0, 0.55, 0.66, 0.8), "dust", 0.1)
+
+func _spawn_dead_fx() -> void:
+	if not _fx_enabled():
+		return
+	var center := global_position + Vector2(randf_range(-7.0, 7.0), randf_range(-6.0, 5.0))
+	var vel := Vector2(randf_range(-16.0, 16.0), randf_range(-52.0, -18.0))
+	var col := Color("#ff5c8a") if randf() > 0.45 else Color(0.62, 0.58, 0.78, 0.72)
+	_spawn_fx_particle(center, vel, randf_range(0.32, 0.56), randf_range(1.2, 2.3), col, "dust", -0.1)
+
+func _spawn_win_sparkle() -> void:
+	if not _fx_enabled():
+		return
+	var accent := _palette_accent()
+	var glow := _palette_glow()
+	var a := randf() * TAU
+	var r := randf_range(9.0, 17.0)
+	var pos := global_position + Vector2(cos(a), sin(a)) * r
+	var vel := Vector2(cos(a), sin(a)) * randf_range(8.0, 26.0) + Vector2(0, -24.0)
+	var col := glow if randf() > 0.4 else accent.lerp(Color("#ffd166"), 0.55)
+	_spawn_fx_particle(pos, vel, randf_range(0.34, 0.62), randf_range(1.1, 2.0), col, "star", 0.0)
+
+func _update_particles(delta: float) -> void:
+	if _particles.is_empty():
+		return
+	var gvec := Vector2.ZERO
+	if gravity != null:
+		gvec = gravity.gravity_vector()
+	for i in range(_particles.size() - 1, -1, -1):
+		var p: Dictionary = _particles[i]
+		p["life"] = float(p["life"]) - delta
+		if float(p["life"]) <= 0.0:
+			_particles.remove_at(i)
+			continue
+		var v: Vector2 = p["v"]
+		var grav_scale := float(p["grav"])
+		if grav_scale != 0.0:
+			v += gvec * 92.0 * grav_scale * delta
+		v *= pow(0.16, delta) if str(p["kind"]) != "spark" else pow(0.30, delta)
+		p["v"] = v
+		p["p"] = (p["p"] as Vector2) + v * delta
+	queue_redraw()
+
+func _update_danger(delta: float) -> void:
+	_danger_check -= delta
+	if _danger_check <= 0.0:
+		_danger_check = 0.12
+		_danger_target = 0.0
+		var tree := get_tree()
+		if tree != null:
+			for hz in tree.get_nodes_in_group("hazard"):
+				if hz is Node2D and is_instance_valid(hz) and (hz as Node2D).is_inside_tree():
+					if (hz as Node2D).global_position.distance_to(global_position) <= 54.0:
+						_danger_target = 1.0
+						break
+	_danger = move_toward(_danger, _danger_target, delta * 4.5)
+
+func _palette_accent() -> Color:
+	var pal := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
+	return UITheme.col(pal, "accent")
+
+func _palette_glow() -> Color:
+	var pal := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
+	var raw := UITheme.col(pal, "accent2")
+	if raw.g > raw.r * 1.05 and raw.g > raw.b * 1.05 and raw.r < 0.85:
+		raw = raw.lerp(Color("#8ee8ff"), 0.62)
+	return raw.lerp(Color("#ffffff"), 0.18)
 
 # ---------------------------------------------------------------------------
 # Procedural vector art
@@ -346,6 +550,31 @@ func _draw() -> void:
 		var a := 0.25 * float(i + 1) / float(maxi(1, _trail.size()))
 		draw_circle(p, 2.0, Color(accent2.r, accent2.g, accent2.b, a))
 
+	# --- FX particles (dust motes, gravity impulse, damage sparks) ---
+	for part in _particles:
+		var plife := float(part["life"])
+		var pmax := maxf(0.01, float(part["max_life"]))
+		var pk := clampf(plife / pmax, 0.0, 1.0)
+		var pc: Color = part["color"]
+		var pp: Vector2 = to_local(part["p"] as Vector2)
+		var pv: Vector2 = part["v"]
+		var psz := float(part["size"])
+		match str(part["kind"]):
+			"spark":
+				var tail := pp - pv.normalized() * minf(pv.length() * 0.035, 6.0)
+				draw_line(tail, pp, Color(pc.r, pc.g, pc.b, pc.a * pk), maxf(1.0, psz * 1.15), true)
+				draw_circle(pp, maxf(0.6, psz * 0.62), Color(pc.r, pc.g, pc.b, minf(1.0, pk * 1.25)))
+			"dust":
+				draw_circle(pp, psz * (1.25 - 0.35 * pk), Color(pc.r, pc.g, pc.b, pc.a * pk * 0.72))
+			"star":
+				var sa := pc.a * pk
+				var sr := psz * (0.8 + 0.4 * pk)
+				draw_line(pp + Vector2(-sr * 1.8, 0), pp + Vector2(sr * 1.8, 0), Color(pc.r, pc.g, pc.b, sa), 1.2, true)
+				draw_line(pp + Vector2(0, -sr * 1.8), pp + Vector2(0, sr * 1.8), Color(pc.r, pc.g, pc.b, sa), 1.2, true)
+				draw_circle(pp, sr * 0.55, Color(1, 1, 1, sa * 0.9))
+			_:
+				draw_circle(pp, psz * pk, Color(pc.r, pc.g, pc.b, pc.a * pk))
+
 	# blink while invulnerable
 	if invuln > 0.0 and int(invuln * 14.0) % 2 == 0 and state != "hurt":
 		return
@@ -427,10 +656,15 @@ func _draw() -> void:
 	# No body lean rotation: visual_angle stays an exact multiple of 90 degrees so
 	# gravity orientation never reads as an angled/intermediate rotation.
 	var transform_origin := Vector2(shake.x, VISUAL_LIFT + bob + (FOOT_Y * (1.0 - squash)) * VISUAL_SCALE)
+	# tiny settle kick along the new gravity axis (local +Y is down)
+	if _grav_kick > 0.0:
+		var kk := clampf(_grav_kick / GRAVITY_KICK_TIME, 0.0, 1.0)
+		transform_origin.y += sin(kk * PI) * 1.6
 	var transform_scale := Vector2(facing * turn_scale * VISUAL_SCALE * (1.0 + (1.0 - squash) * 0.22), squash * VISUAL_SCALE)
 	draw_set_transform(transform_origin, visual_angle, transform_scale)
 
 	# --- palette / materials ---
+	var dmg_k := clampf(_damage_flash / DAMAGE_FLASH_TIME, 0.0, 1.0) if _damage_flash > 0.0 else 0.0
 	var metal_dark := Color(0.14, 0.13, 0.31).lerp(glow_col, 0.05)
 	var metal_mid := Color(0.31, 0.29, 0.56).lerp(glow_col, 0.07)
 	var metal_light := Color(0.48, 0.45, 0.78).lerp(glow_col, 0.08)
@@ -443,6 +677,16 @@ func _draw() -> void:
 		eye_col = Color("#ff5c8a")
 	elif is_win:
 		eye_col = Color("#7dffcb")
+	elif _danger > 0.02 and not is_shift:
+		eye_col = eye_col.lerp(Color("#ffc266"), 0.66 * _danger)
+	if dmg_k > 0.0:
+		var flash_c := Color(1.0, 0.62, 0.70)
+		metal_dark = metal_dark.lerp(flash_c, 0.26 * dmg_k)
+		metal_mid = metal_mid.lerp(flash_c, 0.34 * dmg_k)
+		metal_light = metal_light.lerp(flash_c, 0.42 * dmg_k)
+		metal_hi = metal_hi.lerp(Color(1, 1, 1), 0.35 * dmg_k)
+		outline = outline.lerp(Color(1.0, 0.80, 0.84), 0.55 * dmg_k)
+		eye_col = Color("#ff8aa0")
 
 	# ground contact shadow / glow (local down is +Y after gravity rotation)
 	if not is_fall:
@@ -614,6 +858,16 @@ func _draw() -> void:
 	_draw_chamfer_rect(head_off + Vector2(0, 0.1), Vector2(15.4, 8.2), 1.6, visor, Color(accent.r, accent.g, accent.b, 0.5), 0.9)
 	# visor inner scanline
 	draw_line(head_off + Vector2(-6.4, 3.0), head_off + Vector2(6.4, 3.0), Color(accent.r, accent.g, accent.b, 0.16), 0.8, true)
+	if _danger > 0.02 and not is_dead and not is_win:
+		# proximity warning: visor warms toward hazard amber with a scanning underline
+		var dk := clampf(_danger, 0.0, 1.0)
+		var warn := Color("#ffb257")
+		draw_rect(Rect2(head_off + Vector2(-7.2, -3.8), Vector2(14.4, 7.4)), Color(warn.r, warn.g, warn.b, 0.10 * dk), true)
+		var scan_x := -6.2 + fposmod(t * 1.8, 1.0) * 12.4
+		draw_line(head_off + Vector2(scan_x - 2.2, 3.4), head_off + Vector2(scan_x + 2.2, 3.4), Color(warn.r, warn.g, warn.b, 0.75 * dk), 1.1, true)
+		# twin brow ticks above the visor
+		draw_line(head_off + Vector2(-8.0, -5.2), head_off + Vector2(-5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, true)
+		draw_line(head_off + Vector2(8.0, -5.2), head_off + Vector2(5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, true)
 
 	# --- eyes / emotions ---
 	var eye_glow := 0.22 if glow_on else 0.0
@@ -652,6 +906,8 @@ func _draw() -> void:
 		var blink_k := 1.0
 		if _blink_left > 0.0:
 			blink_k = 0.16
+		elif _danger > 0.02 and not is_win:
+			blink_k = 1.0 - 0.32 * clampf(_danger, 0.0, 1.0)
 		var eye_h := 6.0 * blink_k
 		var eye_y := -3.0 + (6.0 - eye_h) * 0.5
 		var look_x := 0.45 if state == "idle" or is_walk or is_fall else 0.2
@@ -702,5 +958,8 @@ func _draw() -> void:
 			var p0 := Vector2(cos(sa), sin(sa)) * 13.0
 			var p1 := p0 + Vector2(cos(sa), sin(sa)) * 4.0
 			draw_line(p0, p1, Color(1.0, 0.45, 0.6, 0.75), 1.2, true)
+	if dmg_k > 0.0:
+		draw_circle(Vector2(0, 1), 20.0, Color(1.0, 0.38, 0.5, 0.16 * dmg_k))
+		draw_arc(Vector2(0, 1), 17.0 + (1.0 - dmg_k) * 4.0, 0.0, TAU, 26, Color(1.0, 0.56, 0.66, 0.58 * dmg_k), 2.0, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

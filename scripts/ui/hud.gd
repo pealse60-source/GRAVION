@@ -1,13 +1,15 @@
 class_name HUD
 extends Control
-## Touch HUD: sci-fi glass panels, big thumb controls, gravity compass with cooldown ring.
-## Swipe recognition is a strict state machine: one new touch = at most one gravity change,
-## blocked while gravity is transitioning or cooling down.
+## Touch HUD: modern sci-fi glass panels, segmented integrity cells, gravity compass
+## with charge/cooldown ring, collapsible room mini-map, boss core bar and toasts.
+## Swipe recognition is a strict state machine: one new touch = at most one gravity
+## change, blocked while gravity is transitioning or cooling down.
 
 signal move_changed(axis: float)
 signal swipe_gravity(direction: int)
 signal pause_pressed
 signal hint_pressed
+signal settings_pressed
 
 var level_data: Dictionary = {}
 var palette: Dictionary = {}
@@ -24,8 +26,11 @@ var enabled := true
 
 var _pause_btn: Button
 var _hint_btn: Button
+var _settings_btn: Button
 var _left_rect := Rect2()
 var _right_rect := Rect2()
+var _map_rect := Rect2()
+var _map_toggle_rect := Rect2()
 var _left_active := false
 var _right_active := false
 var _left_touch := -99
@@ -47,6 +52,24 @@ var _pointer_start: Dictionary = {}
 var _mouse_down := false
 var _mouse_press_ms := -100000
 var _last_touch_ms := -100000
+var _last_hp := 3
+var _last_max_hp := 3
+var _hp_flash := 0.0
+var _hp_shake := 0.0
+var _minimap_open := true
+var _toast_queue: Array = []
+var _toast_kind := "info"
+var _toast_total := 2.2
+var _boss_visible := false
+var _boss_name_ru := ""
+var _boss_name_en := ""
+var _boss_total := 0
+var _boss_left := 0
+var _boss_phase := 1
+var _boss_max_phases := 3
+var _boss_flash := 0.0
+var _boss_phase_flash := 0.0
+var _boss_defeated := false
 
 func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityController, p_robot: Robot) -> void:
 	level_data = p_level
@@ -59,66 +82,89 @@ func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityControl
 	var pal_c := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
 	var p_accent := UITheme.col(pal_c, "accent")
 	var p_accent2 := UITheme.col(pal_c, "accent2")
-	var pb := NeonButton.new()
-	pb.label_text = "II"
-	pb.variant = "glass"
-	pb.accent = p_accent
-	pb.accent2 = p_accent2
-	pb.font_size = 20
-	pb.mouse_filter = Control.MOUSE_FILTER_STOP
-	pb.focus_mode = Control.FOCUS_NONE
-	pb.pressed.connect(func() -> void: pause_pressed.emit())
-	_pause_btn = pb
-	add_child(_pause_btn)
-	_pause_btn.focus_mode = Control.FOCUS_NONE
-	var hb := NeonButton.new()
-	hb.label_text = "?"
-	hb.variant = "glass"
-	hb.accent = p_accent
-	hb.accent2 = p_accent2
-	hb.font_size = 22
-	hb.mouse_filter = Control.MOUSE_FILTER_STOP
-	hb.focus_mode = Control.FOCUS_NONE
-	hb.pressed.connect(func() -> void: hint_pressed.emit())
-	_hint_btn = hb
-	add_child(_hint_btn)
-	_hint_btn.focus_mode = Control.FOCUS_NONE
+	_pause_btn = _make_hud_button("II", 20, p_accent, p_accent2)
+	(_pause_btn as NeonButton).pressed.connect(func() -> void: pause_pressed.emit())
+	_hint_btn = _make_hud_button("?", 22, p_accent, p_accent2)
+	(_hint_btn as NeonButton).pressed.connect(func() -> void: hint_pressed.emit())
+	_settings_btn = _make_hud_button("≡", 24, p_accent, p_accent2)
+	(_settings_btn as NeonButton).pressed.connect(func() -> void: settings_pressed.emit())
 	collectibles_total = level_data.get("collectibles", []).size()
+	if robot != null:
+		_last_hp = robot.hp
+		_last_max_hp = robot.max_hp
+		if not robot.hp_changed.is_connected(_on_robot_hp_changed):
+			robot.hp_changed.connect(_on_robot_hp_changed)
+	if not GameState.settings_changed.is_connected(_on_settings_changed):
+		GameState.settings_changed.connect(_on_settings_changed)
 	_layout()
-	get_viewport().size_changed.connect(_layout)
+	if not get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.connect(_layout)
 
-func _style_hud_button(btn: Button) -> void:
-	var accent := UITheme.col(palette if not palette.is_empty() else UITheme.WORLD_DEFAULT, "accent")
-	var accent2 := UITheme.col(palette if not palette.is_empty() else UITheme.WORLD_DEFAULT, "accent2")
-	var bg := Color(0.05, 0.07, 0.20, 0.78)
-	btn.add_theme_stylebox_override("normal", UITheme.style(bg, Color(accent.r, accent.g, accent.b, 0.7), 18, 2))
-	btn.add_theme_stylebox_override("hover", UITheme.style(Color(0.09, 0.12, 0.32, 0.92), accent2, 18, 2))
-	btn.add_theme_stylebox_override("pressed", UITheme.style(Color(0.16, 0.14, 0.42, 0.95), accent2, 18, 3))
-	btn.add_theme_stylebox_override("disabled", UITheme.style(Color(0.05, 0.06, 0.14, 0.5), Color(0.4, 0.45, 0.65, 0.4), 18, 1))
-	btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	btn.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0, 0.95))
-	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_pressed_color", Color("#ffffff"))
-	btn.add_theme_color_override("font_disabled_color", Color(0.5, 0.55, 0.72, 0.7))
-	btn.add_theme_font_size_override("font_size", 20)
+func _make_hud_button(label: String, fs: int, accent: Color, accent2: Color) -> NeonButton:
+	var btn := NeonButton.new()
+	btn.label_text = label
+	btn.variant = "glass"
+	btn.accent = accent
+	btn.accent2 = accent2
+	btn.font_size = fs
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.show_chevron = false
+	add_child(btn)
+	return btn
+
+func _on_settings_changed() -> void:
+	_layout()
+
+func _on_robot_hp_changed(hp: int, max_hp: int) -> void:
+	if hp < _last_hp or max_hp < _last_max_hp:
+		_hp_flash = 0.42
+		_hp_shake = 0.42
+	_last_hp = hp
+	_last_max_hp = max_hp
+	queue_redraw()
+
+func _hud_scale() -> float:
+	return clampf(float(GameState.settings.get("hud_scale", 1.05)), 0.75, 1.5)
 
 func _layout() -> void:
 	if _pause_btn == null:
 		return
 	var vp := get_viewport_rect().size
-	var s := clampf(float(GameState.settings.get("hud_scale", 1.05)), 0.75, 1.5)
-	var bsz := Vector2(62, 62) * s
+	if vp.x < 10.0 or vp.y < 10.0:
+		return
+	var s := _hud_scale()
+	var bsz_px := clampf(62.0 * s, 46.0, minf(92.0, vp.y * 0.15))
+	var bsz := Vector2(bsz_px, bsz_px)
+	var gap := 10.0 * s
+	var margin := 16.0 * s
+	var top := 14.0 * s
 	_pause_btn.size = bsz
-	_pause_btn.position = Vector2(vp.x - bsz.x - 18 * s, 16 * s)
-	_pause_btn.add_theme_font_size_override("font_size", int(19 * s))
+	_pause_btn.position = Vector2(vp.x - bsz.x - margin, top)
+	_pause_btn.add_theme_font_size_override("font_size", int(20.0 * s))
 	if _pause_btn is NeonButton:
-		(_pause_btn as NeonButton).font_size = int(19 * s)
+		(_pause_btn as NeonButton).font_size = int(clampf(20.0 * s, 14.0, 30.0))
 	_hint_btn.size = bsz
-	_hint_btn.position = Vector2(vp.x - bsz.x * 2.0 - 28 * s, 16 * s)
-	_hint_btn.add_theme_font_size_override("font_size", int(22 * s))
+	_hint_btn.position = Vector2(_pause_btn.position.x - bsz.x - gap, top)
+	_hint_btn.add_theme_font_size_override("font_size", int(22.0 * s))
 	if _hint_btn is NeonButton:
-		(_hint_btn as NeonButton).font_size = int(22 * s)
+		(_hint_btn as NeonButton).font_size = int(clampf(22.0 * s, 15.0, 32.0))
+	_settings_btn.size = bsz
+	_settings_btn.position = Vector2(_hint_btn.position.x - bsz.x - gap, top)
+	_settings_btn.add_theme_font_size_override("font_size", int(24.0 * s))
+	if _settings_btn is NeonButton:
+		(_settings_btn as NeonButton).font_size = int(clampf(24.0 * s, 16.0, 34.0))
+	# Keep all three buttons on-screen on narrow aspect ratios.
+	if _settings_btn.position.x < 8.0:
+		var shift := 8.0 - _settings_btn.position.x
+		_settings_btn.position.x += shift
+		_hint_btn.position.x += shift
+		_pause_btn.position.x += shift
 	_hint_btn.visible = not bool(GameState.settings.get("hide_optional", false))
+	if _hint_btn.visible:
+		_settings_btn.position.x = _hint_btn.position.x - bsz.x - gap
+		if _settings_btn.position.x < 8.0:
+			_settings_btn.position.x = 8.0
 	_update_arrow_rects()
 	queue_redraw()
 
@@ -126,7 +172,7 @@ func _update_arrow_rects() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x < 10.0 or vp.y < 10.0:
 		return
-	var s := clampf(float(GameState.settings.get("hud_scale", 1.05)), 0.75, 1.5)
+	var s := _hud_scale()
 	# Default: large thumb-friendly pads (~140 px on a 720p landscape screen).
 	var a := clampf(98.0 * float(GameState.settings.get("arrows_size", 1.2)) * float(GameState.settings.get("button_size", 1.15)) * s, 62.0, 176.0)
 	a = minf(a, minf(vp.x * 0.30, vp.y * 0.34))
@@ -154,9 +200,10 @@ func _process(delta: float) -> void:
 	if not enabled:
 		release_input()
 	if toast_time > 0.0:
-		toast_time -= delta
+		toast_time = maxf(0.0, toast_time - delta)
 		if toast_time <= 0.0:
 			toast_text = ""
+			_next_toast()
 	if _swipe_flash > 0.0:
 		_swipe_flash = maxf(0.0, _swipe_flash - delta)
 	if _gravity_pulse > 0.0:
@@ -165,20 +212,41 @@ func _process(delta: float) -> void:
 		_hint_panel_time -= delta
 		if _hint_panel_time <= 0.0:
 			hint_visible = false
+	if _hp_flash > 0.0:
+		_hp_flash = maxf(0.0, _hp_flash - delta)
+	if _hp_shake > 0.0:
+		_hp_shake = maxf(0.0, _hp_shake - delta)
+	if _boss_flash > 0.0:
+		_boss_flash = maxf(0.0, _boss_flash - delta)
+	if _boss_phase_flash > 0.0:
+		_boss_phase_flash = maxf(0.0, _boss_phase_flash - delta)
 	# A gravity shift (even one initiated by a boss) locks horizontal input for its transition.
 	if enabled and gravity_ctrl != null and gravity_ctrl.transitioning and (_left_active or _right_active):
 		_cancel_move_inputs()
 	queue_redraw()
 
-func show_toast(text: String, duration := 2.2) -> void:
-	toast_text = text
-	toast_time = duration
+func show_toast(text: String, duration := 2.2, kind := "info") -> void:
+	if text == "":
+		return
+	_toast_queue.append({"text": text, "duration": maxf(0.3, duration), "kind": kind})
+	if toast_time <= 0.0 and toast_text == "":
+		_next_toast()
+
+func _next_toast() -> void:
+	if _toast_queue.is_empty():
+		toast_text = ""
+		toast_time = 0.0
+		return
+	var item: Dictionary = _toast_queue.pop_front()
+	toast_text = str(item.get("text", ""))
+	toast_time = float(item.get("duration", 2.2))
+	_toast_total = maxf(0.3, toast_time)
+	_toast_kind = str(item.get("kind", "info"))
 
 func show_hint() -> void:
 	hint_visible = true
 	_hint_panel_time = 5.5
-	toast_text = GameState.txt("Подсказка открыта", "Hint shown")
-	toast_time = 1.6
+	show_toast(GameState.txt("Подсказка открыта", "Hint shown"), 1.6, "info")
 
 func set_trial_text(text: String) -> void:
 	trial_text = text
@@ -187,6 +255,34 @@ func notify_gravity_shift(dir: Vector2) -> void:
 	_gravity_pulse = 0.22
 	_gravity_pulse_dir = dir
 	_swipe_flash = 0.22
+
+func setup_boss(data: Dictionary, cores_total: int, phase: int, max_phases: int) -> void:
+	_boss_visible = true
+	_boss_name_ru = str(data.get("name_ru", "Страж"))
+	_boss_name_en = str(data.get("name_en", "Guardian"))
+	_boss_total = maxi(1, cores_total)
+	_boss_left = _boss_total
+	_boss_phase = clampi(phase, 1, maxi(1, max_phases))
+	_boss_max_phases = maxi(1, max_phases)
+	_boss_defeated = false
+	_boss_flash = 0.0
+	_boss_phase_flash = 0.0
+	queue_redraw()
+
+func update_boss(left: int, phase: int) -> void:
+	if not _boss_visible:
+		return
+	left = clampi(left, 0, _boss_total)
+	if left < _boss_left:
+		_boss_flash = 0.38
+	if phase > _boss_phase:
+		_boss_phase_flash = 0.55
+		_boss_flash = maxf(_boss_flash, 0.42)
+	_boss_left = left
+	_boss_phase = clampi(phase, 1, _boss_max_phases)
+	if left <= 0:
+		_boss_defeated = true
+	queue_redraw()
 
 func _swipe_area_rect() -> Rect2:
 	var vp := get_viewport_rect().size
@@ -208,10 +304,9 @@ func _notification(what: int) -> void:
 		release_input()
 
 func _is_over_button(pos: Vector2) -> bool:
-	if _pause_btn != null and is_instance_valid(_pause_btn) and _pause_btn.visible and _pause_btn.get_global_rect().has_point(pos):
-		return true
-	if _hint_btn != null and is_instance_valid(_hint_btn) and _hint_btn.visible and _hint_btn.get_global_rect().has_point(pos):
-		return true
+	for b in [_pause_btn, _hint_btn, _settings_btn]:
+		if b != null and is_instance_valid(b) and b.visible and b.get_global_rect().has_point(pos):
+			return true
 	return false
 
 func _input_locked() -> bool:
@@ -269,9 +364,15 @@ func _pointer_down(index: int, pos: Vector2, now: int) -> bool:
 	if _pointers.has(index):
 		_pointer_up(index)
 	_update_arrow_rects()
-	# Buttons keep GUI priority: pass touches/mouse over pause/hint through untouched.
+	# Buttons keep GUI priority: pass touches/mouse over pause/hint/settings through untouched.
 	if _is_over_button(pos):
 		return false
+	# Collapsible mini-map toggle (top-left info panel) consumes the tap.
+	if _map_toggle_rect.size.x > 1.0 and _map_toggle_rect.has_point(pos):
+		_minimap_open = not _minimap_open
+		Audio.play_sfx("sfx_button", 1.1)
+		queue_redraw()
+		return true
 	# Some Android setups deliver a mouse press first and the ScreenTouch right after
 	# for the same finger: migrate the active pointer instead of double-handling it.
 	if index >= 0 and _pointers.has(-1) and now - _mouse_press_ms <= 450:
@@ -447,107 +548,354 @@ func _emit_move() -> void:
 	move_changed.emit(axis)
 
 # ---------------------------------------------------------------------------
-# Drawing
+# Drawing helpers
+# ---------------------------------------------------------------------------
+
+func _clip_to_width(txt: String, width: float, fsize: float) -> String:
+	if txt == "" or width <= 4.0:
+		return ""
+	var char_w := maxf(4.0, fsize * 0.56)
+	var max_chars := maxi(1, int(width / char_w))
+	if txt.length() <= max_chars:
+		return txt
+	if max_chars <= 1:
+		return "…"
+	return txt.substr(0, max_chars - 1) + "…"
+
+func _draw_chamfer(rect: Rect2, cut: float, fill: Color, border: Color, bw := 1.4) -> void:
+	var c := minf(cut, minf(rect.size.x, rect.size.y) * 0.45)
+	var x0 := rect.position.x
+	var y0 := rect.position.y
+	var x1 := rect.end.x
+	var y1 := rect.end.y
+	var pts := PackedVector2Array([
+		Vector2(x0 + c, y0), Vector2(x1 - c, y0), Vector2(x1, y0 + c), Vector2(x1, y1 - c),
+		Vector2(x1 - c, y1), Vector2(x0 + c, y1), Vector2(x0, y1 - c), Vector2(x0, y0 + c)
+	])
+	draw_colored_polygon(pts, fill)
+	if bw > 0.0:
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, border, bw, true)
+
+func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, pulse: float, damaged: bool) -> void:
+	# compact chassis/shield emblem with glowing core diamond and two eyes
+	var body_col := Color(0.10, 0.13, 0.30, 0.96)
+	var border := Color(accent2.r, accent2.g, accent2.b, 0.72)
+	if damaged:
+		body_col = Color(0.20, 0.08, 0.18, 0.96)
+		border = Color(1.0, 0.38, 0.5, 0.86)
+	_draw_chamfer(Rect2(center - Vector2(r, r * 0.84), Vector2(r * 2.0, r * 1.68)), r * 0.34, body_col, border, 1.5)
+	# small ears
+	for side in [-1.0, 1.0]:
+		var sf: float = float(side)
+		draw_circle(center + Vector2(sf * r * 1.03, -r * 0.08), r * 0.22, border)
+		draw_circle(center + Vector2(sf * r * 1.03, -r * 0.08), r * 0.10, accent2)
+	# visor band + eyes
+	draw_rect(Rect2(center + Vector2(-r * 0.62, -r * 0.48), Vector2(r * 1.24, r * 0.52)), Color(0.03, 0.05, 0.14, 0.95), true)
+	for side in [-1.0, 1.0]:
+		var sf2: float = float(side)
+		draw_rect(Rect2(center + Vector2(sf2 * r * 0.34 - r * 0.11, -r * 0.38), Vector2(r * 0.22, r * 0.32)), Color(accent2.r, accent2.g, accent2.b, 0.92), true)
+	# chest core diamond
+	var core_c := center + Vector2(0, r * 0.34)
+	var glow_a := 0.20 + 0.16 * pulse
+	draw_circle(core_c, r * 0.42, Color(accent2.r, accent2.g, accent2.b, glow_a))
+	var core_col := accent2 if not damaged else Color("#ff6a8a")
+	draw_colored_polygon(PackedVector2Array([
+		core_c + Vector2(0, -r * 0.30), core_c + Vector2(r * 0.24, 0),
+		core_c + Vector2(0, r * 0.30), core_c + Vector2(-r * 0.24, 0)
+	]), Color(core_col.r, core_col.g, core_col.b, 0.72 + 0.25 * pulse))
+	draw_circle(core_c, r * 0.10, Color(1, 1, 1, 0.78))
+
+func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: float) -> void:
+	draw_rect(map_rect, Color(0.02, 0.03, 0.10, 0.84 * maxf(opacity, 0.7)), true)
+	draw_rect(map_rect, Color(accent2.r, accent2.g, accent2.b, 0.46), false, 1.4)
+	for i in range(1, 4):
+		draw_line(Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.position.y),
+			Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.end.y), Color(1, 1, 1, 0.055), 1.0, true)
+	for i in range(1, 3):
+		draw_line(Vector2(map_rect.position.x, map_rect.position.y + map_rect.size.y * float(i) / 3.0),
+			Vector2(map_rect.end.x, map_rect.position.y + map_rect.size.y * float(i) / 3.0), Color(1, 1, 1, 0.055), 1.0, true)
+	var grid: Array = level_data.get("grid", [])
+	if not grid.is_empty():
+		var rows := grid.size()
+		var cols := 32
+		var first_row = grid[0]
+		if first_row is String:
+			cols = maxi(1, (first_row as String).length())
+		var pad := 4.0
+		var cw := (map_rect.size.x - pad * 2.0) / float(cols)
+		var ch := (map_rect.size.y - pad * 2.0) / float(maxi(1, rows))
+		for ry in range(rows):
+			var row_str := str(grid[ry])
+			for cx in range(mini(cols, row_str.length())):
+				var cell := row_str.substr(cx, 1)
+				if cell == "." or cell == " ":
+					continue
+				var pos := Vector2(map_rect.position.x + pad + float(cx) * cw, map_rect.position.y + pad + float(ry) * ch)
+				if cell == "#":
+					draw_rect(Rect2(pos, Vector2(maxf(1.0, cw + 0.4), maxf(1.0, ch + 0.4))), Color(accent2.r, accent2.g, accent2.b, 0.24), true)
+				else:
+					draw_rect(Rect2(pos, Vector2(maxf(1.2, cw), maxf(1.2, ch))), Color(accent.r, accent.g, accent.b, 0.55), true)
+		# exit marker from grid / level data
+		var ex: Dictionary = level_data.get("exit", {})
+		if ex.has("x") and ex.has("y") and cols > 0 and rows > 0:
+			var ep := map_rect.position + Vector2(pad + (clampf(float(ex["x"]) + 0.5, 0.0, float(cols)) / float(cols)) * (map_rect.size.x - pad * 2.0),
+				pad + (clampf(float(ex["y"]) + 0.5, 0.0, float(rows)) / float(rows)) * (map_rect.size.y - pad * 2.0))
+			draw_circle(ep, maxf(2.5, map_rect.size.y * 0.055), Color(accent2.r, accent2.g, accent2.b, 0.95))
+			draw_arc(ep, maxf(4.5, map_rect.size.y * 0.09), 0.0, TAU, 12, Color(accent2.r, accent2.g, accent2.b, 0.45), 1.2, true)
+	if robot != null and robot.get_parent() is Room:
+		var room_node := robot.get_parent() as Room
+		if room_node != null and room_node.grid.size() > 0:
+			var rows2 := room_node.grid.size()
+			var cols2 := 32
+			var fr = room_node.grid[0]
+			if fr is String:
+				cols2 = maxi(1, (fr as String).length())
+			var dcell := room_node.cell_to_world(0, 0)
+			var rpos := robot.position
+			var rx := clampf((rpos.x / maxf(1.0, float(cols2) * Room.TILE)), 0.0, 1.0)
+			var ry2 := clampf((rpos.y / maxf(1.0, float(rows2) * Room.TILE)), 0.0, 1.0)
+			var rp := map_rect.position + Vector2(4.0 + rx * (map_rect.size.x - 8.0), 4.0 + ry2 * (map_rect.size.y - 8.0))
+			var blink := 0.75 + 0.25 * sin(_t * 7.0)
+			draw_circle(rp, maxf(3.2, map_rect.size.y * 0.07), Color(1, 1, 1, 0.95 * blink))
+			draw_arc(rp, maxf(5.6, map_rect.size.y * 0.12), 0.0, TAU, 14, Color(1, 1, 1, 0.36), 1.2, true)
+
+func _draw_map_chevron(c: Vector2, r: float, open: bool, accent2: Color) -> void:
+	draw_circle(c, r, Color(0.05, 0.08, 0.22, 0.86))
+	draw_arc(c, r, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.62), 1.3, true)
+	var d := 0.36 if open else -0.36
+	draw_polyline(PackedVector2Array([
+		c + Vector2(-r * 0.40, -r * d), c + Vector2(0, r * d), c + Vector2(r * 0.40, -r * d)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.92), 1.8, true)
+
+# ---------------------------------------------------------------------------
+# Main HUD draw
 # ---------------------------------------------------------------------------
 
 func _draw() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x < 10.0 or vp.y < 10.0:
 		return
-	var s := clampf(float(GameState.settings.get("hud_scale", 1.05)), 0.75, 1.5)
+	var s := _hud_scale()
 	var opacity := clampf(float(GameState.settings.get("button_opacity", 0.85)), 0.3, 1.0)
 	var palette_c := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
 	var accent := UITheme.col(palette_c, "accent")
 	var accent2 := UITheme.col(palette_c, "accent2")
 	var text_col := UITheme.TEXT_WHITE
 	var font := ThemeDB.fallback_font
-	var fs := int(16 * s)
 	var hide_optional := bool(GameState.settings.get("hide_optional", false))
-
-	# --- top-left info panel ---
-	var panel_w := (336.0 if not hide_optional else 226.0) * s
-	var panel_h := 98.0 * s
-	var panel_rect := Rect2(16 * s, 14 * s, panel_w, panel_h)
-	var panel_bg := Color(0.045, 0.06, 0.17, 0.78 * maxf(opacity, 0.72))
-	draw_style_box(UITheme.style(panel_bg, Color(accent.r, accent.g, accent.b, 0.62), 16, 2), panel_rect)
-	# glass bevel + neon corner bracket
-	draw_line(panel_rect.position + Vector2(14, 2), panel_rect.position + Vector2(panel_w - 14, 2), Color(1, 1, 1, 0.16), 1.5, true)
-	draw_line(panel_rect.position + Vector2(2, 10), panel_rect.position + Vector2(2, panel_h - 10), Color(accent2.r, accent2.g, accent2.b, 0.32), 2.0, true)
-	draw_polyline(PackedVector2Array([
-		panel_rect.position + Vector2(panel_w - 22, 2), panel_rect.position + Vector2(panel_w - 2, 2),
-		panel_rect.position + Vector2(panel_w - 2, panel_h - 18)
-	]), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.8, true)
-	var hp := robot.hp if robot != null else 3
-	var max_hp := robot.max_hp if robot != null else 3
-	var heart_r := 11.0 * s
-	for i in range(max_hp):
-		_draw_heart(Vector2(panel_rect.position.x + 26 * s + i * 30 * s, panel_rect.position.y + 32 * s), heart_r, i < hp, Color("#ff6aa8") if i < hp else Color(1, 1, 1, 0.18))
-	# collectible diamond + counter
-	var cpos := Vector2(panel_rect.position.x + 34 * s + max_hp * 30 * s, panel_rect.position.y + 31 * s)
-	_draw_diamond(cpos, 9.5 * s, accent2)
-	var count_txt := "%d / %d" % [collectibles_found, collectibles_total] if collectibles_total > 0 else "0 / 0"
-	draw_string(font, cpos + Vector2(17 * s, 6 * s), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, text_col)
-	# level name
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
-	var level_name := str(level_data.get("name_ru" if is_ru else "name_en", "GRAVION"))
-	if level_name.length() > 20:
-		level_name = level_name.substr(0, 19) + "…"
-	draw_string(font, Vector2(panel_rect.position.x + 18 * s, panel_rect.position.y + 64 * s), level_name, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15 * s), Color(0.9, 0.94, 1.0, 0.92))
-	var cols_line := GameState.txt("Собрано: %d / %d" % [collectibles_found, collectibles_total], "Collected: %d / %d" % [collectibles_found, collectibles_total])
-	draw_string(font, Vector2(panel_rect.position.x + 18 * s, panel_rect.position.y + 84 * s), cols_line, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * s), Color(0.7, 0.78, 0.96, 0.82))
-	# minimap (optional)
-	if not hide_optional:
-		var mm := Rect2(panel_rect.position.x + panel_w - 104 * s, panel_rect.position.y + 14 * s, 88 * s, 58 * s)
-		draw_rect(mm, Color(0.02, 0.03, 0.10, 0.7), true)
-		draw_rect(mm, Color(accent2.r, accent2.g, accent2.b, 0.42), false, 1.4)
-		for i in range(1, 8):
-			draw_line(Vector2(mm.position.x + mm.size.x * i / 8.0, mm.position.y), Vector2(mm.position.x + mm.size.x * i / 8.0, mm.end.y), Color(1, 1, 1, 0.07), 1.0, true)
-			draw_line(Vector2(mm.position.x, mm.position.y + mm.size.y * i / 6.0), Vector2(mm.end.x, mm.position.y + mm.size.y * i / 6.0), Color(1, 1, 1, 0.07), 1.0, true)
-		if robot != null:
-			var ex: Dictionary = level_data.get("exit", {})
-			if ex.has("x"):
-				var ep := mm.position + Vector2(clampf(float(ex["x"]) / 31.0, 0.0, 1.0) * mm.size.x, clampf(float(ex["y"]) / 17.0, 0.0, 1.0) * mm.size.y)
-				draw_circle(ep, 2.8 * s, Color(accent2.r, accent2.g, accent2.b, 0.95))
-			if robot.get_parent() is Room:
-				var rp := mm.position + Vector2(clampf((robot.position.x / (32.0 * 36.0)), 0.0, 1.0) * mm.size.x, clampf((robot.position.y / (18.0 * 36.0)), 0.0, 1.0) * mm.size.y)
-				draw_circle(rp, 3.3 * s, Color("#ffffff"))
-		draw_string(font, Vector2(mm.position.x, mm.end.y + 12 * s), GameState.txt("КАРТА", "MAP"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(10 * s), Color(accent2.r, accent2.g, accent2.b, 0.7))
+	var dmg_k := clampf(_hp_flash / 0.42, 0.0, 1.0)
+	var shake_k := clampf(_hp_shake / 0.42, 0.0, 1.0)
+	var glass_a := maxf(opacity, 0.72)
 
-	# --- top center: gravity compass with cooldown/charge ring + timer ---
+	# ================= top-left: info / integrity / collectibles panel =================
+	var show_map := not hide_optional and _minimap_open
+	var panel_w := (404.0 if show_map else 286.0) * s
+	panel_w = minf(panel_w, vp.x * 0.43)
+	var panel_h := 114.0 * s
+	panel_h = minf(panel_h, vp.y * 0.28)
+	var panel_rect := Rect2(16.0 * s, 12.0 * s, panel_w, panel_h)
+	var panel_bg := Color(0.035, 0.050, 0.140, 0.82 * glass_a)
+	var panel_border := Color(accent.r, accent.g, accent.b, 0.62)
+	if dmg_k > 0.0:
+		panel_bg = panel_bg.lerp(Color(0.34, 0.06, 0.15, 0.88), 0.55 * dmg_k)
+		panel_border = panel_border.lerp(Color(1.0, 0.38, 0.5, 0.95), 0.8 * dmg_k)
+	draw_style_box(UITheme.style(panel_bg, panel_border, int(18.0 * s), 2), panel_rect)
+	# glass sheen + neon accent line + corner bracket
+	draw_line(panel_rect.position + Vector2(16.0 * s, 2.0 * s), panel_rect.position + Vector2(panel_w - 16.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, true)
+	draw_line(panel_rect.position + Vector2(2.0 * s, 12.0 * s), panel_rect.position + Vector2(2.0 * s, panel_h - 12.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.46), 2.4, true)
+	draw_polyline(PackedVector2Array([
+		panel_rect.position + Vector2(panel_w - 24.0 * s, 2.0 * s), panel_rect.position + Vector2(panel_w - 2.0 * s, 2.0 * s),
+		panel_rect.position + Vector2(panel_w - 2.0 * s, 20.0 * s)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.8, true)
+
+	# --- header: level number chip, name, world label ---
+	var lvl_type := str(level_data.get("type", "normal"))
+	var lvl_index := int(level_data.get("index", 0))
+	var chip_txt := "#%02d" % lvl_index if lvl_type == "normal" else ("S%02d" % lvl_index if lvl_type == "secret" else "T%02d" % lvl_index)
+	var chip_fs := int(clampf(11.0 * s, 9.0, 16.0))
+	var chip_w := maxf(42.0 * s, float(chip_txt.length()) * float(chip_fs) * 0.64 + 14.0 * s)
+	var chip_rect := Rect2(panel_rect.position.x + 14.0 * s, panel_rect.position.y + 11.0 * s, chip_w, 21.0 * s)
+	draw_style_box(UITheme.style(Color(accent.r, accent.g, accent.b, 0.30), Color(accent2.r, accent2.g, accent2.b, 0.72), int(7.0 * s), 1), chip_rect)
+	draw_string(font, Vector2(chip_rect.position.x, chip_rect.position.y + 15.0 * s), chip_txt, HORIZONTAL_ALIGNMENT_CENTER, chip_w, chip_fs, Color(0.95, 0.98, 1.0, 0.98))
+
+	var name_x := chip_rect.end.x + 8.0 * s
+	var map_w := 94.0 * s
+	var map_h := 54.0 * s
+	var map_x := panel_rect.end.x - map_w - 10.0 * s
+	var map_y := panel_rect.position.y + 11.0 * s
+	_map_rect = Rect2(map_x, map_y, map_w, map_h) if show_map else Rect2()
+	var header_right := (map_x - 8.0 * s) if show_map else (panel_rect.end.x - 12.0 * s)
+	var name_max_w := maxf(40.0, header_right - name_x)
+	var name_fs := int(clampf(15.0 * s, 12.0, 24.0))
+	var level_name := str(level_data.get("name_ru" if is_ru else "name_en", "GRAVION"))
+	level_name = _clip_to_width(level_name, name_max_w, float(name_fs))
+	draw_string(font, Vector2(name_x, panel_rect.position.y + 27.0 * s), level_name, HORIZONTAL_ALIGNMENT_LEFT, name_max_w, name_fs, Color(0.94, 0.97, 1.0, 0.98))
+	var world_idx := int(level_data.get("world", 1))
+	var world_name := ""
+	var wd: Array = GameState.world_data
+	if world_idx >= 1 and world_idx <= wd.size():
+		world_name = str(wd[world_idx - 1].get("name_ru" if is_ru else "name_en", ""))
+	var world_txt := GameState.txt("МИР %d" % world_idx, "WORLD %d" % world_idx)
+	if world_name != "":
+		world_txt += "  ·  " + world_name
+	world_txt = _clip_to_width(world_txt, name_max_w, float(int(clampf(10.5 * s, 9.0, 15.0))))
+	draw_string(font, Vector2(name_x, panel_rect.position.y + 43.0 * s), world_txt, HORIZONTAL_ALIGNMENT_LEFT, name_max_w, int(clampf(10.5 * s, 9.0, 15.0)), Color(accent2.r, accent2.g, accent2.b, 0.78))
+
+	# --- collapsible minimap + chevron toggle ---
+	if show_map:
+		_draw_minimap(_map_rect, accent, accent2, opacity)
+		_map_toggle_rect = Rect2(_map_rect.end.x - 12.0 * s, _map_rect.position.y - 4.0 * s, 24.0 * s, 24.0 * s)
+	else:
+		_map_toggle_rect = Rect2(panel_rect.end.x - 30.0 * s, panel_rect.position.y + 6.0 * s, 24.0 * s, 24.0 * s)
+	if not hide_optional:
+		_draw_map_chevron(_map_toggle_rect.position + _map_toggle_rect.size * 0.5, 10.5 * s, _minimap_open, accent2)
+
+	# --- segmented integrity cells with core/body icon ---
+	var max_hp := 3
+	var hp_val := 3
+	if robot != null:
+		max_hp = clampi(robot.max_hp, 1, 5)
+		hp_val = clampi(robot.hp, 0, max_hp)
+	var seg_count := clampi(max_hp, 3, 5)
+	var hp_row_x := panel_rect.position.x + 54.0 * s + (sin(_t * 74.0) * 3.2 * s * shake_k)
+	var hp_row_y := panel_rect.position.y + 72.0 * s + (cos(_t * 61.0) * 2.2 * s * shake_k)
+	var icon_c := Vector2(panel_rect.position.x + 29.0 * s + (sin(_t * 74.0) * 2.4 * s * shake_k), panel_rect.position.y + 78.0 * s + (cos(_t * 61.0) * 2.0 * s * shake_k))
+	var icon_pulse := 0.5 + 0.5 * sin(_t * 3.2)
+	_draw_core_icon(icon_c, 15.0 * s, accent, accent2, icon_pulse, hp_val <= 1)
+	var integ_label := GameState.txt("ЦЕЛОСТНОСТЬ КОРПУСА", "HULL INTEGRITY")
+	draw_string(font, Vector2(hp_row_x, panel_rect.position.y + 62.0 * s), integ_label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(9.5 * s, 8.0, 14.0)), Color(0.72, 0.82, 1.0, 0.80))
+	var seg_gap := 5.0 * s
+	var seg_avail := panel_rect.end.x - 12.0 * s - hp_row_x
+	var seg_w := clampf((seg_avail - seg_gap * float(seg_count - 1)) / float(seg_count), 14.0 * s, 54.0 * s)
+	var seg_h := 17.0 * s
+	for i in range(seg_count):
+		var sr := Rect2(hp_row_x + float(i) * (seg_w + seg_gap), hp_row_y, seg_w, seg_h)
+		var filled := i < hp_val
+		var seg_fill := Color(0.07, 0.09, 0.22, 0.82)
+		var seg_border := Color(0.42, 0.52, 0.78, 0.38)
+		if filled:
+			if hp_val <= 1:
+				seg_fill = Color(1.0, 0.25, 0.40, 0.90).lerp(Color(1.0, 0.42, 0.55, 0.95), 0.25 * icon_pulse)
+				seg_border = Color(1.0, 0.65, 0.74, 0.95)
+			elif hp_val == 2:
+				seg_fill = Color(accent.r, accent.g, accent.b, 0.88).lerp(Color(accent2.r, accent2.g, accent2.b, 0.92), 0.22 * icon_pulse)
+				seg_border = Color(accent2.r, accent2.g, accent2.b, 0.86)
+			else:
+				seg_fill = Color(accent2.r, accent2.g, accent2.b, 0.82).lerp(Color(accent.r, accent.g, accent.b, 0.86), 0.30 * icon_pulse)
+				seg_border = Color(accent2.r, accent2.g, accent2.b, 0.92)
+			if _hp_flash > 0.0:
+				seg_fill = seg_fill.lerp(Color(1, 1, 1, 0.96), 0.5 * dmg_k)
+				seg_border = seg_border.lerp(Color(1.0, 0.82, 0.86, 1.0), 0.7 * dmg_k)
+		_draw_chamfer(sr, 4.5 * s, seg_fill, seg_border, 1.5)
+		if filled:
+			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + 3.0 * s), Vector2(sr.end.x - 5.0 * s, sr.position.y + 3.0 * s), Color(1, 1, 1, 0.34), 1.4, true)
+			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 5.5 * s), Vector2(sr.position.x + 4.0 * s, sr.end.y - 4.0 * s), Color(1, 1, 1, 0.22), 1.5, true)
+		else:
+			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + sr.size.y * 0.5), Vector2(sr.end.x - 5.0 * s, sr.position.y + sr.size.y * 0.5), Color(0.45, 0.55, 0.78, 0.24), 1.2, true)
+	# hp number tiny label at the right end of row
+	var hp_txt := "%d/%d" % [hp_val, max_hp]
+	draw_string(font, Vector2(panel_rect.end.x - 44.0 * s, panel_rect.position.y + 64.0 * s), hp_txt, HORIZONTAL_ALIGNMENT_RIGHT, 34.0 * s, int(clampf(10.0 * s, 8.0, 14.0)), Color(0.88, 0.94, 1.0, 0.84) if hp_val > 1 else Color(1.0, 0.55, 0.66, 0.95))
+
+	# --- bottom row: collectibles counter + optional timer ---
+	var bottom_y := panel_rect.position.y + panel_h - 12.0 * s
+	var col_c := Vector2(panel_rect.position.x + 25.0 * s, bottom_y - 4.0 * s)
+	_draw_diamond(col_c, 7.6 * s, accent2 if collectibles_total <= 0 or collectibles_found < collectibles_total else UITheme.GOLD)
+	if collectibles_total > 0 and collectibles_found >= collectibles_total:
+		draw_circle(col_c, 11.0 * s, Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.16))
+	var count_txt := "%d / %d" % [collectibles_found, collectibles_total] if collectibles_total > 0 else "0 / 0"
+	draw_string(font, Vector2(panel_rect.position.x + 42.0 * s, bottom_y), count_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(13.0 * s, 10.0, 20.0)), Color(0.94, 0.97, 1.0, 0.96))
+	var col_lbl := GameState.txt("НАХОДКИ", "FINDS")
+	draw_string(font, Vector2(panel_rect.position.x + 42.0 * s, bottom_y - 17.0 * s), col_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(8.8 * s, 8.0, 12.0)), Color(accent2.r, accent2.g, accent2.b, 0.74))
+	if not hide_optional:
+		# time readout pill
+		var t_txt := "%02d:%02d" % [int(elapsed / 60.0), int(elapsed) % 60]
+		var t_fs := int(clampf(12.5 * s, 10.0, 19.0))
+		var tw := maxf(68.0 * s, float(t_txt.length()) * float(t_fs) * 0.62 + 30.0 * s)
+		var t_rect := Rect2(panel_rect.end.x - tw - 12.0 * s, bottom_y - 17.0 * s, tw, 23.0 * s)
+		draw_style_box(UITheme.style(Color(0.07, 0.10, 0.25, 0.72), Color(accent2.r, accent2.g, accent2.b, 0.36), int(9.0 * s), 1), t_rect)
+		var clk_c := Vector2(t_rect.position.x + 12.0 * s, t_rect.position.y + t_rect.size.y * 0.5)
+		draw_arc(clk_c, 5.2 * s, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.86), 1.4, true)
+		draw_line(clk_c, clk_c + Vector2(0, -3.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, true)
+		draw_line(clk_c, clk_c + Vector2(2.4 * s, 1.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, true)
+		draw_string(font, Vector2(t_rect.position.x, t_rect.position.y + 16.0 * s), t_txt, HORIZONTAL_ALIGNMENT_CENTER, tw, t_fs, Color(0.90, 0.95, 1.0, 0.94))
+
+	# ================= top-center: gravity compass =================
 	var gdir := gravity_ctrl.direction if gravity_ctrl != null else 0
-	var gc := Vector2(vp.x * 0.5, 52 * s)
-	var gr := 34.0 * s
+	var gr := clampf(42.0 * s, 30.0, 58.0)
+	var gc := Vector2(vp.x * 0.5, 64.0 * s + 6.0 * s)
 	var charge := gravity_ctrl.charge_fraction() if gravity_ctrl != null else 1.0
 	var transitioning := gravity_ctrl.transitioning if gravity_ctrl != null else false
-	_draw_gravity_indicator(gc, gr, gdir, accent, accent2, charge, transitioning, opacity)
-	var ready_txt := GameState.txt("ЗАРЯД", "CHARGE") if charge < 0.999 else GameState.txt("ГОТОВО", "READY")
-	var state_col := Color(0.65, 0.72, 0.92, 0.72) if charge < 0.999 else Color(accent2.r, accent2.g, accent2.b, 0.9)
-	draw_string(font, Vector2(gc.x + gr + 16 * s, gc.y - 4 * s), GameState.txt("СМЕНА ГРАВИТАЦИИ", "GRAVITY SHIFT"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * s), Color(0.85, 0.9, 1.0, 0.86))
-	draw_string(font, Vector2(gc.x + gr + 16 * s, gc.y + 13 * s), ready_txt + "  •  " + GameState.txt("СВАЙП", "SWIPE"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(11 * s), state_col)
-	var t_txt := "%02d:%02d" % [int(elapsed / 60.0), int(elapsed) % 60]
-	draw_string(font, Vector2(gc.x - 40 * s, gc.y + gr + 24 * s), t_txt, HORIZONTAL_ALIGNMENT_CENTER, 80 * s, int(15 * s), Color(0.88, 0.93, 1.0, 0.88))
-	if trial_text != "":
-		draw_string(font, Vector2(vp.x * 0.5 - 170 * s, gc.y + gr + 44 * s), trial_text, HORIZONTAL_ALIGNMENT_CENTER, 340 * s, int(14 * s), Color("#ffd166"))
+	_draw_gravity_indicator(gc, gr, gdir, accent, accent2, charge, transitioning, opacity, s)
+	# --- compass readout pill: direction + swipe hint / charge state ---
+	var dir_ru := ["ВНИЗ", "ВВЕРХ", "ВЛЕВО", "ВПРАВО"]
+	var dir_en := ["DOWN", "UP", "LEFT", "RIGHT"]
+	var dir_txt := (dir_ru[clampi(gdir, 0, 3)] if is_ru else dir_en[clampi(gdir, 0, 3)])
+	var swipe_word := GameState.txt("СВАЙП", "SWIPE")
+	var state_word := ""
+	if transitioning:
+		state_word = GameState.txt("ПЕРЕХОД", "SHIFTING")
+	elif charge < 0.999:
+		state_word = GameState.txt("ЗАРЯД %d%%" % int(round(charge * 100.0)), "CHARGE %d%%" % int(round(charge * 100.0)))
+	else:
+		state_word = GameState.txt("ГОТОВО", "READY")
+	var pill_txt := dir_txt + "  •  " + swipe_word + "  •  " + state_word
+	var pill_fs := int(clampf(11.5 * s, 9.0, 17.0))
+	var pill_w := clampf(float(pill_txt.length()) * float(pill_fs) * 0.60 + 26.0 * s, 128.0 * s, vp.x * 0.46)
+	var pill_h := 24.0 * s
+	var pill_rect := Rect2(gc.x - pill_w * 0.5, gc.y + gr + 13.0 * s, pill_w, pill_h)
+	var pill_border := Color(accent2.r, accent2.g, accent2.b, 0.66) if charge >= 0.999 and not transitioning else Color(accent.r, accent.g, accent.b, 0.58)
+	draw_style_box(UITheme.style(Color(0.035, 0.052, 0.145, 0.86 * glass_a), pill_border, int(12.0 * s), 1), pill_rect)
+	var pill_col := Color(0.88, 0.96, 1.0, 0.96) if charge >= 0.999 else Color(0.82, 0.78, 1.0, 0.88)
+	if transitioning:
+		pill_col = Color(1.0, 0.84, 0.62, 0.95)
+	draw_string(font, Vector2(pill_rect.position.x, pill_rect.position.y + 16.5 * s), pill_txt, HORIZONTAL_ALIGNMENT_CENTER, pill_w, pill_fs, pill_col)
+	# swipe charge progress underline
+	var prog_w := (pill_w - 16.0 * s) * clampf(charge if not transitioning else 0.0, 0.0, 1.0)
+	if prog_w > 1.0:
+		draw_line(Vector2(pill_rect.position.x + 8.0 * s, pill_rect.end.y - 3.0 * s), Vector2(pill_rect.position.x + 8.0 * s + prog_w, pill_rect.end.y - 3.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.72), 2.0, true)
 
-	# --- hint panel ---
+	# trial text pill
+	if trial_text != "":
+		var tr_fs := int(clampf(12.0 * s, 9.0, 18.0))
+		var tr_w := clampf(float(trial_text.length()) * float(tr_fs) * 0.60 + 26.0 * s, 150.0 * s, vp.x * 0.46)
+		var tr_y := pill_rect.end.y + 7.0 * s
+		var tr_rect := Rect2(vp.x * 0.5 - tr_w * 0.5, tr_y, tr_w, 23.0 * s)
+		draw_style_box(UITheme.style(Color(0.11, 0.08, 0.03, 0.84 * glass_a), Color(UITheme.GOLD.r, UITheme.GOLD.g, UITheme.GOLD.b, 0.56), int(11.0 * s), 1), tr_rect)
+		draw_string(font, Vector2(tr_rect.position.x, tr_rect.position.y + 16.0 * s), trial_text, HORIZONTAL_ALIGNMENT_CENTER, tr_w, tr_fs, Color(1.0, 0.88, 0.56, 0.96))
+
+	# ================= boss health bar =================
+	var hint_top := 148.0 * s
+	if _boss_visible:
+		var boss_y := (pill_rect.end.y + (31.0 * s if trial_text != "" else 12.0 * s))
+		hint_top = _draw_boss_bar(vp, s, boss_y, accent, accent2, glass_a, is_ru, font) + 12.0 * s
+	else:
+		hint_top = maxf(hint_top, pill_rect.end.y + (34.0 * s if trial_text != "" else 14.0 * s))
+
+	# ================= hint panel =================
 	if hint_visible:
 		var hint_ru := str(level_data.get("hint_ru", ""))
 		var hint_en := str(level_data.get("hint_en", ""))
 		var hint := hint_ru if is_ru else hint_en
-		var hr := Rect2(vp.x * 0.5 - 280 * s, 148 * s, 560 * s, 84 * s)
-		draw_style_box(UITheme.style(Color(0.045, 0.06, 0.17, 0.9), Color(accent.r, accent.g, accent.b, 0.6), 14, 2), hr)
-		draw_string(font, hr.position + Vector2(20 * s, 27 * s), GameState.txt("ПОДСКАЗКА", "HINT"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * s), accent2)
-		draw_multiline_string(font, hr.position + Vector2(20 * s, 48 * s), hint, HORIZONTAL_ALIGNMENT_LEFT, 520 * s, int(14 * s), 2, text_col)
+		var hp_w := minf(560.0 * s, vp.x * 0.72)
+		var hp_h := 84.0 * s
+		var hr := Rect2(vp.x * 0.5 - hp_w * 0.5, hint_top, hp_w, hp_h)
+		draw_style_box(UITheme.style(Color(0.035, 0.05, 0.15, 0.90 * glass_a), Color(accent.r, accent.g, accent.b, 0.64), int(14.0 * s), 2), hr)
+		draw_line(hr.position + Vector2(14.0 * s, 2.0 * s), hr.position + Vector2(hp_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, true)
+		draw_string(font, hr.position + Vector2(18.0 * s, 24.0 * s), GameState.txt("ПОДСКАЗКА", "HINT"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(11.5 * s, 9.0, 17.0)), Color(accent2.r, accent2.g, accent2.b, 0.95))
+		draw_multiline_string(font, hr.position + Vector2(18.0 * s, 45.0 * s), hint, HORIZONTAL_ALIGNMENT_LEFT, hp_w - 36.0 * s, int(clampf(13.5 * s, 10.0, 20.0)), 2, text_col)
 
-	# --- large movement pads ---
+	# ================= large movement pads =================
 	_update_arrow_rects()
-	_draw_arrow_pad(_left_rect, true, _left_active, accent, accent2, opacity)
-	_draw_arrow_pad(_right_rect, false, _right_active, accent, accent2, opacity)
+	_draw_arrow_pad(_left_rect, true, _left_active, accent, accent2, opacity, is_ru)
+	_draw_arrow_pad(_right_rect, false, _right_active, accent, accent2, opacity, is_ru)
 
-	# --- swipe hint / active gesture trail ---
+	# ================= swipe hint / active gesture trail =================
 	if gravity_ctrl != null:
 		if not hide_optional:
-			_draw_swipe_hint(Vector2(vp.x - 76 * s, vp.y * 0.48), 26 * s, accent2, charge)
+			_draw_swipe_hint(Vector2(vp.x - 62.0 * s, vp.y * 0.47), 26.0 * s, accent2, charge, s, font)
 		if _swipe_active:
 			var d := _swipe_current - _swipe_start
 			if d.length() > 4.0:
@@ -574,12 +922,109 @@ func _draw() -> void:
 			var fk := 1.0 - _swipe_flash / 0.22
 			draw_arc(gc, gr + 10.5 * s + fk * 3.0 * s, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, (1.0 - fk) * 0.38), 1.8, true)
 
-	# --- toast ---
+	# ================= toast notifications =================
 	if toast_text != "":
-		var w := minf(460.0 * s, vp.x * 0.56)
-		var toast_rect := Rect2(vp.x * 0.5 - w * 0.5, vp.y - 112 * s, w, 46 * s)
-		draw_style_box(UITheme.style(Color(0.045, 0.06, 0.17, 0.9), Color(accent2.r, accent2.g, accent2.b, 0.55), 14, 1), toast_rect)
-		draw_string(font, Vector2(toast_rect.position.x, toast_rect.position.y + 29 * s), toast_text, HORIZONTAL_ALIGNMENT_CENTER, w, int(16 * s), text_col)
+		var total := maxf(0.3, _toast_total)
+		var elapsed_t := clampf(total - toast_time, 0.0, total)
+		var fade_k := clampf(minf(elapsed_t * 6.0, toast_time * 6.0), 0.0, 1.0)
+		var toast_w := minf(470.0 * s, vp.x * 0.56)
+		var toast_h := 48.0 * s
+		var slide := (1.0 - fade_k) * 8.0 * s
+		var toast_rect := Rect2(vp.x * 0.5 - toast_w * 0.5, vp.y - 150.0 * s + slide, toast_w, toast_h)
+		var kind_acc := accent2
+		if _toast_kind == "collectible":
+			kind_acc = UITheme.GOLD
+		elif _toast_kind == "secret":
+			kind_acc = accent2.lerp(UITheme.GOLD, 0.45)
+		elif _toast_kind == "boss":
+			kind_acc = UITheme.DANGER
+		elif _toast_kind == "alert":
+			kind_acc = UITheme.DANGER
+		var toast_bg := Color(0.035, 0.050, 0.145, 0.92 * glass_a)
+		draw_style_box(UITheme.style(toast_bg, Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.62), int(14.0 * s), 2), toast_rect)
+		draw_line(toast_rect.position + Vector2(14.0 * s, 2.0 * s), toast_rect.position + Vector2(toast_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.14), 1.4, true)
+		var ticon := Vector2(toast_rect.position.x + 25.0 * s, toast_rect.position.y + toast_h * 0.5)
+		if _toast_kind == "collectible":
+			_draw_diamond(ticon, 8.5 * s, kind_acc)
+		elif _toast_kind == "secret":
+			# star burst
+			for k in range(4):
+				var ang := TAU * float(k) / 4.0 + PI * 0.25
+				draw_line(ticon, ticon + Vector2(cos(ang), sin(ang)) * 8.5 * s, kind_acc, 1.8, true)
+			draw_circle(ticon, 3.4 * s, Color(1, 1, 1, 0.86))
+		elif _toast_kind == "boss" or _toast_kind == "alert":
+			draw_colored_polygon(PackedVector2Array([
+				ticon + Vector2(0, -8.5 * s), ticon + Vector2(8.5 * s, 7.0 * s), ticon + Vector2(-8.5 * s, 7.0 * s)
+			]), Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.88))
+			draw_line(ticon + Vector2(0, -3.0 * s), ticon + Vector2(0, 2.2 * s), Color(0.04, 0.05, 0.12, 0.9), 1.8, true)
+			draw_circle(ticon + Vector2(0, 4.6 * s), 1.2 * s, Color(0.04, 0.05, 0.12, 0.9))
+		else:
+			draw_arc(ticon, 7.0 * s, 0.0, TAU, 18, kind_acc, 2.2, true)
+			draw_circle(ticon, 2.5 * s, kind_acc)
+		var t_fs := int(clampf(15.0 * s, 11.0, 22.0))
+		var t_txt := _clip_to_width(toast_text, toast_w - 64.0 * s, float(t_fs))
+		draw_string(font, Vector2(toast_rect.position.x + 44.0 * s, toast_rect.position.y + 30.0 * s), t_txt, HORIZONTAL_ALIGNMENT_LEFT, toast_w - 58.0 * s, t_fs, Color(0.95, 0.97, 1.0, 0.97))
+		var bar_w := (toast_w - 24.0 * s) * clampf(toast_time / total, 0.0, 1.0)
+		if bar_w > 1.0:
+			draw_line(Vector2(toast_rect.position.x + 12.0 * s, toast_rect.end.y - 4.0 * s), Vector2(toast_rect.position.x + 12.0 * s + bar_w, toast_rect.end.y - 4.0 * s), Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.78), 2.2, true)
+
+func _draw_boss_bar(vp: Vector2, s: float, top_y: float, accent: Color, accent2: Color, glass_a: float, is_ru: bool, font: Font) -> float:
+	var bar_w := clampf(520.0 * s, 260.0, vp.x * 0.62)
+	var bar_h := 46.0 * s
+	var rect := Rect2(vp.x * 0.5 - bar_w * 0.5, top_y, bar_w, bar_h)
+	var flash_k := clampf(_boss_flash / 0.38, 0.0, 1.0)
+	var phase_k := clampf(_boss_phase_flash / 0.55, 0.0, 1.0)
+	if _boss_defeated:
+		flash_k = 0.0
+	var danger_col := Color(1.0, 0.30, 0.46)
+	var bg := Color(0.045, 0.038, 0.115, 0.86 * glass_a)
+	var border := Color(danger_col.r, danger_col.g, danger_col.b, 0.62)
+	if phase_k > 0.0:
+		bg = bg.lerp(Color(0.26, 0.07, 0.16, 0.9), 0.5 * phase_k)
+		border = border.lerp(Color(1.0, 0.78, 0.62, 0.95), 0.7 * phase_k)
+	var shake_off := Vector2(sin(_t * 80.0) * 3.0 * s * maxf(flash_k, phase_k), 0.0)
+	rect.position += shake_off
+	draw_style_box(UITheme.style(bg, border, int(14.0 * s), 2), rect)
+	draw_line(rect.position + Vector2(14.0 * s, 2.0 * s), rect.position + Vector2(bar_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.15), 1.4, true)
+	# boss name + phase label
+	var boss_name := _boss_name_ru if is_ru else _boss_name_en
+	if boss_name == "":
+		boss_name = GameState.txt("БОСС", "BOSS")
+	var name_fs := int(clampf(13.0 * s, 10.0, 20.0))
+	var phase_txt := GameState.txt("ФАЗА %d/%d" % [_boss_phase, _boss_max_phases], "PHASE %d/%d" % [_boss_phase, _boss_max_phases])
+	var phase_fs := int(clampf(10.5 * s, 8.0, 16.0))
+	var phase_w := float(phase_txt.length()) * float(phase_fs) * 0.62 + 18.0 * s
+	var name_x := rect.position.x + 16.0 * s
+	var name_w := maxf(50.0, bar_w - 32.0 * s - phase_w)
+	draw_string(font, Vector2(name_x, rect.position.y + 18.0 * s), _clip_to_width(boss_name, name_w, float(name_fs)), HORIZONTAL_ALIGNMENT_LEFT, name_w, name_fs, Color(1.0, 0.94, 0.97, 0.97))
+	draw_string(font, Vector2(rect.end.x - phase_w - 12.0 * s, rect.position.y + 17.0 * s), phase_txt, HORIZONTAL_ALIGNMENT_RIGHT, phase_w, phase_fs, Color(1.0, 0.72, 0.80, 0.92))
+	# segmented core bar
+	var seg_gap := 4.0 * s
+	var seg_x := rect.position.x + 14.0 * s
+	var seg_y := rect.position.y + 25.0 * s
+	var seg_w_total := bar_w - 28.0 * s
+	var seg_h := 12.0 * s
+	var n := maxi(1, _boss_total)
+	var sw := maxf(6.0, (seg_w_total - seg_gap * float(n - 1)) / float(n))
+	for i in range(n):
+		var sr := Rect2(seg_x + float(i) * (sw + seg_gap), seg_y, sw, seg_h)
+		var alive := i < _boss_left
+		var fill := Color(0.09, 0.08, 0.20, 0.82)
+		var brd := Color(0.55, 0.42, 0.62, 0.36)
+		if alive:
+			fill = Color(0.72, 0.22, 0.46, 0.84).lerp(Color(1.0, 0.42, 0.58, 0.94), 0.4 + 0.25 * sin(_t * 4.0 + float(i)))
+			brd = Color(1.0, 0.64, 0.78, 0.86)
+			if flash_k > 0.0:
+				fill = fill.lerp(Color(1, 1, 1, 0.96), 0.55 * flash_k)
+			elif phase_k > 0.0:
+				fill = fill.lerp(Color(1.0, 0.80, 0.55, 0.95), 0.35 * phase_k)
+		_draw_chamfer(sr, 3.5 * s, fill, brd, 1.3)
+		if alive:
+			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 2.6 * s), Vector2(sr.end.x - 4.0 * s, sr.position.y + 2.6 * s), Color(1, 1, 1, 0.30), 1.1, true)
+	# tiny core counter pill on the right edge of the bar (optional detail)
+	draw_circle(rect.position + Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(danger_col.r, danger_col.g, danger_col.b, 0.72))
+	draw_circle(rect.end - Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(accent2.r, accent2.g, accent2.b, 0.62))
+	return rect.end.y
 
 func _draw_heart(center: Vector2, r: float, filled: bool, tint: Color) -> void:
 	var pts := PackedVector2Array()
@@ -597,98 +1042,128 @@ func _draw_diamond(center: Vector2, r: float, tint: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r * 0.75, 0), center + Vector2(0, r), center + Vector2(-r * 0.75, 0)]), tint)
 	draw_line(center + Vector2(0, -r), center + Vector2(0, r), Color(1, 1, 1, 0.6), 1.0, true)
 
-func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color, accent2: Color, charge: float, transitioning: bool, opacity: float) -> void:
-	# glass disc
-	draw_circle(center, r + 10.0, Color(0.03, 0.04, 0.13, 0.55 * maxf(opacity, 0.75)))
-	draw_circle(center, r, Color(0.055, 0.075, 0.21, 0.88))
-	draw_arc(center, r, 0.0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.55), 2.2, true)
-	# cooldown / charge ring
-	var ring_r := r + 6.0
-	draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 44, Color(0.25, 0.3, 0.52, 0.5), 5.0, true)
+func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color, accent2: Color, charge: float, transitioning: bool, opacity: float, s: float) -> void:
+	# soft outer halo + glass capsule shadow
+	draw_circle(center, r + 13.0 * s, Color(0.02, 0.03, 0.10, 0.42 * maxf(opacity, 0.75)))
+	# glass disc with radial sheen
+	draw_circle(center, r + 2.0 * s, Color(0.035, 0.050, 0.140, 0.90 * maxf(opacity, 0.8)))
+	draw_circle(center, r, Color(0.055, 0.075, 0.21, 0.92))
+	draw_circle(center + Vector2(0, -r * 0.18), r * 0.82, Color(0.11, 0.15, 0.34, 0.30))
+	draw_arc(center, r, 0.0, TAU, 44, Color(accent.r, accent.g, accent.b, 0.66), 2.4, true)
+	draw_arc(center, r - 4.0 * s, -PI * 0.85, -PI * 0.18, 18, Color(1, 1, 1, 0.16), 1.8, true)
+	# cardinal ticks
+	for k in range(4):
+		var ta := TAU * float(k) / 4.0
+		var tv := Vector2(cos(ta + PI * 0.5), sin(ta + PI * 0.5))
+		draw_line(center + tv * (r - 1.5 * s), center + tv * (r + 4.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.48), 2.0, true)
+	# cooldown / charge ring (thicker, clearly visible)
+	var ring_r := r + 6.0 * s
+	draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(0.22, 0.27, 0.48, 0.62), 5.5 * s, true)
 	var clamped_charge := clampf(charge, 0.0, 1.0)
 	if clamped_charge > 0.001:
-		var ring_col := Color(accent2.r, accent2.g, accent2.b, 0.92) if clamped_charge >= 0.999 else Color(accent.r, accent.g, accent.b, 0.9)
-		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU * clamped_charge, maxi(4, int(44 * clamped_charge)), ring_col, 5.0, true)
+		var ring_col := Color(accent2.r, accent2.g, accent2.b, 0.96) if clamped_charge >= 0.999 else Color(accent.r, accent.g, accent.b, 0.94)
+		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU * clamped_charge, maxi(6, int(52 * clamped_charge)), ring_col, 5.5 * s, true)
+		# bright leading cap dot on charge ring
+		var cap_ang := -PI * 0.5 + TAU * clamped_charge
+		draw_circle(center + Vector2(cos(cap_ang), sin(cap_ang)) * ring_r, 3.4 * s, Color(1, 1, 1, 0.88))
+	if clamped_charge >= 0.999 and not transitioning:
+		# ready pulse halo around ring
+		var rp := 0.5 + 0.5 * sin(_t * 3.4)
+		draw_arc(center, ring_r + 3.0 * s, 0.0, TAU, 44, Color(accent2.r, accent2.g, accent2.b, 0.12 + 0.10 * rp), 1.6, true)
 	if transitioning:
 		var pulse := 0.5 + 0.5 * sin(_t * 28.0)
-		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 44, Color(1, 1, 1, 0.25 + 0.35 * pulse), 2.0, true)
-	# four directional arrows
+		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(1, 1, 1, 0.25 + 0.35 * pulse), 2.2, true)
+	# four direction arrows, active one enlarged/glowing
 	var dirs := [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)]
 	for i in range(4):
 		var d: Vector2 = dirs[i]
 		var active := i == dir
-		var c := accent2 if active else Color(0.75, 0.82, 1.0, 0.48)
-		var tip := center + d * (r * 0.86)
-		var base := center + d * (r * 0.38)
-		var side := Vector2(-d.y, d.x) * (r * 0.24)
+		var c := accent2 if active else Color(0.75, 0.82, 1.0, 0.46)
+		var side := Vector2(-d.y, d.x)
+		var tip := center + d * (r * (0.88 if active else 0.76))
+		var base := center + d * (r * (0.30 if active else 0.36))
+		var sw := r * (0.30 if active else 0.23)
 		if active:
-			draw_circle(center + d * (r * 0.58), r * 0.30, Color(accent2.r, accent2.g, accent2.b, 0.16))
-		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), c)
+			draw_circle(center + d * (r * 0.58), r * 0.34, Color(accent2.r, accent2.g, accent2.b, 0.17))
+			draw_line(center + d * (r * 0.28), center + d * (r * 0.72), Color(accent2.r, accent2.g, accent2.b, 0.34), r * 0.22, true)
+		draw_colored_polygon(PackedVector2Array([tip, base + side * sw, base - side * sw]), c)
+		# tiny direction dot at ring
+		draw_circle(center + d * (r + 0.5 * s), 2.0 * s, Color(c.r, c.g, c.b, 0.92 if active else 0.5))
 	# central energy orb pulses toward active direction
-	var pulse_r := r * (0.16 + 0.02 * sin(_t * 5.0))
-	draw_circle(center, pulse_r * 1.9, Color(accent.r, accent.g, accent.b, 0.20))
-	draw_circle(center, pulse_r, accent.lerp(Color(1, 1, 1), 0.35))
+	var active_d: Vector2 = dirs[clampi(dir, 0, 3)]
+	var pulse_r := r * (0.15 + 0.02 * sin(_t * 5.0))
+	draw_circle(center + active_d * (pulse_r * 0.55), pulse_r * 2.3, Color(accent.r, accent.g, accent.b, 0.20))
+	draw_circle(center, pulse_r * 1.8, Color(accent.r, accent.g, accent.b, 0.26))
+	draw_circle(center, pulse_r, accent.lerp(Color(1, 1, 1), 0.38))
+	draw_circle(center + active_d * pulse_r * 0.8, pulse_r * 0.52, Color(accent2.r, accent2.g, accent2.b, 0.92))
 
-func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color, accent2: Color, opacity: float) -> void:
+func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color, accent2: Color, opacity: float, is_ru: bool) -> void:
 	var c := rect.position + rect.size * 0.5
 	var rad := rect.size.x * 0.26
+	var base_a := maxf(opacity, 0.5)
 	# active glow halo
 	if active:
-		draw_style_box(UITheme.style(Color(accent2.r, accent2.g, accent2.b, 0.10), Color(accent2.r, accent2.g, accent2.b, 0.0), int(rad), 0), rect.grow(9.0))
-	var bg := Color(0.065, 0.09, 0.26, (0.82 if active else 0.58) * maxf(opacity, 0.5))
-	var border := accent2 if active else Color(accent.r, accent.g, accent.b, 0.82)
+		draw_style_box(UITheme.style(Color(accent2.r, accent2.g, accent2.b, 0.12), Color(accent2.r, accent2.g, accent2.b, 0.0), int(rad), 0), rect.grow(10.0))
+		draw_circle(c, rect.size.x * 0.46, Color(accent2.r, accent2.g, accent2.b, 0.10))
+	var bg := Color(0.055, 0.080, 0.235, (0.84 if active else 0.60) * base_a)
+	var border := accent2 if active else Color(accent.r, accent.g, accent.b, 0.84)
 	var sb := UITheme.style(bg, border, int(rad), 3 if active else 2)
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
 	sb.shadow_size = 8
 	draw_style_box(sb, rect)
-	# glass bevel + inner frame + corner brackets
-	draw_line(rect.position + Vector2(rect.size.x * 0.18, 3.0), rect.position + Vector2(rect.size.x * 0.82, 3.0), Color(1, 1, 1, 0.20), 2.0, true)
-	draw_line(rect.position + Vector2(3.0, rect.size.y * 0.2), rect.position + Vector2(3.0, rect.size.y * 0.8), Color(accent2.r, accent2.g, accent2.b, 0.30 if not active else 0.62), 2.0, true)
-	var inner := rect.grow(-rect.size.x * 0.10)
-	draw_rect(inner, Color(1, 1, 1, 0.055 if not active else 0.10), false, 1.2)
+	# glass bevel + inner ring + corner brackets
+	draw_line(rect.position + Vector2(rect.size.x * 0.16, 3.0), rect.position + Vector2(rect.size.x * 0.84, 3.0), Color(1, 1, 1, 0.20), 2.0, true)
+	draw_line(rect.position + Vector2(3.0, rect.size.y * 0.2), rect.position + Vector2(3.0, rect.size.y * 0.8), Color(accent2.r, accent2.g, accent2.b, 0.32 if not active else 0.66), 2.0, true)
+	var inner := rect.grow(-rect.size.x * 0.105)
+	draw_arc(c, inner.size.x * 0.5, 0.0, TAU, 40, Color(1, 1, 1, 0.06 if not active else 0.12), 1.2, true)
 	draw_polyline(PackedVector2Array([
 		rect.position + Vector2(rect.size.x - 3.0, rect.size.y * 0.20),
 		rect.position + Vector2(rect.size.x - 3.0, rect.size.y * 0.80),
 		rect.position + Vector2(rect.size.x * 0.80, rect.size.y - 3.0)
-	]), Color(accent2.r, accent2.g, accent2.b, 0.48 if not active else 0.85), 1.8, true)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.50 if not active else 0.88), 1.8, true)
 	# big chevron arrow with glow/shadow
-	var w := rect.size.x * 0.27
-	var h := rect.size.y * 0.21
-	var arrow_col := Color(1, 1, 1, 0.96) if active else Color(0.86, 0.91, 1.0, 0.88)
+	var w := rect.size.x * 0.24
+	var h := rect.size.y * 0.20
+	var arrow_col := Color(1, 1, 1, 0.97) if active else Color(0.86, 0.91, 1.0, 0.90)
 	var pts: PackedVector2Array
 	if points_left:
 		pts = PackedVector2Array([c + Vector2(w * 0.42, -h), c + Vector2(-w * 0.58, 0), c + Vector2(w * 0.42, h)])
 	else:
 		pts = PackedVector2Array([c + Vector2(-w * 0.42, -h), c + Vector2(w * 0.58, 0), c + Vector2(-w * 0.42, h)])
-	var stroke_w := maxf(4.0, rect.size.x * 0.075)
+	var stroke_w := maxf(4.0, rect.size.x * 0.072)
 	if active:
-		draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, 0.42), stroke_w + 8.0, true)
-	draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.38), stroke_w + 3.0, true)
+		draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, 0.45), stroke_w + 9.0, true)
+	draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.38), stroke_w + 3.4, true)
 	draw_polyline(pts, arrow_col, stroke_w, true)
 	# tiny directional kick bars inside pad
-	var bar_col := Color(accent2.r, accent2.g, accent2.b, 0.72 if active else 0.28)
-	var bar_x := rect.position.x + (rect.size.x * 0.20 if points_left else rect.size.x * 0.80)
-	if points_left:
-		bar_x = rect.position.x + rect.size.x * 0.20
-		for i in range(3):
-			var by := c.y - rect.size.y * 0.13 + float(i) * rect.size.y * 0.13
+	var bar_col := Color(accent2.r, accent2.g, accent2.b, 0.76 if active else 0.30)
+	var bar_x := rect.position.x + (rect.size.x * 0.19 if points_left else rect.size.x * 0.81)
+	for i in range(3):
+		var by := c.y - rect.size.y * 0.13 + float(i) * rect.size.y * 0.13
+		if points_left:
 			draw_line(Vector2(bar_x + 5.0, by), Vector2(bar_x, by), bar_col, 2.4, true)
-	else:
-		bar_x = rect.position.x + rect.size.x * 0.80
-		for i in range(3):
-			var by := c.y - rect.size.y * 0.13 + float(i) * rect.size.y * 0.13
+		else:
 			draw_line(Vector2(bar_x - 5.0, by), Vector2(bar_x, by), bar_col, 2.4, true)
+	# tiny hold label near the bottom edge
+	var lbl := GameState.txt("ЛЕВО", "LEFT") if points_left else GameState.txt("ВПРАВО", "RIGHT")
+	draw_string(ThemeDB.fallback_font, Vector2(rect.position.x, rect.end.y - 9.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, maxi(8, int(rect.size.x * 0.075)), Color(0.78, 0.86, 1.0, 0.46 if not active else 0.82))
 
-func _draw_swipe_hint(center: Vector2, r: float, tint: Color, charge: float) -> void:
-	var alpha := 0.38 + 0.08 * sin(_t * 2.4)
+func _draw_swipe_hint(center: Vector2, r: float, tint: Color, charge: float, s: float, font: Font) -> void:
+	var alpha := 0.40 + 0.08 * sin(_t * 2.4)
 	if charge < 0.999:
-		alpha *= 0.45
-	draw_circle(center, r * 1.28, Color(0.05, 0.07, 0.17, 0.42))
-	draw_arc(center, r * 1.28, 0.0, TAU, 28, Color(tint.r, tint.g, tint.b, alpha * 0.65), 1.4, true)
+		alpha *= 0.48
+	var glass_r := r * 1.55
+	draw_circle(center, glass_r + 4.0 * s, Color(0.02, 0.03, 0.10, 0.34))
+	draw_circle(center, glass_r, Color(0.045, 0.065, 0.175, 0.62))
+	draw_arc(center, glass_r, 0.0, TAU, 32, Color(tint.r, tint.g, tint.b, alpha * 0.70), 1.6, true)
+	# charge arc around hint
+	if charge > 0.001 and charge < 0.999:
+		draw_arc(center, glass_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(charge, 0.0, 1.0), 28, Color(tint.r, tint.g, tint.b, 0.75), 2.4, true)
 	for dv in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		var d: Vector2 = dv
 		var tip: Vector2 = center + d * r
-		var base: Vector2 = center + d * (r * 0.5)
+		var base: Vector2 = center + d * (r * 0.48)
 		var side: Vector2 = Vector2(-d.y, d.x) * (r * 0.22)
-		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(tint.r, tint.g, tint.b, alpha + 0.2))
-	draw_circle(center, r * 0.2, Color(tint.r, tint.g, tint.b, alpha + 0.35))
+		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(tint.r, tint.g, tint.b, minf(1.0, alpha + 0.25)))
+	draw_circle(center, r * 0.20, Color(tint.r, tint.g, tint.b, minf(1.0, alpha + 0.38)))
+	draw_string(font, Vector2(center.x - 38.0 * s, center.y + glass_r + 13.0 * s), GameState.txt("СВАЙП", "SWIPE"), HORIZONTAL_ALIGNMENT_CENTER, 76.0 * s, int(clampf(9.5 * s, 8.0, 13.0)), Color(tint.r, tint.g, tint.b, 0.78))

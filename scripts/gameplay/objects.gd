@@ -520,6 +520,7 @@ class Hazard:
 		collision_layer = 0
 		collision_mask = 2
 		monitoring = true
+		add_to_group("hazard")
 		var shape := CollisionShape2D.new()
 		var rect := RectangleShape2D.new()
 		rect.size = Vector2(30, 30) if kind == "spikes" else Vector2(34, 22)
