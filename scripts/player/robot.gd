@@ -41,6 +41,8 @@ var _blink_left := 0.0
 var _turn_timer := 0.0
 var _land_squash := 0.0
 var _gravity_fx := 0.0
+var _gravity_fx_dir := Vector2(0, 1)
+const GRAVITY_FX_TIME := 0.5
 
 func _ready() -> void:
 	collision_layer = 2
@@ -74,28 +76,44 @@ func setup(grav: GravityController, pal: Dictionary) -> void:
 func _on_gravity_start() -> void:
 	if dead:
 		return
-	velocity *= 0.2
-	_gravity_fx = 0.38
+	# Physical gravity is already switched: kill all residual inertia so the robot
+	# never drifts diagonally into the new direction.
+	velocity = Vector2.ZERO
+	_gravity_fx = GRAVITY_FX_TIME
 	_land_squash = 0.0
 	_set_state("gravity")
 
 func _on_gravity_changed(dir: Vector2) -> void:
-	if gravity != null:
-		up_direction = -dir
-	gravity_state_flash()
+	# Update orientation immediately, before the next move_and_slide().
+	up_direction = -dir
+	visual_angle = atan2(-dir.x, dir.y)
+	_gravity_fx_dir = dir
+	velocity = Vector2.ZERO
+	_was_on_floor = false
+	_gravity_fx = GRAVITY_FX_TIME
+	_land_squash = 0.0
+	if not dead:
+		_state_timer = 0.26
+		_set_state("gravity")
+		gravity_state_flash()
 
 func _on_gravity_finished() -> void:
 	if dead:
 		return
 	if gravity != null:
 		up_direction = gravity.up_vector()
-	_land_squash = 0.16
-	_set_state("idle")
+		visual_angle = gravity.visual_angle()
+	if state == "gravity":
+		if is_on_floor():
+			_land_squash = 0.10
+			_set_state("idle")
+		else:
+			_set_state("fall")
 
 func gravity_state_flash() -> void:
 	_state_timer = 0.28
-	Audio.play_sfx("sfx_gravity", 0.92 + randf() * 0.16)
-	GameState.vibrate(18)
+	Audio.play_sfx("sfx_gravity", 0.96 + randf() * 0.08)
+	GameState.vibrate(22)
 
 func _physics_process(delta: float) -> void:
 	anim_time += delta
@@ -135,10 +153,13 @@ func _physics_process(delta: float) -> void:
 		if new_facing != facing:
 			facing = new_facing
 			_turn_timer = 0.15
-	# target visual angle follows gravity smoothly (room/camera never rotate)
-	var target_angle := atan2(-g.x, g.y)
-	visual_angle = lerp_angle(visual_angle, target_angle, clampf(delta * 14.0, 0.0, 1.0))
-	if is_on_floor():
+	# Visual orientation snaps strictly to one of the four axis angles. Never lerp:
+	# gravity is discrete, so the robot must face the new surface immediately.
+	visual_angle = atan2(-g.x, g.y)
+	# During the short gravity lock the old "on floor" flag is stale (the previous
+	# surface is no longer underneath). Treat it as air so the robot cleanly starts
+	# falling along the new axis and never inherits a wrong floor velocity.
+	if is_on_floor() and not gravity.transitioning:
 		var tv := tangent.dot(velocity)
 		if want_axis != 0.0:
 			tv = move_toward(tv, want_axis * SPEED, ACCEL * delta)
@@ -316,6 +337,33 @@ func _draw() -> void:
 	if invuln > 0.0 and int(invuln * 14.0) % 2 == 0 and state != "hurt":
 		return
 
+	# --- gravity shift impulse FX (world-space, drawn before body transform) ---
+	if _gravity_fx > 0.0:
+		var fxk := 1.0 - clampf(_gravity_fx / GRAVITY_FX_TIME, 0.0, 1.0)
+		var fxa := 1.0 - fxk
+		var gd := _gravity_fx_dir
+		if gd.length_squared() < 0.01:
+			gd = Vector2(0, 1)
+		gd = gd.normalized()
+		var perp := Vector2(-gd.y, gd.x)
+		if glow_on:
+			draw_circle(Vector2.ZERO, 16.0 + fxk * 30.0, Color(accent2.r, accent2.g, accent2.b, 0.12 * fxa))
+		draw_arc(Vector2.ZERO, 14.0 + fxk * 38.0, 0.0, TAU, 34, Color(accent2.r, accent2.g, accent2.b, fxa * 0.8), 2.2, true)
+		draw_arc(Vector2.ZERO, 8.0 + fxk * 24.0, 0.0, TAU, 26, Color(accent.r, accent.g, accent.b, fxa * 0.55), 1.5, true)
+		# directional field lines shooting along the new gravity vector
+		for i in range(7):
+			var off := (float(i) - 3.0) * 5.2
+			var base := perp * off
+			var p0 := base - gd * (8.0 + fxk * 12.0)
+			var p1 := base + gd * (16.0 + fxk * 54.0)
+			draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.62), 1.7, true)
+			draw_circle(p1, 1.7, Color(1, 1, 1, fxa * 0.8))
+		# arrow chevron pointing in gravity direction
+		var tip := gd * (30.0 + fxk * 22.0)
+		draw_colored_polygon(PackedVector2Array([
+			tip, tip - gd * 11.0 + perp * 6.0, tip - gd * 11.0 - perp * 6.0
+		]), Color(accent2.r, accent2.g, accent2.b, fxa * 0.85))
+
 	var is_walk := state == "move"
 	var is_fall := state == "fall"
 	var is_hurt := state == "hurt"
@@ -365,15 +413,11 @@ func _draw() -> void:
 		squash = 1.04
 	elif is_hurt:
 		squash = 0.94
-	var lean := 0.0
-	if is_walk:
-		lean = facing * sin(t * 13.0) * 0.025
-	elif is_fall:
-		lean = sin(t * 6.0) * 0.05
-
+	# No body lean rotation: visual_angle stays an exact multiple of 90 degrees so
+	# gravity orientation never reads as an angled/intermediate rotation.
 	var transform_origin := Vector2(shake.x, bob + (FOOT_Y * (1.0 - squash)))
 	var transform_scale := Vector2(facing * turn_scale * (1.0 + (1.0 - squash) * 0.22), squash)
-	draw_set_transform(transform_origin, visual_angle + lean, transform_scale)
+	draw_set_transform(transform_origin, visual_angle, transform_scale)
 
 	# --- palette / materials ---
 	var metal_dark := Color(0.14, 0.13, 0.31)
@@ -635,10 +679,9 @@ func _draw() -> void:
 
 	# --- state effects ---
 	if _gravity_fx > 0.0:
-		var gk := 1.0 - _gravity_fx / 0.38
+		var gk := 1.0 - clampf(_gravity_fx / GRAVITY_FX_TIME, 0.0, 1.0)
 		var gra := maxf(0.0, 1.0 - gk)
-		draw_arc(Vector2.ZERO, 15.0 + gk * 15.0, 0.0, TAU, 28, Color(accent2.r, accent2.g, accent2.b, gra * 0.75), 1.8, true)
-		draw_arc(Vector2.ZERO, 10.0 + gk * 8.0, 0.0, TAU, 20, Color(accent.r, accent.g, accent.b, gra * 0.5), 1.2, true)
+		draw_arc(Vector2.ZERO, 15.0 + gk * 15.0, 0.0, TAU, 28, Color(accent2.r, accent2.g, accent2.b, gra * 0.55), 1.6, true)
 	if is_win:
 		for i in range(5):
 			var a := t * 2.6 + TAU * float(i) / 5.0

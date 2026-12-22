@@ -1,7 +1,9 @@
 class_name GravityController
 extends Node
-## Four-direction gravity with smooth interpolation. Room and camera never rotate.
-## Owns the global space gravity vector and per-body multipliers for special objects.
+## Four-direction gravity with a strict finite state machine.
+## Gravity is ALWAYS one of four axis vectors (DOWN/UP/LEFT/RIGHT); the physical
+## direction switches instantly (no lerp), while a short transition lock and a
+## cooldown prevent swipe spam. Room and camera never rotate.
 
 signal direction_changed(direction: Vector2)
 signal transition_started
@@ -16,14 +18,17 @@ const VECTORS := {
 	Dir.RIGHT: Vector2(1, 0),
 }
 const BASE_GRAVITY := 980.0
-const TRANSITION_TIME := 0.24
+## Short input lock while the gravity shift settles (visual/FX transition).
+const TRANSITION_TIME := 0.20
+## Minimum time between two accepted gravity changes (0.35–0.45 s as required).
+const COOLDOWN_TIME := 0.42
 
 var direction: int = Dir.DOWN
 var target_vector: Vector2 = Vector2(0, 1)
 var current_vector: Vector2 = Vector2(0, 1)
 var transitioning: bool = false
-var _t: float = 1.0
-var _from_vector: Vector2 = Vector2(0, 1)
+var cooldown: float = 0.0
+var _lock_left: float = 0.0
 var body_multipliers: Dictionary = {}
 var _gravity_area: Area2D
 
@@ -47,47 +52,97 @@ func _ready() -> void:
 	add_child(_gravity_area)
 	_apply_space_gravity(current_vector * BASE_GRAVITY)
 
+func can_switch(dir: int = -1) -> bool:
+	if transitioning or cooldown > 0.0:
+		return false
+	if dir >= 0:
+		if dir > 3 or dir == direction:
+			return false
+	return true
+
+## Returns 0..1 where 1 means the gravity shift is fully charged/ready.
+func charge_fraction() -> float:
+	if transitioning:
+		return 0.0
+	return 1.0 - clampf(cooldown / COOLDOWN_TIME, 0.0, 1.0)
+
+func cooldown_fraction() -> float:
+	if transitioning:
+		return 1.0
+	return clampf(cooldown / COOLDOWN_TIME, 0.0, 1.0)
+
+func transition_fraction() -> float:
+	if not transitioning:
+		return 0.0
+	return 1.0 - clampf(_lock_left / TRANSITION_TIME, 0.0, 1.0)
+
 func set_direction(dir: int, instant := false) -> bool:
 	if dir < 0 or dir > 3:
 		return false
-	if dir == direction and not transitioning:
+	if dir == direction:
 		return false
-	direction = dir
-	target_vector = VECTORS[dir]
-	_from_vector = current_vector
-	_t = 0.0
 	if instant:
+		direction = dir
+		target_vector = VECTORS[dir]
 		current_vector = target_vector
-		_t = 1.0
 		transitioning = false
+		_lock_left = 0.0
+		cooldown = 0.0
 		_apply_space_gravity(current_vector * BASE_GRAVITY)
+		_snap_dynamic_bodies()
 		direction_changed.emit(current_vector)
 		transition_finished.emit()
 		return true
+	if not can_switch(dir):
+		return false
+	# Instant physical switch: only one of the four axis vectors, never interpolated.
+	direction = dir
+	target_vector = VECTORS[dir]
+	current_vector = target_vector
+	_apply_space_gravity(current_vector * BASE_GRAVITY)
+	_snap_dynamic_bodies()
 	transitioning = true
+	_lock_left = TRANSITION_TIME
+	cooldown = COOLDOWN_TIME
+	# Emit the axis change first so listeners (robot.up_direction / velocity reset)
+	# are updated before the next move_and_slide().
+	direction_changed.emit(current_vector)
 	transition_started.emit()
-	direction_changed.emit(target_vector)
 	return true
 
+func _snap_dynamic_bodies() -> void:
+	# Rigid bodies follow the gravity override instantly. Damp their tangential
+	# momentum a little so crates don't keep flying diagonally across the room.
+	var tree := get_tree()
+	if tree == null:
+		return
+	var g := current_vector
+	for crate in tree.get_nodes_in_group("crate"):
+		if crate is RigidBody2D and is_instance_valid(crate):
+			var body: RigidBody2D = crate as RigidBody2D
+			var along := g.dot(body.linear_velocity)
+			body.linear_velocity = g * along * 0.35
+
 func _process(delta: float) -> void:
+	if cooldown > 0.0:
+		cooldown = maxf(0.0, cooldown - delta)
 	if transitioning:
-		_t = minf(1.0, _t + delta / TRANSITION_TIME)
-		var k := smoothstep(0.0, 1.0, _t)
-		var a0 := _from_vector.angle()
-		var a1 := target_vector.angle()
-		var diff := wrapf(a1 - a0, -PI, PI)
-		current_vector = Vector2.from_angle(a0 + diff * k).normalized()
-		_apply_space_gravity(current_vector * BASE_GRAVITY)
-		if _t >= 1.0:
+		_lock_left = maxf(0.0, _lock_left - delta)
+		if _lock_left <= 0.0:
 			transitioning = false
-			current_vector = target_vector
 			transition_finished.emit()
 
 func _apply_space_gravity(vec: Vector2) -> void:
 	if _gravity_area == null:
 		return
-	_gravity_area.gravity_direction = vec.normalized() if vec.length() > 0.001 else Vector2.DOWN
-	_gravity_area.gravity = vec.length()
+	var axis := _snap_axis(vec)
+	_gravity_area.gravity_direction = axis
+	_gravity_area.gravity = BASE_GRAVITY
+
+func _snap_axis(vec: Vector2) -> Vector2:
+	if absf(vec.x) > absf(vec.y):
+		return Vector2(signf(vec.x), 0.0)
+	return Vector2(0.0, signf(vec.y) if absf(vec.y) > 0.001 else 1.0)
 
 func gravity_vector() -> Vector2:
 	return current_vector

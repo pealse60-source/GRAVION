@@ -182,6 +182,9 @@ var magnet_pos := Vector2.ZERO
 var has_magnet := false
 var exit_node = null
 var bursts: Array = []
+var gravity_fx: Array = []
+var _gravity_surfaces: Array = []
+var _shift_flash := 0.0
 var _time := 0.0
 var _stars: Array = []
 var _art: Node2D = null
@@ -189,6 +192,8 @@ var _art: Node2D = null
 func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 	level = p_level
 	gravity = p_gravity
+	if gravity != null and not gravity.direction_changed.is_connected(_on_gravity_direction_changed):
+		gravity.direction_changed.connect(_on_gravity_direction_changed)
 	var w := int(level.get("world", 1))
 	var worlds: Array = GameState.world_data
 	palette = UITheme.WORLD_DEFAULT
@@ -201,6 +206,7 @@ func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 	_build_art()
 	_build_walls_and_cells()
 	_build_extras()
+	_rebuild_gravity_surfaces()
 	queue_redraw()
 
 func _clear() -> void:
@@ -213,6 +219,9 @@ func _clear() -> void:
 	collectibles_by_uid.clear()
 	magnet_points.clear()
 	bursts.clear()
+	gravity_fx.clear()
+	_gravity_surfaces.clear()
+	_shift_flash = 0.0
 	has_magnet = false
 	exit_node = null
 
@@ -495,13 +504,75 @@ func spawn_burst(pos: Vector2, color: Color, count := 8) -> void:
 	bursts.append({"parts": parts, "color": color, "t": 0.0})
 	queue_redraw()
 
+func _snap_axis_vec(v: Vector2) -> Vector2:
+	if absf(v.x) > absf(v.y):
+		return Vector2(signf(v.x), 0.0)
+	return Vector2(0.0, signf(v.y) if absf(v.y) > 0.001 else 1.0)
+
+func _on_gravity_direction_changed(direction: Vector2) -> void:
+	spawn_gravity_fx(direction)
+
+func spawn_gravity_fx(direction: Vector2) -> void:
+	# Juicy feedback for every gravity shift (player swipe, keyboard or boss pulse):
+	# expanding field rings at the robot, directional streaks/particles, flash on the
+	# surfaces the robot/objects will land on.
+	var d := _snap_axis_vec(direction)
+	var pal := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
+	var accent := UITheme.col(pal, "accent")
+	var accent2 := UITheme.col(pal, "accent2")
+	var origin := player_start_local()
+	if robot != null and is_instance_valid(robot):
+		origin = robot.position
+	_shift_flash = 0.62
+	gravity_fx.append({"pos": origin, "t": 0.0, "life": 0.58, "color": accent2, "dir": d, "max_r": 190.0})
+	gravity_fx.append({"pos": origin, "t": 0.0, "life": 0.44, "color": accent, "dir": d, "max_r": 120.0})
+	gravity_fx.append({"pos": origin + d * 30.0, "t": 0.0, "life": 0.34, "color": Color(0.9, 0.96, 1.0, 0.9), "dir": d, "max_r": 74.0})
+	if bool(GameState.settings.get("particles", true)):
+		var parts: Array = []
+		var perp := Vector2(-d.y, d.x)
+		for i in range(20):
+			var off := randf_range(-64.0, 64.0)
+			var start := origin + perp * off - d * randf_range(4.0, 42.0)
+			var speed := randf_range(150.0, 330.0)
+			parts.append({
+				"p": start,
+				"v": d * speed + perp * randf_range(-36.0, 36.0),
+				"life": randf_range(0.24, 0.56),
+			})
+		bursts.append({"parts": parts, "color": accent2, "t": 0.0})
+	_rebuild_gravity_surfaces()
+	queue_redraw()
+
+func _rebuild_gravity_surfaces() -> void:
+	_gravity_surfaces.clear()
+	if gravity == null or grid.is_empty():
+		return
+	var d := _snap_axis_vec(gravity.gravity_vector())
+	var gx := int(round(d.x))
+	var gy := int(round(d.y))
+	var tangent := Vector2(-d.y, d.x)
+	for y in range(grid.size()):
+		var row: String = grid[y]
+		for x in range(row.length()):
+			if row[x] == "#":
+				continue
+			if get_cell(x + gx, y + gy) == "#":
+				var center := cell_to_local(x, y)
+				var edge := center + d * TILE * 0.5
+				_gravity_surfaces.append({
+					"a": edge - tangent * TILE * 0.44,
+					"b": edge + tangent * TILE * 0.44,
+				})
+
 func _process(delta: float) -> void:
 	_time += delta
-	if has_magnet and bursts.is_empty():
-		queue_redraw()
-		return
-	if bursts.is_empty():
-		return
+	if _shift_flash > 0.0:
+		_shift_flash = maxf(0.0, _shift_flash - delta)
+	for i in range(gravity_fx.size() - 1, -1, -1):
+		var fx: Dictionary = gravity_fx[i]
+		fx["t"] = float(fx["t"]) + delta
+		if float(fx["t"]) >= float(fx["life"]):
+			gravity_fx.remove_at(i)
 	for i in range(bursts.size() - 1, -1, -1):
 		var b: Dictionary = bursts[i]
 		b["t"] = float(b["t"]) + delta
@@ -513,13 +584,86 @@ func _process(delta: float) -> void:
 				dead = false
 		if dead:
 			bursts.remove_at(i)
-	queue_redraw()
+	if gravity != null or has_magnet or not bursts.is_empty() or not gravity_fx.is_empty():
+		queue_redraw()
+
+func _draw_gravity_field(d: Vector2, accent: Color, accent2: Color, glow_on: bool) -> void:
+	var room_size := Vector2(COLS * TILE, ROWS * TILE)
+	var pulse := 0.5 + 0.5 * sin(_time * 2.6)
+	# Directional landing-surface highlight: shows where the robot/objects will fall.
+	for seg in _gravity_surfaces:
+		var a: Vector2 = seg["a"]
+		var b: Vector2 = seg["b"]
+		var base_a := 0.12 + 0.05 * pulse
+		draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a), 2.2, true)
+		if glow_on:
+			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a * 0.35), 6.0, true)
+		if _shift_flash > 0.0:
+			var f := _shift_flash / 0.62
+			draw_line(a, b, Color(1, 1, 1, 0.42 * f), 2.6, true)
+			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, 0.30 * f), 8.0, true)
+	# Slow ambient field streaks flowing along gravity.
+	var streak_a := 0.055 + 0.03 * pulse
+	if _shift_flash > 0.0:
+		streak_a += 0.22 * (_shift_flash / 0.62)
+	var perp := Vector2(-d.y, d.x)
+	var sign_x := 1.0 if d.x >= 0.0 else -1.0
+	var sign_y := 1.0 if d.y >= 0.0 else -1.0
+	for i in range(16):
+		var lateral := fposmod(float(i) * 0.6180339 + 0.07, 1.0)
+		var flow := fposmod(_time * (0.07 + float(i % 3) * 0.015) + float(i) * 0.171, 1.0)
+		var p: Vector2
+		if absf(d.y) > 0.5:
+			var x := lateral * room_size.x
+			var y := (room_size.y + 40.0) * flow - 20.0
+			if d.y < 0.0:
+				y = room_size.y - y
+			p = Vector2(x, y)
+		else:
+			var y2 := lateral * room_size.y
+			var x2 := (room_size.x + 40.0) * flow - 20.0
+			if d.x < 0.0:
+				x2 = room_size.x - x2
+			p = Vector2(x2, y2)
+		var tail := p - d * (14.0 + float(i % 4) * 5.0)
+		var col := Color(accent2.r, accent2.g, accent2.b, streak_a)
+		draw_line(tail, p, col, 1.5, true)
+		draw_line(p, p + d * 5.0, Color(1, 1, 1, streak_a * 0.9), 1.4, true)
+	# A few large faint chevrons so the pull direction reads even on static frames.
+	if glow_on:
+		for cy in range(2, ROWS, 4):
+			for cx in range(3, COLS, 6):
+				if get_cell(cx, cy) != ".":
+					continue
+				var cp := cell_to_local(cx, cy) + d * 8.0
+				var sz := 6.0
+				var chev := PackedVector2Array([
+					cp - d * sz + perp * sz, cp, cp - d * sz - perp * sz
+				])
+				draw_polyline(chev, Color(accent2.r, accent2.g, accent2.b, 0.09 + 0.04 * pulse), 1.6, true)
 
 func _draw() -> void:
 	if palette.is_empty():
 		palette = UITheme.WORLD_DEFAULT
+	var accent := UITheme.col(palette, "accent")
 	var accent2 := UITheme.col(palette, "accent2")
 	var glow_on := bool(GameState.settings.get("glow", true))
+	if gravity != null:
+		_draw_gravity_field(_snap_axis_vec(gravity.gravity_vector()), accent, accent2, glow_on)
+	# expanding gravity-shift rings
+	for fx in gravity_fx:
+		var life := maxf(0.01, float(fx["life"]))
+		var k := clampf(float(fx["t"]) / life, 0.0, 1.0)
+		var pos: Vector2 = fx["pos"]
+		var col: Color = fx["color"]
+		var max_r := float(fx.get("max_r", 120.0))
+		var radius := max_r * (1.0 - pow(1.0 - k, 2.0))
+		var a := (1.0 - k) * 0.82
+		if glow_on:
+			draw_arc(pos, radius, 0.0, TAU, 36, Color(col.r, col.g, col.b, a * 0.24), 7.0, true)
+		draw_arc(pos, radius, 0.0, TAU, 36, Color(col.r, col.g, col.b, a), 2.4, true)
+		if k < 0.55:
+			draw_arc(pos, radius * 0.62, 0.0, TAU, 28, Color(col.r, col.g, col.b, a * 0.55), 1.5, true)
 	# magnet device (animated directly over the static RoomArt layer)
 	if has_magnet:
 		var c := magnet_pos

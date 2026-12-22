@@ -64,3 +64,45 @@
   VERIFY: 175 levels checked, 0 failed; `git diff --check` чисто. Godot через proot/headless не запускался
   согласно запрету POLISH_TASK_1 §8; новые скрипты проверены статически и вручную на API Godot 4.8.
 - Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`; выполнен git commit.
+
+### POLISH_TASK_2 — Свайп-автомат гравитации, осевой робот, крупный HUD, тёмное меню и логотип
+- Прочитаны `POLISH_TASK_2.md`, `MASTER_PROMPT.md`, `AUTOPILOT_RULES.md`; изучены `refs/*.png`.
+- `scripts/gravity/gravity_controller.gd`: убран плавный lerp-переход; физическое направление
+  переключается мгновенно только на 4 осевых вектора; `TRANSITION_TIME=0.20` (lock ввода),
+  `COOLDOWN_TIME=0.42`; `can_switch()`, `charge_fraction()`, `cooldown_fraction()`,
+  `transition_fraction()`; `_snap_dynamic_bodies()` гасит тангенциальную скорость ящиков;
+  `direction_changed` эмитится до `transition_started`, чтобы `up_direction` обновился до
+  следующего `move_and_slide()`.
+- `scripts/player/robot.gd`: `up_direction=-dir` и `visual_angle=atan2(-dir.x, dir.y)` сразу в
+  `_on_gravity_changed`, обнуление скорости, `_was_on_floor=false`, `lerp_angle` и наклон корпуса
+  удалены (строго 4 оси); при `gravity.transitioning` не используется устаревший `is_on_floor()`;
+  добавлен world-space FX смены гравитации (кольца/лучи/стрелка) и звук/вибрация.
+- `scripts/ui/hud.gd`: конечный автомат указателей (свайп только по новому pressed, порог длины,
+  `swipe_done` — один жест = одна смена, `swipe_blocked` при lock/кулдауне, `_cancel_move_inputs`
+  и блокировка кнопок ходьбы на переходе); зона свайпа исключает стрелки/паузу/подсказку;
+  крупные стеклянные кнопки и панели, компас гравитации с кольцом заряда/кулдауна, направленная
+  вспышка краёв, след свайпа/подсказка, тост/подсказка/миникарта/сердца/коллекции; адаптивная
+  вёрстка по viewport; сохранены настройки HUD.
+- `scripts/autoload/game_state.gd`: дефолты `hud_scale=1.05`, `button_size=1.15`,
+  `button_opacity=0.85`, `arrows_size=1.2`, `arrows_position=2`, `swipe_min_length=42`,
+  `swipe_area=0.8`.
+- `scripts/gameplay/room.gd`: FX смены гравитации (расширяющиеся кольца, направленные частицы),
+  направляющие/подсветка поверхностей приземления, фоновые стрики и шевроны по гравитации,
+  вспышка при сдвиге; `_process` обновляет FX и перерисовывает динамический слой.
+- `scripts/gameplay/level_manager.gd`: свайп проверяет `gravity_ctrl.can_switch(dir)`;
+  микро-тряска камеры по направлению (`_shake_time/strength/dir`); связь
+  `gravity_ctrl.direction_changed` с HUD (`notify_gravity_shift`).
+- `scripts/ui/main_menu.gd`: полностью переписан в тёмный атмосферный титульник заброшенной
+  sci-fi станции (космос, туманности, параллакс звёзд/пыли/кометы, планета с лимбом и кольцами,
+  разрушенное орбитальное кольцо с модулями/обломками/кабелями, башни, частицы, пол/платформа);
+  кастомный анимированный векторный логотип GRAVION с воронкой-порталом вместо O, орбитальными
+  кольцами, разломами/глитч-эхом и пульсацией; стеклянные голографические кнопки с иконками,
+  hover/sweep/энергопунктиром, замком disabled и анимацией появления/нажатия; крупный робот
+  (~2.35x) с осмотром, 4 позами, миганием, реакцией на кнопки; вкладки Продолжить, Новая игра,
+  Выбор уровней, Архив находок, Настройки, Об игре сохранены; `_column_geometry()` учитывает
+  высоту экрана, чтобы логотип/кнопки/футер помещались на низких landscape-экранах.
+- Проверки: `python3 tools/validate_project.py` → VALIDATION OK; `python3 tools/verify_levels.py`
+  → VERIFY: 175 levels checked, 0 failed; `git diff --check` чисто. Godot (включая proot/headless)
+  не запускался по запрету ТЗ; статический аудит API/типов Godot 4.8 выполнен вручную.
+- Ограничения: визуал/физика/ввод не проверены реальным запуском движка (см. KNOWN_ISSUES.md).
+- Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`; выполнен git commit.

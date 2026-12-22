@@ -21,11 +21,11 @@ var _level_cache: Dictionary = {}
 
 const DEFAULT_SETTINGS := {
 	"master_volume": 0.85, "music_volume": 0.65, "sfx_volume": 0.8, "robot_volume": 0.8,
-	"mute": false, "hud_scale": 1.0, "button_size": 1.0, "button_opacity": 0.8,
+	"mute": false, "hud_scale": 1.05, "button_size": 1.15, "button_opacity": 0.85,
 	"button_offset_x": 0.0, "button_offset_y": 0.0, "hide_optional": false,
 	"quality": 2, "particles": true, "glow": true, "fps_limit": 60,
-	"swipe_sensitivity": 1.0, "swipe_min_length": 46.0, "swipe_area": 0.75,
-	"arrows_size": 1.0, "arrows_position": 0, "language": "ru", "vibration": true,
+	"swipe_sensitivity": 1.0, "swipe_min_length": 42.0, "swipe_area": 0.8,
+	"arrows_size": 1.2, "arrows_position": 2, "language": "ru", "vibration": true,
 }
 
 func _ready() -> void:

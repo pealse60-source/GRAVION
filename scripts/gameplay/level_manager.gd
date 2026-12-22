@@ -28,6 +28,9 @@ var trial_time_left := -1.0
 var _overlay: CanvasLayer = null
 var _bg_layer: CanvasLayer
 var _paused_overlay_open := false
+var _shake_time := 0.0
+var _shake_strength := 0.0
+var _shake_dir := Vector2.ZERO
 
 func setup(p_level_id, p_main: Node) -> void:
 	level_id = p_level_id
@@ -116,6 +119,8 @@ func _build_scene() -> void:
 	hud.hint_pressed.connect(_on_hint_pressed)
 	hud.collectibles_found = collected_this_level.size()
 	hud.collectibles_total = level.get("collectibles", []).size()
+	if not gravity_ctrl.direction_changed.is_connected(_on_gravity_direction_changed):
+		gravity_ctrl.direction_changed.connect(_on_gravity_direction_changed)
 	# trial restrictions
 	var trial = level.get("trial", null)
 	if trial is Dictionary:
@@ -194,6 +199,13 @@ func _update_camera() -> void:
 			look = look.normalized() * 26.0
 		target += look + Vector2(0, -5.0)
 	camera.position = target
+	var shake := Vector2.ZERO
+	if _shake_time > 0.0:
+		var k := _shake_time / 0.22
+		var now := Time.get_ticks_msec() * 0.001
+		shake = Vector2(sin(now * 97.0), cos(now * 83.0)) * _shake_strength * k
+		shake += _shake_dir * sin(now * 68.0) * _shake_strength * 0.85 * k
+	camera.offset = shake
 
 func _apply_base_music() -> void:
 	if boss != null:
@@ -239,9 +251,18 @@ func _process(delta: float) -> void:
 			var kb := Input.get_axis("ui_left", "ui_right")
 			var axis := touch_axis if absf(touch_axis) > 0.01 else kb
 			robot.set_move_axis(axis)
+	if _shake_time > 0.0:
+		_shake_time = maxf(0.0, _shake_time - delta)
 	_update_camera()
 	if hud != null:
 		hud.elapsed = elapsed
+
+func _on_gravity_direction_changed(dir: Vector2) -> void:
+	_shake_time = 0.22
+	_shake_strength = 9.0
+	_shake_dir = dir
+	if hud != null and is_instance_valid(hud):
+		hud.notify_gravity_shift(dir)
 
 func _update_trial_hud() -> void:
 	if hud == null:
@@ -269,7 +290,7 @@ func _on_move(axis: float) -> void:
 func _on_swipe(dir: int) -> void:
 	if state != "playing" or gravity_ctrl == null:
 		return
-	if gravity_ctrl.transitioning:
+	if not gravity_ctrl.can_switch(dir):
 		return
 	if gravity_ctrl.set_direction(dir):
 		swipes += 1
