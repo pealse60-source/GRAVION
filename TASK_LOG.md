@@ -446,3 +446,23 @@
   `scripts/`, `tools/`, `assets/` и документации чисто. Godot через proot/headless не запускался
   по запрету ТЗ. Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`,
   `ARCHITECTURE.md`; выполнен git commit.
+
+### NIGHT_1 — заключительный контрольный прогон (повторная сессия)
+- Прочитаны `NIGHT_1_MENU_HUD_CHAR.md`, `MASTER_PROMPT.md`, `PROJECT_STATUS.md`, `TASK_LOG.md`,
+  `KNOWN_ISSUES.md`, `ARCHITECTURE.md` и все референсы `refs/*.png`; сверены все пункты задания
+  с текущим кодом и ассетами (меню на утверждённом арте с ускорением ~1.45–1.5×, моргание каждые
+  3–6 c и взгляд на кнопки, процедурный робот без плаща с FX/опасностью/уроном, glass HUD с
+  сегментами целостности/компасом/мини-картой/босс-баром/тостами/настройками).
+- **Ассеты:** проверены прозрачность слоёв `menu_robot_{cape,body,head}.png` и кадра
+  `menu_robot_head_blink.png` (отличие только в области глаз, веки читаемые), палитра
+  `menu_bg_w2.png` (нейтральная сталь + оранжево-жёлтые огни, без коричневой вуали).
+- **Робот (`scripts/player/robot.gd`):** в трансформе отрисовки учтена вертикальная
+  составляющая `shake.y` тряски при уроне (ранее использовался только `shake.x`).
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `gdparse` изменённых скриптов без ошибок;
+  формульная проверка раскладки HUD на 16:9/18:9/20:9 (1280x720, 1440x720, 1600x720, 1920x1080,
+  2400x1080, 1024x768, 960x540) и масштабах 0.75/1.05/1.5 — без обрезки/пересечений; Godot через
+  proot/headless не запускался по запрету ТЗ.
+- Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md`; выполнен
+  git commit (несвязанные изменения `night.log`/`night_run.sh` не добавлялись).

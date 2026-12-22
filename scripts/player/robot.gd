@@ -661,7 +661,7 @@ func _draw() -> void:
 		squash = 0.94
 	# No body lean rotation: visual_angle stays an exact multiple of 90 degrees so
 	# gravity orientation never reads as an angled/intermediate rotation.
-	var transform_origin := Vector2(shake.x, VISUAL_LIFT + bob + (FOOT_Y * (1.0 - squash)) * VISUAL_SCALE)
+	var transform_origin := Vector2(shake.x, VISUAL_LIFT + shake.y + bob + (FOOT_Y * (1.0 - squash)) * VISUAL_SCALE)
 	# tiny settle kick along the new gravity axis (local +Y is down)
 	if _grav_kick > 0.0:
 		var kk := clampf(_grav_kick / GRAVITY_KICK_TIME, 0.0, 1.0)
