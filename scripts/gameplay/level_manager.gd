@@ -406,7 +406,7 @@ func _complete_level() -> void:
 	if typeof(lvl_id_copy) == TYPE_INT:
 		var next_id := int(lvl_id_copy) + 1
 		has_next = next_id <= 150 and GameState.is_level_unlocked(next_id)
-	var cols_total := level.get("collectibles", []).size()
+	var cols_total: int = level.get("collectibles", []).size()
 	stats["collectibles_found"] = collected_this_level.size()
 	stats["collectibles_total"] = cols_total
 	stats["secret_unlocked"] = secret_unlock != ""

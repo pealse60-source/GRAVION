@@ -274,7 +274,7 @@ func _swap_cores() -> void:
 		var p1 = room.portals.get("T")
 		var p2 = room.portals.get("t")
 		if p1 != null and p2 != null:
-			var tp := p1.position
+			var tp: Vector2 = p1.position
 			p1.position = p2.position
 			p2.position = tp
 

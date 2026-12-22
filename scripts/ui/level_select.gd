@@ -160,7 +160,7 @@ func _fill_main() -> void:
 
 func _fill_secrets() -> void:
 	_grid.columns = 5
-	var data := GameState.load_json("res://levels/secrets.json").get("secrets", [])
+	var data: Array = GameState.load_json("res://levels/secrets.json").get("secrets", [])
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
 	var unlocked_count := 0
 	for lvl in data:
@@ -184,7 +184,7 @@ func _fill_secrets() -> void:
 
 func _fill_trials() -> void:
 	_grid.columns = 5
-	var data := GameState.load_json("res://levels/trials.json").get("trials", [])
+	var data: Array = GameState.load_json("res://levels/trials.json").get("trials", [])
 	var is_ru := str(GameState.settings.get("language", "ru")) == "ru"
 	var unlocked_count := 0
 	for lvl in data:

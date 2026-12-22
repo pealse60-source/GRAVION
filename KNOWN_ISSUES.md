@@ -3,10 +3,26 @@
 ## Окружение
 - **Godot 4 CLI/Editor и экспортные шаблоны отсутствуют в Termux** (`which godot` пуст).
   Реальный запуск движка, рендер, проверка физики и экспорт APK в этом окружении не выполнялись.
+  Для статической проверки синтаксиса использовался headless Godot 4.8 (Linux arm64) под proot.
 - Проверки в Termux: `tools/validate_project.py` (структура, JSON, ссылки, баланс скобок
   GDScript, аудио) и `tools/verify_levels.py` (BFS-проходимость 175 уровней, достижимость
   целей/коллекций/сюжетных предметов, лимиты свайпов). Это статические проверки, а не запуск Godot.
 - Нет доступа к реальному Android-устройству для замера FPS и проверки сенсорного ввода.
+
+## Исправленные ошибки парсинга GDScript в Godot 4.8
+- `scripts/gameplay/boss.gd:277` — `tp` выводился через `:=` из `Variant` (`p1.position`);
+  задан явный тип `Vector2`.
+- `scripts/gameplay/level_manager.gd:409` — `cols_total` выводился из `Variant`
+  (`level.get(...).size()`); задан явный тип `int`.
+- `scripts/ui/hud.gd:357-358` — `tip` и `base` выводились из `Variant` (переменная цикла
+  по нетипизированному массиву); задан явный тип `Vector2`.
+- `scripts/ui/main_menu.gd:106` — `has_progress` выводился из `Variant`; задан явный тип `bool`.
+- `scripts/ui/level_select.gd:163,187` — `data` выводились из `Variant` (предупреждение
+  трактовалось как ошибка); задан явный тип `Array`.
+- `scripts/ui/settings.gd:182` — `nxt` выводился из `Variant`; заменено на обычное
+  объявление `var nxt = ...`.
+- Проверено в Godot 4.8.stable (headless): все 17 GDScript-файлов загружаются без ошибок
+  парсинга; `python3 tools/validate_project.py` — VALIDATION OK.
 
 ## Чек-лист финальной проверки в Godot 4.2+ на устройстве/ПК
 1. Открыть проект, убедиться в импорте всех `assets/audio/*.wav`, `assets/icons/icon.svg`,

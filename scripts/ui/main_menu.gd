@@ -103,7 +103,7 @@ func _on_action(action: String) -> void:
 			main.show_about()
 
 func _start_new_game() -> void:
-	var has_progress := not bool(GameState.progress.get("new_game", true)) or int(GameState.progress.get("unlocked_main", 1)) > 1 or not GameState.progress.get("completed", {}).is_empty()
+	var has_progress: bool = not bool(GameState.progress.get("new_game", true)) or int(GameState.progress.get("unlocked_main", 1)) > 1 or not GameState.progress.get("completed", {}).is_empty()
 	if has_progress:
 		Overlays.confirm(self, GameState.txt("Начать новую игру?", "Start a new game?"),
 			GameState.txt("Текущий прогресс будет сброшен. Настройки сохранятся.", "Current progress will be reset. Settings are kept."),

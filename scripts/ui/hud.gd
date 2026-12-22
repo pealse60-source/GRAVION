@@ -354,8 +354,8 @@ func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color
 func _draw_swipe_hint(center: Vector2, r: float, color: Color) -> void:
 	draw_circle(center, r * 1.25, Color(0.05, 0.07, 0.17, 0.45))
 	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var tip := center + d * r
-		var base := center + d * (r * 0.5)
+		var tip: Vector2 = center + d * r
+		var base: Vector2 = center + d * (r * 0.5)
 		var side := Vector2(-d.y, d.x) * (r * 0.22)
 		draw_colored_polygon(PackedVector2Array([tip, base + side, base - side]), Color(color.r, color.g, color.b, 0.55))
 	draw_circle(center, r * 0.2, Color(color.r, color.g, color.b, 0.75))

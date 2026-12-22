@@ -179,7 +179,7 @@ func _on_cycle_pressed(btn: Button) -> void:
 		if options[i][0] == cur or str(options[i][0]) == str(cur):
 			idx = i
 			break
-	var nxt := options[(idx + 1) % options.size()][0]
+	var nxt = options[(idx + 1) % options.size()][0]
 	GameState.set_setting(key, nxt)
 	_refresh_cycle(btn)
 	if key == "language":
