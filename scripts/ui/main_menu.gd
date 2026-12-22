@@ -4,7 +4,7 @@ extends Control
 ## a custom animated vector GRAVION emblem with a gravity vortex "O",
 ## holographic glass buttons with icons and a large reactive robot on the right.
 
-class MenuButton:
+class GravionMenuButton:
 	extends Button
 	var label_text := ""
 	var action_id := ""
@@ -278,7 +278,7 @@ func _build_ui() -> void:
 	_buttons.clear()
 	for i in range(specs.size()):
 		var spec: Array = specs[i]
-		var b := MenuButton.new()
+		var b := GravionMenuButton.new()
 		b.label_text = str(spec[1])
 		b.action_id = str(spec[0])
 		b.icon_kind = str(spec[2])
@@ -296,7 +296,7 @@ func _build_ui() -> void:
 		_panel.add_child(b)
 		_buttons.append(b)
 	if bool(GameState.progress.get("new_game", true)):
-		var cb: MenuButton = _buttons[0]
+		var cb: GravionMenuButton = _buttons[0]
 		cb.disabled = true
 	_footer = UITheme.label("v1.0.0  •  " + GameState.txt("Мир %d / 5" % _world, "World %d / 5" % _world), 13, Color(0.66, 0.74, 0.96, 0.72))
 	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -410,7 +410,7 @@ func _tween_button(b: Control, target: Vector2, dur := 0.12) -> void:
 func _on_button_hover(i: int) -> void:
 	if i < 0 or i >= _buttons.size():
 		return
-	var b: MenuButton = _buttons[i]
+	var b: GravionMenuButton = _buttons[i]
 	if b.disabled:
 		return
 	_button_hover = i
@@ -422,7 +422,7 @@ func _on_button_hover(i: int) -> void:
 
 func _on_button_unhover(i: int) -> void:
 	if i >= 0 and i < _buttons.size():
-		var b: MenuButton = _buttons[i]
+		var b: GravionMenuButton = _buttons[i]
 		if is_instance_valid(b):
 			_tween_button(b, Vector2.ONE, 0.14)
 	if _button_hover == i:
@@ -431,7 +431,7 @@ func _on_button_unhover(i: int) -> void:
 func _on_button_down(i: int) -> void:
 	if i < 0 or i >= _buttons.size():
 		return
-	var b: MenuButton = _buttons[i]
+	var b: GravionMenuButton = _buttons[i]
 	if b.disabled:
 		return
 	_react = 1.0
@@ -443,7 +443,7 @@ func _on_button_down(i: int) -> void:
 func _on_button_up(i: int) -> void:
 	if i < 0 or i >= _buttons.size():
 		return
-	var b: MenuButton = _buttons[i]
+	var b: GravionMenuButton = _buttons[i]
 	if not is_instance_valid(b):
 		return
 	var target := Vector2(1.03, 1.03) if _button_hover == i and not b.disabled else Vector2.ONE
