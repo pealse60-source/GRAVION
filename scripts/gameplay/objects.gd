@@ -177,6 +177,8 @@ class PressureButton:
 	extends Area2D
 	signal activated
 	var channel := -1
+	var channel_requirement := 1
+	var channel_progress := 0
 	var pressed := false
 	var palette: Dictionary = {}
 	var _t := 0.0
@@ -234,6 +236,18 @@ class PressureButton:
 			draw_arc(Vector2.ZERO, 12.5, 0.0, TAU, 26, Color(0.3, 0.9, 0.65, 0.35 + 0.3 * pulse), 1.4, true)
 		else:
 			draw_arc(Vector2.ZERO, 12.5 + pulse * 1.5, 0.0, TAU, 26, Color(accent2.r, accent2.g, accent2.b, 0.25 + 0.25 * (1.0 - pulse)), 1.2, true)
+		if channel_requirement > 1:
+			_draw_lock_pips(accent2.r, accent2.g, accent2.b)
+
+	func _draw_lock_pips(cr: float, cg: float, cb: float) -> void:
+		var n: int = mini(channel_requirement, 6)
+		var span := float(n - 1) * 4.6
+		for i in range(n):
+			var px := -span * 0.5 + float(i) * 4.6
+			var filled: bool = i < channel_progress
+			var col := Color(0.34, 0.92, 0.70, 0.95) if filled else Color(cr, cg, cb, 0.28)
+			draw_circle(Vector2(px, 11.8), 1.7, Color(0.03, 0.04, 0.12, 0.85))
+			draw_circle(Vector2(px, 11.8), 1.25, col)
 
 
 class Lever:
@@ -241,6 +255,8 @@ class Lever:
 	## Wall/floor lever: activates permanently when the robot touches it.
 	signal activated
 	var channel := -1
+	var channel_requirement := 1
+	var channel_progress := 0
 	var pulled := false
 	var palette: Dictionary = {}
 	var _t := 0.0
@@ -301,11 +317,23 @@ class Lever:
 		draw_circle(dir * 15.0, 4.8, Color(0.02, 0.02, 0.08, 0.8))
 		draw_circle(dir * 15.0, 3.7, state_col)
 		draw_circle(dir * 14.2, 1.4, Color(1, 1, 1, 0.55))
+		if channel_requirement > 1:
+			var n: int = mini(channel_requirement, 6)
+			var span := float(n - 1) * 4.6
+			for i in range(n):
+				var px := -span * 0.5 + float(i) * 4.6
+				var filled: bool = i < channel_progress
+				var col := Color(0.34, 0.92, 0.70, 0.95) if filled else Color(accent2.r, accent2.g, accent2.b, 0.28)
+				draw_circle(Vector2(px, 11.8), 1.7, Color(0.03, 0.04, 0.12, 0.85))
+				draw_circle(Vector2(px, 11.8), 1.25, col)
 
 
 class Door:
 	extends StaticBody2D
 	var opened := false
+	var channel := -1
+	var channel_requirement := 1
+	var channel_progress := 0
 	var palette: Dictionary = {}
 	var is_horizontal := false
 	var _open_t := 0.0
@@ -371,6 +399,14 @@ class Door:
 		draw_circle(Vector2.ZERO, 5.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.9))
 		draw_circle(Vector2.ZERO, 2.6, Color(0.06, 0.07, 0.18))
 		draw_circle(Vector2.ZERO, 1.1, accent2)
+		if channel_requirement > 1:
+			var n: int = mini(channel_requirement, 4)
+			var span := float(n - 1) * 4.4
+			for i in range(n):
+				var px := -span * 0.5 + float(i) * 4.4
+				var filled: bool = i < channel_progress
+				var col := Color(0.34, 0.92, 0.70, 0.95) if filled else Color(accent2.r, accent2.g, accent2.b, 0.30)
+				draw_circle(Vector2(px, 11.2), 1.35, col)
 
 
 class Breakable:
@@ -447,6 +483,7 @@ class Breakable:
 class Platform:
 	extends AnimatableBody2D
 	var palette: Dictionary = {}
+	var channel := -1
 	var active := false
 	var start_pos := Vector2.ZERO
 	var target_pos := Vector2.ZERO

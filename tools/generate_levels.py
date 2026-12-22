@@ -10,7 +10,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-from level_solver import solve, reachable_cells, trace_positions, COLS, ROWS, DIR_LIST  # noqa: E402
+from level_solver import (solve, analyze_level, depth_issues, solution_valid, reachable_cells,
+                          COLS, ROWS, DEPTH_SPEC)  # noqa: E402
 
 WORLD_INFO = [
     {
@@ -174,342 +175,9 @@ def build_story():
                   f"Hidden log #{i}: these rooms stored backup AI protocols. Someone erased part of the data, but fragments point to an external signal beyond the station.")
 
 
-def empty_grid():
-    g = [["." for _ in range(COLS)] for _ in range(ROWS)]
-    for x in range(COLS):
-        g[0][x] = "#"
-        g[ROWS - 1][x] = "#"
-    for y in range(ROWS):
-        g[y][0] = "#"
-        g[y][COLS - 1] = "#"
-    return g
-
 
 def grid_to_strings(g):
     return ["".join(row) for row in g]
-
-
-def random_layout(rng, world, tier):
-    g = empty_grid()
-    style = rng.choice(["platforms", "pillars", "chambers", "stairs", "mixed"])
-    n_blocks = 7 + tier // 4 + world + rng.randint(0, 4)
-
-    def add_rect(x, y, w, h, ch="#"):
-        for yy in range(y, min(y + h, ROWS - 1)):
-            for xx in range(x, min(x + w, COLS - 1)):
-                if 1 <= yy < ROWS - 1 and 1 <= xx < COLS - 1:
-                    g[yy][xx] = ch
-
-    for _ in range(n_blocks):
-        kind = style
-        if style == "mixed":
-            kind = rng.choice(["platforms", "pillars", "chambers", "stairs"])
-        if kind == "platforms":
-            w = rng.randint(3, 8)
-            x = rng.randint(1, COLS - 2 - w)
-            y = rng.randint(2, ROWS - 4)
-            add_rect(x, y, w, 1)
-        elif kind == "pillars":
-            x = rng.randint(3, COLS - 4)
-            h = rng.randint(2, 7)
-            if rng.random() < 0.5:
-                y = rng.randint(1, ROWS - 2 - h)
-            else:
-                y = ROWS - 2 - h
-            if rng.random() < 0.25:
-                add_rect(x, y, 2, h)
-            else:
-                add_rect(x, y, 1, h)
-        elif kind == "chambers":
-            w = rng.randint(2, 5)
-            h = rng.randint(2, 3)
-            x = rng.randint(1, COLS - 2 - w)
-            y = rng.randint(2, ROWS - 3 - h)
-            add_rect(x, y, w, h)
-        else:  # stairs
-            x = rng.randint(2, 12)
-            y = rng.randint(4, 12)
-            step = rng.choice([1, -1])
-            for k in range(rng.randint(3, 5)):
-                add_rect(x + k * 3, y + k * step, 3, 1)
-    # keep a guaranteed pocket around start
-    clear = [(2, 16), (3, 16), (2, 15), (3, 15), (2, 14)]
-    for (x, y) in clear:
-        g[y][x] = "."
-    return g
-
-
-def pick_exit(rng, g, start):
-    candidates = []
-    for y in range(1, ROWS - 1):
-        for x in range(1, COLS - 1):
-            if g[y][x] != ".":
-                continue
-            if abs(x - start[0]) + abs(y - start[1]) < 12:
-                continue
-            supported = False
-            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < COLS and 0 <= ny < ROWS and g[ny][nx] == "#":
-                    supported = True
-                    break
-            if supported:
-                candidates.append((x, y))
-    if not candidates:
-        return None
-    # bias to horizontally far cells
-    candidates.sort(key=lambda c: abs(c[0] - start[0]), reverse=True)
-    top = candidates[:max(6, len(candidates) // 3)]
-    return rng.choice(top)
-
-
-def make_base_room(rng, world, tier, need_swipes):
-    for attempt in range(160):
-        g = random_layout(rng, world, tier)
-        start = (2, 16)
-        # ensure start pocket free
-        for (cx, cy) in ((2, 16), (3, 16), (2, 15), (3, 15), (2, 14), (3, 14)):
-            g[cy][cx] = "."
-        ex = pick_exit(rng, g, start)
-        if ex is None:
-            continue
-        g[16][2] = "P"
-        g[ex[1]][ex[0]] = "E"
-        level = {
-            "grid": grid_to_strings(g),
-            "player_start": {"x": start[0], "y": start[1]},
-            "exit": {"x": ex[0], "y": ex[1]},
-        }
-        sol = solve(level)
-        if sol is None:
-            continue
-        sw = sum(1 for a in sol if a.startswith("S:"))
-        if sw < need_swipes:
-            continue
-        if len(sol) > 110 or len(sol) < 3:
-            continue
-        return g, level, sol
-    return None, None, None
-
-
-def mark_path(level, sol):
-    try:
-        return trace_positions(level, sol)
-    except Exception:
-        return set()
-
-
-def add_door_button(level, sol, rng):
-    g = [list(r) for r in level["grid"]]
-    visited = mark_path(level, sol)
-    visited = {v for v in visited if g[v[1]][v[0]] in (".", "P", "E")}
-    visited.discard((level["player_start"]["x"], level["player_start"]["y"]))
-    visited.discard((level["exit"]["x"], level["exit"]["y"]))
-    cand = [v for v in visited if g[v[1]][v[0]] == "."]
-    rng.shuffle(cand)
-    for (dx, dy) in cand[:10]:
-        g2 = [row[:] for row in g]
-        g2[dy][dx] = "D"
-        lvl2 = dict(level)
-        lvl2["grid"] = grid_to_strings(g2)
-        # cells reachable before buttons
-        reach = reachable_cells(lvl2)
-        bc = [(x, y) for (x, y) in reach if g2[y][x] == "."]
-        rng.shuffle(bc)
-        for (bx, by) in bc[:12]:
-            g3 = [row[:] for row in g2]
-            g3[by][bx] = "B"
-            lvl3 = dict(lvl2)
-            lvl3["grid"] = grid_to_strings(g3)
-            s3 = solve(lvl3)
-            if s3 is None:
-                continue
-            # essential check: door never opens (replace D with #)
-            g4 = [row[:] for row in g3]
-            g4[dy][dx] = "#"
-            lvl4 = dict(lvl2)
-            lvl4["grid"] = grid_to_strings(g4)
-            if solve(lvl4) is not None:
-                continue
-            return g3, lvl3, s3
-    return None
-
-
-def add_breakables(level, sol, rng, count):
-    g = [list(r) for r in level["grid"]]
-    visited = mark_path(level, sol)
-    cand = [v for v in visited if g[v[1]][v[0]] == "." and
-            v != (level["player_start"]["x"], level["player_start"]["y"]) and
-            v != (level["exit"]["x"], level["exit"]["y"])]
-    rng.shuffle(cand)
-    added = 0
-    for (x, y) in cand:
-        if added >= count:
-            break
-        g[y][x] = "X"
-        added += 1
-    if added:
-        level = dict(level)
-        level["grid"] = grid_to_strings(g)
-        # X is passable for solver; solution remains valid
-    return level
-
-
-def add_portals(level, sol, rng):
-    g = [list(r) for r in level["grid"]]
-    visited = mark_path(level, sol)
-    free = [(x, y) for y in range(1, ROWS - 1) for x in range(1, COLS - 1)
-            if g[y][x] == "." and (x, y) not in visited]
-    if len(free) < 2:
-        return level
-    a, b = rng.sample(free, 2)
-    g2 = [row[:] for row in g]
-    g2[a[1]][a[0]] = "T"
-    g2[b[1]][b[0]] = "t"
-    lvl2 = dict(level)
-    lvl2["grid"] = grid_to_strings(g2)
-    if solve(lvl2) is not None:
-        return lvl2
-    return level
-
-
-def add_hazards(level, sol, rng, count):
-    g = [list(r) for r in level["grid"]]
-    visited = mark_path(level, sol)
-    start = (level["player_start"]["x"], level["player_start"]["y"])
-    ex = (level["exit"]["x"], level["exit"]["y"])
-    free = [(x, y) for y in range(1, ROWS - 1) for x in range(1, COLS - 1)
-            if g[y][x] == "." and (x, y) not in visited and
-            abs(x - start[0]) + abs(y - start[1]) > 4 and
-            abs(x - ex[0]) + abs(y - ex[1]) > 3]
-    rng.shuffle(free)
-    added = 0
-    cur_sol = sol
-    for (x, y) in free:
-        if added >= count:
-            break
-        old = g[y][x]
-        g[y][x] = "^"
-        lvl2 = dict(level)
-        lvl2["grid"] = grid_to_strings(g)
-        s2 = solve(lvl2)
-        if s2 is not None:
-            level = lvl2
-            cur_sol = s2
-            added += 1
-        else:
-            g[y][x] = old
-    return level, cur_sol
-
-
-def add_platforms(level, sol, rng):
-    g = [list(r) for r in level["grid"]]
-    visited = mark_path(level, sol)
-    free = [(x, y) for y in range(1, ROWS - 1) for x in range(1, COLS - 1)
-            if g[y][x] == "." and (x, y) not in visited]
-    if len(free) < 2:
-        return level
-    x1, y1 = rng.choice(free)
-    cands = [(x, y) for (x, y) in free if abs(x - x1) + abs(y - y1) >= 4]
-    if not cands:
-        return level
-    x2, y2 = rng.randrange(1, COLS - 1), rng.randrange(1, ROWS - 1)
-    # choose target on free non-visited cell
-    cands = [c for c in free if abs(c[0] - x1) + abs(c[1] - y1) >= 3]
-    if not cands:
-        return level
-    x2, y2 = rng.choice(cands)
-    lvl2 = dict(level)
-    lvl2["platforms"] = [{"x": x1, "y": y1, "to_x": x2, "to_y": y2, "channel": -1}]
-    if solve(lvl2) is not None:
-        return lvl2
-    return level
-
-
-def populate_extras(level, sol, rng, world, tier, lvl_id, has_door):
-    used = set()
-    g = [list(r) for r in level["grid"]]
-    for y in range(ROWS):
-        for x in range(COLS):
-            if g[y][x] != ".":
-                used.add((x, y))
-    visited = mark_path(level, sol)
-
-    # platform bridges
-    if rng.random() < 0.35 and not has_door:
-        lvl2 = add_platforms(level, sol, rng)
-        if lvl2 is not level:
-            level = lvl2
-            for p in level.get("platforms", []):
-                used.add((p["x"], p["y"]))
-                used.add((p["to_x"], p["to_y"]))
-
-    # crates (off critical path)
-    crates = []
-    crate_kinds = ["normal"]
-    if world == 2:
-        crate_kinds = ["normal", "heavy", "normal", "heavy"]
-    elif world == 3:
-        crate_kinds = ["normal", "energy", "normal"]
-    elif world == 4:
-        crate_kinds = ["normal", "magnetic", "breakable", "energy"]
-    elif world == 5:
-        crate_kinds = ["energy", "heavy", "magnetic", "normal"]
-    n_crates = 1 + (1 if tier > 6 and rng.random() < 0.55 else 0) + (1 if tier > 16 and rng.random() < 0.35 else 0)
-    reach_all = reachable_cells(level)
-    crate_cands = [(x, y) for (x, y) in reach_all
-                   if (x, y) not in visited and (x, y) not in used and
-                   g[y][x] == "."]
-    rng.shuffle(crate_cands)
-    for (x, y) in crate_cands[:n_crates]:
-        crates.append({"x": x, "y": y, "kind": rng.choice(crate_kinds)})
-        used.add((x, y))
-    if crates:
-        level["crates"] = crates
-
-    # hazards
-    if world >= 1 and tier >= (3 if world == 1 else 1) and rng.random() < 0.7:
-        count = 1 + (1 if tier > 12 else 0) + (1 if world >= 4 else 0)
-        level, sol = add_hazards(level, sol, rng, count)
-
-    # breakables on path (passable for solver)
-    if tier >= (5 if world == 1 else 3) and rng.random() < 0.5:
-        level = add_breakables(level, sol, rng, 1 + (1 if tier > 15 else 0))
-
-    # portals in scientific world and later
-    if world >= 3 and rng.random() < 0.45:
-        lvl2 = add_portals(level, sol, rng)
-        if lvl2 is not level:
-            level = lvl2
-
-    # recompute reachable for collectibles
-    reach = reachable_cells(level)
-    g = [list(r) for r in level["grid"]]
-    for (x, y) in ((level["player_start"]["x"], level["player_start"]["y"]),
-                   (level["exit"]["x"], level["exit"]["y"])):
-        used.add((x, y))
-    for p in level.get("platforms", []):
-        used.add((p["x"], p["y"]))
-        used.add((p["to_x"], p["to_y"]))
-    for c in level.get("crates", []):
-        used.add((c["x"], c["y"]))
-    cols = []
-    pool = [c["id"] for c in COLLECTIBLES if c["world"] == world]
-    n_col = 1 + (1 if tier > 8 else 0) + (1 if tier > 18 and rng.random() < 0.5 else 0)
-    col_cands = [(x, y) for (x, y) in reach
-                 if (x, y) not in used and g[y][x] == "."]
-    # prefer off-path cells first
-    col_cands.sort(key=lambda c: (c in visited, c[0], c[1]))
-    rng.shuffle(col_cands[:max(1, len(col_cands) // 2)])
-    for k, (x, y) in enumerate(col_cands[:n_col]):
-        cols.append({"x": x, "y": y, "uid": f"l{lvl_id if isinstance(lvl_id, str) else f'{lvl_id:03d}'}_{k}",
-                     "def": pool[(tier + k) % len(pool)]})
-        used.add((x, y))
-    if cols:
-        level["collectibles"] = cols
-    level["_used_cells"] = sorted(used)
-    level["_solution"] = sol
-    return level
 
 
 def level_name(rng, world, idx, kind="normal"):
@@ -522,7 +190,8 @@ def level_name(rng, world, idx, kind="normal"):
     return f"{t_ru} ({w_ru} {world}-{idx})", f"{t_en} ({w_en} {world}-{idx})"
 
 
-STORY_PICKUP_LEVELS = [3, 6, 9, 12, 15, 18, 24, 27, 33, 36, 42, 45, 51, 54, 63, 66, 72, 75, 81, 84, 93, 96, 102, 105, 111, 114, 123, 126, 132, 135, 141, 144]
+STORY_PICKUP_LEVELS = [3, 6, 9, 12, 15, 18, 24, 27, 33, 36, 42, 45, 51, 54, 63, 66, 72, 75, 81, 84,
+                       93, 96, 102, 105, 111, 114, 123, 126, 132, 135, 141, 144]
 SECRET_UNLOCK_LEVELS = [5, 12, 18, 25, 35, 42, 48, 55, 65, 72, 78, 85, 95, 105, 115]
 BOSS_LEVELS = {
     20: {"key": "guardian", "ru": "Страж станции", "en": "Station Guardian", "hp": 3, "speed": 1.0, "attack": "pulse"},
@@ -535,188 +204,509 @@ BOSS_LEVELS = {
 }
 
 
-def make_boss_level(lvl_id):
-    world = (lvl_id - 1) // 30 + 1
-    idx = (lvl_id - 1) % 30 + 1
-    boss = BOSS_LEVELS[lvl_id]
-    rng = random.Random(9000 + lvl_id * 131)
-    for attempt in range(200):
-        g = empty_grid()
-        # arena platforms
-        for _ in range(10 + world):
-            w = rng.randint(3, 8)
-            x = rng.randint(2, COLS - 2 - w)
-            y = rng.randint(3, ROWS - 5)
-            for xx in range(x, x + w):
-                g[y][xx] = "#"
-        # vertical pillars
-        for _ in range(3 + world // 2):
-            x = rng.randint(4, COLS - 5)
-            h = rng.randint(2, 4)
-            y = rng.randint(2, ROWS - 3 - h)
-            for yy in range(y, y + h):
-                g[yy][x] = "#"
-        start = (2, 16)
-        for (cx, cy) in ((2, 16), (3, 16), (2, 15), (3, 15), (2, 14), (3, 14)):
-            g[cy][cx] = "."
-        g[16][2] = "P"
-        ex = pick_exit(rng, g, start)
-        if ex is None:
-            continue
-        g[ex[1]][ex[0]] = "E"
-        # core positions: spread out, free, adjacent to wall
-        cores = []
-        tries = 0
-        while len(cores) < 3 and tries < 300:
-            tries += 1
-            x = rng.randint(5, COLS - 6)
-            y = rng.randint(2, ROWS - 3)
-            if g[y][x] != "." or (x, y) in [(c["x"], c["y"]) for c in cores]:
-                continue
-            if abs(x - start[0]) + abs(y - start[1]) < 8:
-                continue
-            if abs(x - ex[0]) + abs(y - ex[1]) < 3:
-                continue
-            near_wall = any(0 <= x + dx < COLS and 0 <= y + dy < ROWS and g[y + dy][x + dx] == "#"
-                            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if not near_wall:
-                continue
-            if all(abs(x - c["x"]) + abs(y - c["y"]) >= 7 for c in cores):
-                cores.append({"x": x, "y": y})
-        if len(cores) < 3:
-            continue
-        base = {
-            "grid": grid_to_strings(g),
-            "player_start": {"x": start[0], "y": start[1]},
-            "exit": {"x": ex[0], "y": ex[1]},
-            "boss": {
-                "key": boss["key"], "name_ru": boss["ru"], "name_en": boss["en"],
-                "cores": cores, "phases": 3, "speed": boss["speed"], "attack": boss["attack"],
-                "hp": boss["hp"]
-            }
-        }
-        sol = solve(base, require_cores=True)
-        if sol is None:
-            continue
-        # features
-        rng2 = random.Random(lvl_id * 17 + 5)
-        level = populate_extras(base, sol, rng2, world, min(30, idx), lvl_id, False)
-        if solve(level, require_cores=True) is None:
-            continue
-        level["type"] = "boss"
-        level["id"] = lvl_id
-        level["world"] = world
-        level["index"] = idx
-        level["name_ru"], level["name_en"] = boss["ru"], boss["en"]
-        level["story_record"] = None
-        level["story_pickup"] = {"id": f"boss_{lvl_id}"}
-        level["hint_ru"] = "Коснитесь всех энергетических ядер босса, уклоняясь от атак, затем доберитесь до выхода."
-        level["hint_en"] = "Touch all boss energy cores while dodging attacks, then reach the exit."
-        level["solution"] = level.pop("_solution")
-        level.pop("_used_cells", None)
-        return level
-    raise RuntimeError(f"failed boss level {lvl_id}")
+# ---------------------------------------------------------------------------
+# Structured puzzle-room generator.
+# Each room is a gravity snake: a one-tile-wide serpentine corridor where every
+# leg needs a gravity swipe in the correct direction. Features are placed on
+# the unique route and then verified by the BFS solver:
+#   * button/lever -> door locks (with optional multi-button channels)
+#   * button -> moving platform gate
+#   * paired portal shortcut over a collapsed section
+#   * breakable cells on the route
+#   * hazard niches, crates in sealed service bays, pickups on the route
+# ---------------------------------------------------------------------------
 
 
-def make_level(lvl_id, world, idx, rng, kind="normal", need_swipes=2, secret_unlock=None, story_pickup=None):
-    tier = idx if kind == "normal" else min(30, idx + 8)
-    for outer in range(60):
-        g, level, sol = make_base_room(rng, world, tier, need_swipes)
-        if level is None:
+def cell_key(x, y):
+    return f"{x},{y}"
+
+
+def build_serpentine(orient, legs, leg_len, spacing=2):
+    """Return (grid, path, legs_cells, connectors, alcoves)."""
+    grid = [["#"] * COLS for _ in range(ROWS)]
+    path = []
+    legs_cells = []
+    connectors = []
+    if orient == "h":
+        w = leg_len
+        h = legs
+        x0 = (COLS - w) // 2
+        if x0 < 2:
+            x0 = 2
+        y0 = (ROWS - (1 + (h - 1) * spacing)) // 2
+        if y0 < 1:
+            y0 = 1
+        for r in range(h):
+            y = y0 + r * spacing
+            xs = list(range(x0, x0 + w)) if r % 2 == 0 else list(range(x0 + w - 1, x0 - 1, -1))
+            leg = [(x, y) for x in xs]
+            legs_cells.append(leg)
+            path.extend(leg)
+            if r < h - 1:
+                endx = xs[-1]
+                for yy in range(y + 1, y + spacing):
+                    path.append((endx, yy))
+                    connectors.append((endx, yy))
+    else:
+        l = leg_len
+        c = legs
+        span = 1 + (c - 1) * spacing
+        x0 = (COLS - span) // 2
+        if x0 < 1:
+            x0 = 1
+        y0 = (ROWS - l) // 2
+        if y0 < 2:
+            y0 = 2
+        for k in range(c):
+            x = x0 + k * spacing
+            ys = list(range(y0, y0 + l)) if k % 2 == 0 else list(range(y0 + l - 1, y0 - 1, -1))
+            leg = [(x, y) for y in ys]
+            legs_cells.append(leg)
+            path.extend(leg)
+            if k < c - 1:
+                endy = ys[-1]
+                for xx in range(x + 1, x + spacing):
+                    path.append((xx, endy))
+                    connectors.append((xx, endy))
+    for (x, y) in path:
+        grid[y][x] = "."
+    path_set = set(path)
+    alcoves = []
+    for (cx, cy) in connectors:
+        cands = [(cx + 1, cy), (cx - 1, cy)] if orient == "h" else [(cx, cy + 1), (cx, cy - 1)]
+        for (ax, ay) in cands:
+            if not (1 <= ax <= COLS - 2 and 1 <= ay <= ROWS - 2):
+                continue
+            if (ax, ay) in path_set or (ax, ay) in alcoves:
+                continue
+            nbrs = [(ax + 1, ay), (ax - 1, ay), (ax, ay + 1), (ax, ay - 1)]
+            touches = [n for n in nbrs if n in path_set]
+            if touches == [(cx, cy)]:
+                grid[ay][ax] = "."
+                alcoves.append((ax, ay))
+    return grid, path, legs_cells, connectors, alcoves
+
+
+def pick_portal(grid, path, legs_cells, rng, skip_len):
+    cands = [leg for leg in legs_cells if len(leg) >= skip_len + 4]
+    rng.shuffle(cands)
+    for leg in cands:
+        n = len(leg)
+        delta = skip_len + 1
+        max_a = n - 2 - delta
+        if max_a < 1:
             continue
-        has_door = False
-        if kind == "normal" and idx >= (4 if world == 1 else 2) and rng.random() < 0.55:
-            res = add_door_button(level, sol, rng)
-            if res is not None:
-                g, level, sol = res
-                has_door = True
-        if has_door:
-            # doors in grid; used cells computed in populate_extras
-            pass
-        level = populate_extras(level, sol, rng, world, tier, lvl_id, has_door)
-        sol = level.pop("_solution")
-        used = set(tuple(c) for c in level.pop("_used_cells", []))
-        g = [list(r) for r in level["grid"]]
-        # story pickup placement
-        if story_pickup:
-            reach = reachable_cells(level)
-            cand = [c for c in reach if g[c[1]][c[0]] == "." and c not in used]
-            if cand:
-                rng.shuffle(cand)
-                x, y = cand[0]
-                level["story_pickup"] = {"x": x, "y": y, "id": story_pickup}
-                used.add((x, y))
-            else:
-                level["story_pickup"] = {"id": story_pickup}
-        level["type"] = kind
-        level["id"] = lvl_id
-        level["world"] = world
-        level["index"] = idx
-        level["name_ru"], level["name_en"] = level_name(rng, world, idx, kind)
-        hint_ru = rng.choice([
-            "Смените гравитацию свайпом, чтобы добраться до новой поверхности.",
-            "Кнопки открывают двери навсегда. Ящики тоже нажимают на кнопки.",
-            "Порталы мгновенно переносят робота и объекты.",
-            "Трещины на блоках означают, что их можно разрушить.",
-            "Используйте стены и потолок — гравитация работает в четырёх направлениях.",
-        ])
-        hint_en = rng.choice([
-            "Swipe to change gravity and reach a new surface.",
-            "Buttons permanently open doors. Crates can press them too.",
-            "Portals instantly move the robot and objects.",
-            "Cracked blocks can be destroyed on contact.",
-            "Walls and ceilings are walkable - gravity works in four directions.",
-        ])
-        level["hint_ru"] = hint_ru
-        level["hint_en"] = hint_en
-        level["solution"] = sol
-        if secret_unlock:
-            level["secret_unlock"] = secret_unlock
-        if kind == "trial":
-            sw = sum(1 for a in sol if a.startswith("S:"))
-            if idx % 2 == 1:
-                level["trial"] = {"kind": "swipe_limit", "value": sw + 1}
-                if solve(level, max_swipes=sw + 1) is None:
+        starts = list(range(1, max_a + 1))
+        rng.shuffle(starts)
+        for a in starts:
+            b = a + delta
+            if b > n - 2:
+                continue
+            A = leg[a]
+            B = leg[b]
+            if grid[A[1]][A[0]] != "." or grid[B[1]][B[0]] != ".":
+                continue
+            for (mx, my) in leg[a + 1:b]:
+                grid[my][mx] = "#"
+            grid[A[1]][A[0]] = "T"
+            grid[B[1]][B[0]] = "t"
+            idxA = path.index(A)
+            idxB = path.index(B)
+            traversal = path[:idxA] + path[idxB:]
+            return A, B, traversal, delta
+    return None
+
+
+def make_plan(world, tier):
+    """Mechanic mix per world/tier, aligned with NIGHT_2 progression."""
+    if world == 1:
+        # Movement, 4-way gravity, pressure button -> door (basic combo).
+        return {"pairs": [1], "platform": False, "portal": False, "breaks": 0}
+    if world == 2:
+        # Industrial: lever/button locks + moving platform; late multi-button.
+        return {"pairs": ([1] if tier < 21 else [2]), "platform": True,
+                "portal": False, "breaks": 0}
+    if world == 3:
+        # Science: two ordered locks, platform, portal shortcut.
+        return {"pairs": ([1] if tier < 21 else [1, 1]), "platform": True,
+                "portal": True, "breaks": 0}
+    if world == 4:
+        # Infected: 3-4 families + breakables and hazard zones.
+        if tier <= 10:
+            return {"pairs": [1], "platform": True, "portal": True, "breaks": 1}
+        if tier <= 24:
+            return {"pairs": [1, 1], "platform": True, "portal": True, "breaks": 2}
+        return {"pairs": [1, 2], "platform": True, "portal": True, "breaks": 3}
+    # Central core: multi-step multi-button planning; late adds a 2-button lock.
+    if tier <= 23:
+        return {"pairs": [1, 1], "platform": True, "portal": True, "breaks": 2}
+    return {"pairs": [1, 1, 2], "platform": True, "portal": True,
+            "breaks": (3 if tier >= 28 else 2)}
+
+
+def snake_params(world, rng, tier=1):
+    if world == 1:
+        orient = rng.choice(["h", "v"])
+        legs = 2
+        # gradual room growth across the tutorial world, staying within 20-30
+        # visited tiles (2*leg_len + 1 for a two-leg snake).
+        lo = 10 + (2 if tier >= 11 else 0) + (2 if tier >= 21 else 0)
+        hi = 12 + (2 if tier >= 11 else 0) + (1 if tier >= 21 else 0)
+        leg_len = rng.randint(lo, min(hi, 14))
+    elif world == 2:
+        orient = rng.choice(["h", "v"])
+        legs = 3
+        lo = 10 + (1 if tier >= 11 else 0) + (1 if tier >= 21 else 0)
+        leg_len = rng.randint(lo, min(lo + 4, 14))
+    elif world == 3:
+        orient = rng.choice(["h", "v"])
+        legs = 4
+        leg_len = rng.randint(11, 13) if tier < 20 else rng.randint(12, 13)
+    elif world == 4:
+        orient = rng.choice(["h", "v"])
+        legs = 5
+        leg_len = rng.randint(10, 11) if tier < 20 else rng.randint(11, 12)
+    else:
+        if rng.random() < 0.45:
+            orient = "h"
+            legs = 8
+            leg_len = rng.randint(8, 10)
+        else:
+            orient = "v"
+            legs, leg_len = rng.choice([(10, 6), (11, 5), (11, 6), (12, 5), (12, 6)])
+    return orient, legs, leg_len
+
+
+def place_features(level, grid, traversal, rng, world, plan):
+    avail = [c for c in traversal if grid[c[1]][c[0]] == "."]
+    ps = level["player_start"]
+    ex = level["exit"]
+    pe = {(ps["x"], ps["y"]), (ex["x"], ex["y"])}
+    avail = [c for c in avail if c not in pe]
+    n = len(avail)
+    pair_reqs = list(plan["pairs"])
+    n_buttons = sum(pair_reqs) + (1 if plan["platform"] else 0)
+    n_late = len(pair_reqs) + (1 if plan["platform"] else 0)
+    n_breaks = plan["breaks"]
+    early_pool = list(range(0, max(1, int(n * 0.62))))
+    late_pool = list(range(min(n - 1, max(1, int(n * 0.60))), n))
+    if len(early_pool) < n_buttons + n_breaks or len(late_pool) < n_late:
+        need = n_buttons + n_breaks + n_late
+        if n < need + 2:
+            return None
+        early_pool = list(range(0, n_buttons + n_breaks))
+        late_pool = list(range(n - n_late, n))
+    if len(early_pool) < n_buttons + n_breaks or len(late_pool) < n_late:
+        return None
+    early = sorted(rng.sample(early_pool, n_buttons + n_breaks))
+    late = sorted(rng.sample(late_pool, n_late))
+    if len(set(early)) != len(early) or len(set(late)) != len(late) or set(early) & set(late):
+        return None
+    button_slots = early[:n_buttons]
+    break_slots = early[n_buttons:]
+    channels = {"buttons": {}, "doors": {}, "requirements": {}}
+    platforms = []
+    ch = 0
+    bptr = 0
+    lptr = 0
+    for req in pair_reqs:
+        for _ in range(req):
+            c = avail[button_slots[bptr]]
+            bptr += 1
+            grid[c[1]][c[0]] = "R" if rng.random() < 0.35 else "B"
+            channels["buttons"][cell_key(*c)] = ch
+        dc = avail[late[lptr]]
+        lptr += 1
+        grid[dc[1]][dc[0]] = "D"
+        channels["doors"][cell_key(*dc)] = ch
+        channels["requirements"][str(ch)] = int(req)
+        ch += 1
+    if plan["platform"]:
+        c = avail[button_slots[bptr]]
+        bptr += 1
+        grid[c[1]][c[0]] = "R" if rng.random() < 0.35 else "B"
+        channels["buttons"][cell_key(*c)] = ch
+        sc = avail[late[lptr]]
+        lptr += 1
+        channels["requirements"][str(ch)] = 1
+        platforms.append({"x": sc[0], "y": sc[1], "to_x": None, "to_y": None, "channel": ch})
+        ch += 1
+    for s in break_slots:
+        c = avail[s]
+        grid[c[1]][c[0]] = "X"
+    level["grid"] = grid_to_strings(grid)
+    if channels["buttons"] or channels["doors"]:
+        level["channels"] = channels
+    else:
+        level.pop("channels", None)
+    if platforms:
+        level["platforms"] = platforms
+    return avail
+
+
+def carve_sealed_bays(grid, rng, count):
+    """Return cells carved as isolated 1-tile service bays for crates."""
+    cands = []
+    for y in range(1, ROWS - 1):
+        for x in range(1, COLS - 1):
+            if grid[y][x] != "#":
+                continue
+            if (grid[y - 1][x] == "#" and grid[y + 1][x] == "#" and
+                    grid[y][x - 1] == "#" and grid[y][x + 1] == "#"):
+                cands.append((x, y))
+    rng.shuffle(cands)
+    chosen = []
+    for (x, y) in cands:
+        if len(chosen) >= count:
+            break
+        # neighbors may have changed by earlier carving
+        if (grid[y - 1][x] == "#" and grid[y + 1][x] == "#" and
+                grid[y][x - 1] == "#" and grid[y][x + 1] == "#"):
+            grid[y][x] = "."
+            chosen.append((x, y))
+    return chosen
+
+
+def add_extras(level, grid, alcoves, rng, world, tier, plan, plain_cells):
+    avail_alc = list(alcoves)
+    rng.shuffle(avail_alc)
+    if plan["platform"] and level.get("platforms"):
+        if not avail_alc:
+            return False
+        target = avail_alc.pop()
+        p = level["platforms"][0]
+        p["to_x"] = target[0]
+        p["to_y"] = target[1]
+        grid[target[1]][target[0]] = "."
+    hz_count = {1: (0 if tier < 14 else 1), 2: 1, 3: 2, 4: 2, 5: 3}[world]
+    hz_chars = {1: ["^"], 2: ["^", "L"], 3: ["L", "V"], 4: ["^", "L", "V"], 5: ["L", "V", "^"]}[world]
+    for i in range(hz_count):
+        if not avail_alc:
+            return False
+        c = avail_alc.pop()
+        grid[c[1]][c[0]] = hz_chars[i % len(hz_chars)]
+    crate_kinds = {
+        1: ["normal"],
+        2: ["normal", "heavy", "heavy", "normal"],
+        3: ["energy", "magnetic", "normal", "heavy"],
+        4: ["normal", "magnetic", "breakable", "energy"],
+        5: ["energy", "heavy", "magnetic", "normal", "breakable"],
+    }[world]
+    crate_n = {1: (2 if tier >= 20 else 1), 2: (2 if tier >= 14 else 1), 3: 2, 4: 3, 5: 4}[world]
+    bays = carve_sealed_bays(grid, rng, crate_n)
+    crates = []
+    for i, c in enumerate(bays):
+        crates.append({"x": c[0], "y": c[1], "kind": crate_kinds[(tier + i) % len(crate_kinds)]})
+    level["crates"] = crates
+    plain = list(plain_cells)
+    rng.shuffle(plain)
+    cores = level.get("boss", {}).get("cores") if isinstance(level.get("boss"), dict) else None
+    used_plain = []
+    if cores is not None:
+        plain_order = list(plain_cells)
+        if len(plain_order) < 6:
+            return False
+        picks = [plain_order[int(len(plain_order) * f)] for f in (0.18, 0.48, 0.78)]
+        picks = list(dict.fromkeys(picks))
+        for c in plain_order:
+            if len(picks) >= 3:
+                break
+            if c not in picks:
+                picks.append(c)
+        level["boss"]["cores"] = [{"x": c[0], "y": c[1]} for c in picks[:3]]
+        used_plain.extend(picks[:3])
+    story_req = level.get("_story_req")
+    if story_req is not None and story_req != "__NONE__":
+        cand = [c for c in plain if c not in used_plain]
+        if not cand:
+            return False
+        c = cand[len(cand) // 2]
+        used_plain.append(c)
+        level["story_pickup"] = {"x": c[0], "y": c[1], "id": story_req}
+    pool = level.get("_col_pool", [])
+    ncol = 1 + (1 if tier >= 12 else 0) + (1 if world >= 4 and tier >= 20 else 0)
+    cand = [c for c in plain if c not in used_plain]
+    cols = []
+    for k in range(min(ncol, len(cand))):
+        c = cand[k]
+        used_plain.append(c)
+        if pool:
+            cols.append({"x": c[0], "y": c[1],
+                         "uid": level["_uid_base"] + str(k),
+                         "def": pool[(tier + k) % len(pool)]})
+    if cols:
+        level["collectibles"] = cols
+    level["grid"] = grid_to_strings(grid)
+    return True
+
+
+def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
+                         story_req=None, secret_unlock=None, trial_kind=None):
+    plan = make_plan(world, tier)
+    fp_spec = DEPTH_SPEC[world]["footprint"]
+    for _attempt in range(70):
+        orient, legs, leg_len = snake_params(world, rng, tier)
+        grid, path, legs_cells, connectors, alcoves = build_serpentine(orient, legs, leg_len, spacing=2)
+        start = path[0]
+        exitc = path[-1]
+        grid[start[1]][start[0]] = "P"
+        grid[exitc[1]][exitc[0]] = "E"
+        if world == 1:
+            # Tutorial movement beat: the last corridor cell is a support cell;
+            # a one-tile tangential step into an exit bay is required.
+            cand = (exitc[0], exitc[1] + 1) if orient == "h" else (exitc[0] + 1, exitc[1])
+            cx, cy = cand
+            path_set = set(path)
+            if (1 <= cx <= COLS - 2 and 1 <= cy <= ROWS - 2
+                    and grid[cy][cx] == "#"):
+                nbrs = [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
+                if [n for n in nbrs if n in path_set] == [exitc]:
+                    grid[exitc[1]][exitc[0]] = "."
+                    grid[cy][cx] = "E"
+                    exitc = cand
+        traversal = path
+        if plan["portal"]:
+            skip_candidates = [1, 2, 3] if world == 3 else [1, 2]
+            if world == 5:
+                skip_candidates = [1, 2]
+            rng.shuffle(skip_candidates)
+            portal_res = None
+            for sk in skip_candidates:
+                gcopy = [row[:] for row in grid]
+                pres = pick_portal(gcopy, path, legs_cells, rng, sk)
+                if pres is None:
                     continue
-            else:
-                secs = int(len(sol) * 0.55) + 18
-                level["trial"] = {"kind": "time_limit", "value": secs}
-        return level
-    raise RuntimeError(f"failed level {lvl_id} world {world} idx {idx}")
+                final_fp = len(path) - pres[3]
+                if fp_spec[0] <= final_fp <= fp_spec[1]:
+                    grid = gcopy
+                    portal_res = pres
+                    break
+            if portal_res is None:
+                continue
+            traversal = portal_res[2]
+        level = {
+            "grid": grid_to_strings(grid),
+            "player_start": {"x": start[0], "y": start[1]},
+            "exit": {"x": exitc[0], "y": exitc[1]},
+            "crates": [], "platforms": [], "collectibles": []
+        }
+        avail = place_features(level, grid, traversal, rng, world, plan)
+        if avail is None:
+            continue
+        used_mech = set()
+        for y in range(ROWS):
+            for x in range(COLS):
+                if grid[y][x] in "BRDXTt":
+                    used_mech.add((x, y))
+        plain_cells = [c for c in traversal if grid[c[1]][c[0]] == "." and c not in used_mech]
+        level["_story_req"] = "__NONE__" if story_req is None else story_req
+        level["_uid_base"] = ("l%03d_" % lid) if isinstance(lid, int) else ("l" + str(lid) + "_")
+        pool_ids = [c["id"] for c in COLLECTIBLES if c["world"] == world]
+        level["_col_pool"] = pool_ids
+        if boss is not None:
+            level["boss"] = dict(boss)
+            level["boss"]["cores"] = []
+        if not add_extras(level, grid, alcoves, rng, world, tier, plan, plain_cells):
+            continue
+        for k in ("_story_req", "_uid_base", "_col_pool", "_trial_kind"):
+            level.pop(k, None)
+        if level.get("story_pickup") is None:
+            level.pop("story_pickup", None)
+        level["grid"] = grid_to_strings(grid)
+        if boss is not None:
+            level["boss"]["cores"] = level["boss"].get("cores", [])
+            if len(level["boss"]["cores"]) < 3:
+                continue
+            level["type"] = "boss"
+        elif kind:
+            level["type"] = kind
+        m = analyze_level(level, check_mandatory=True)
+        if not m["solvable"]:
+            continue
+        if depth_issues(m, world):
+            continue
+        if trial_kind == "swipe_limit":
+            if solve(level, max_swipes=m["swipes"]) is None:
+                continue
+            level["trial"] = {"kind": "swipe_limit", "value": int(m["swipes"])}
+        elif trial_kind == "time_limit":
+            level["trial"] = {"kind": "time_limit", "value": max(20, int(len(m["solution"]) * 3) + 15)}
+        if boss is not None:
+            ok, _ev = solution_valid(level, m["solution"], require_cores=True)
+            if not ok:
+                continue
+        level["solution"] = m["solution"]
+        return level, m, plan, (orient, legs, leg_len)
+    return None, None, None, None
+
+
+BOSS_HINTS = {
+    "ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
+    "en": "Collect every boss energy core while dodging attacks, then reach the exit.",
+}
+HINTS = {
+    1: ("Нажимайте кнопки и меняйте гравитацию свайпами — каждая полоса коридора требует своего направления.",
+        "Press buttons and swipe gravity - every corridor leg needs its own direction."),
+    2: ("Кнопки открывают двери и сдвигают платформы. Опасные ниши лучше обходить.",
+        "Buttons open doors and move platforms. Avoid the hazard niches."),
+    3: ("Портал переносит робота через обвал. Сначала откройте двери, затем идите к порталу.",
+        "The portal carries the robot across the collapse. Open the doors first, then take the portal."),
+    4: ("Комбинируйте кнопки, платформы, портал и разрушаемые блоки; следите за опасными зонами.",
+        "Combine buttons, platforms, the portal and breakable blocks; watch the hazards."),
+    5: ("Спланируйте порядок кнопок и каналов, используйте портал и платформу, затем доберитесь до выхода.",
+        "Plan the button and channel order, use the portal and platform, then reach the exit."),
+}
 
 
 def main():
     build_story()
-    rng = random.Random(20261222)
-    args = set(sys.argv[1:])
-    target_worlds = {int(a[1:]) for a in args if a.startswith("w") and a[1:].isdigit()}
-    do_all = len(args) == 0
-    secret_counter = 0
     secret_map = {lvl: f"secret_{i + 1:02d}" for i, lvl in enumerate(SECRET_UNLOCK_LEVELS)}
-
+    total_bytes = 0
     for w in range(1, 6):
-        if not do_all and target_worlds and w not in target_worlds:
-            continue
-        if not do_all and not target_worlds:
-            continue
         levels = []
         for idx in range(1, 31):
             lvl_id = (w - 1) * 30 + idx
             if lvl_id in BOSS_LEVELS:
-                lvl = make_boss_level(lvl_id)
+                b = BOSS_LEVELS[lvl_id]
+                boss = {"key": b["key"], "name_ru": b["ru"], "name_en": b["en"], "cores": [],
+                        "phases": 3, "speed": b["speed"], "attack": b["attack"], "hp": b["hp"]}
+                rng = random.Random(9000 + lvl_id * 131)
+                lvl, m, plan, sp = make_level_candidate(w, idx, rng, lvl_id, boss=boss)
+                if lvl is None:
+                    raise RuntimeError(f"failed boss level {lvl_id}")
+                lvl["type"] = "boss"
+                lvl["id"] = lvl_id
+                lvl["world"] = w
+                lvl["index"] = idx
+                lvl["name_ru"] = boss["name_ru"]
+                lvl["name_en"] = boss["name_en"]
+                lvl["story_record"] = None
+                lvl["story_pickup"] = {"id": f"boss_{lvl_id}"}
+                lvl["hint_ru"], lvl["hint_en"] = BOSS_HINTS["ru"], BOSS_HINTS["en"]
             else:
-                need_swipes = max(1, min(6, 1 + idx // 6 + (w - 1)))
-                sp = None
+                tier = idx
+                story = None
                 if lvl_id in STORY_PICKUP_LEVELS:
-                    rec_idx = STORY_PICKUP_LEVELS.index(lvl_id) + 1
-                    rec_idx = min(rec_idx, 14)
-                    sp = f"rec_{rec_idx:02d}"
-                lvl = make_level(lvl_id, w, idx, rng, "normal", need_swipes,
-                                 secret_map.get(lvl_id), sp)
+                    rec_i = min(14, STORY_PICKUP_LEVELS.index(lvl_id) + 1)
+                    story = f"rec_{rec_i:02d}"
+                rng = random.Random(20261222 + lvl_id * 97)
+                lvl, m, plan, sp = make_level_candidate(w, tier, rng, lvl_id, kind="normal",
+                                                        story_req=story,
+                                                        secret_unlock=secret_map.get(lvl_id))
+                if lvl is None:
+                    raise RuntimeError(f"failed level {lvl_id} world {w} idx {idx}")
+                lvl["type"] = "normal"
+                lvl["id"] = lvl_id
+                lvl["world"] = w
+                lvl["index"] = idx
+                lvl["name_ru"], lvl["name_en"] = level_name(rng, w, idx, "normal")
+                lvl["hint_ru"], lvl["hint_en"] = HINTS[w]
+                if secret_map.get(lvl_id):
+                    lvl["secret_unlock"] = secret_map[lvl_id]
             levels.append(lvl)
-            print(f"level {lvl_id:03d} w{w} {lvl['type']:6s} actions={len(lvl.get('solution', []))} "
-                  f"swipes={sum(1 for a in lvl.get('solution', []) if a.startswith('S:'))} "
-                  f"collect={len(lvl.get('collectibles', []))}")
+            print(f"level {lvl_id:03d} w{w} {lvl['type']:6s} actions={m['actions']} "
+                  f"swipes={m['swipes']} key={m['key_actions']} footprint={m['footprint']} "
+                  f"mech={m['mechanics']} subgoals={m['mandatory_subgoals']}", flush=True)
         WORLD_INFO[w - 1]["levels"] = levels
         with open(os.path.join(ROOT, "levels", f"world_{w:02d}.json"), "w", encoding="utf-8") as f:
             json.dump({"world": w, "name_ru": WORLD_INFO[w - 1]["name_ru"],
@@ -724,50 +714,57 @@ def main():
                        "palette": WORLD_INFO[w - 1]["palette"],
                        "levels": levels}, f, ensure_ascii=False, indent=1)
 
-    # Secrets
     secrets = []
-    if do_all or "secrets" in args:
-        for i in range(1, 16):
-            w = ((i - 1) * 5 // 15) + 1
-            r = random.Random(7000 + i * 97)
-            kind = "secret"
-            lvl = make_level(f"secret_{i:02d}", w, i, r, kind, min(6, 3 + i // 4),
-                             story_pickup=f"secret_{i:02d}")
-            lvl["story_record"] = f"secret_{i:02d}"
-            lvl["unlocked_by"] = f"level_{SECRET_UNLOCK_LEVELS[i - 1]:03d}"
-            secrets.append(lvl)
-            print(f"secret {i:02d} solved actions={len(lvl['solution'])}", flush=True)
-        with open(os.path.join(ROOT, "levels", "secrets.json"), "w", encoding="utf-8") as f:
-            json.dump({"secrets": secrets}, f, ensure_ascii=False, indent=1)
+    for i in range(1, 16):
+        w = ((i - 1) * 5 // 15) + 1
+        rng = random.Random(7000 + i * 97)
+        lvl, m, plan, sp = make_level_candidate(w, min(30, 8 + i), rng, f"secret_{i:02d}",
+                                                kind="secret", story_req=f"secret_{i:02d}")
+        if lvl is None:
+            raise RuntimeError(f"failed secret {i}")
+        lvl["type"] = "secret"
+        lvl["id"] = f"secret_{i:02d}"
+        lvl["world"] = w
+        lvl["index"] = i
+        lvl["story_record"] = f"secret_{i:02d}"
+        lvl["unlocked_by"] = f"level_{SECRET_UNLOCK_LEVELS[i - 1]:03d}"
+        lvl["name_ru"], lvl["name_en"] = level_name(rng, w, i, "secret")
+        lvl["hint_ru"], lvl["hint_en"] = HINTS[w]
+        secrets.append(lvl)
+        print(f"secret {i:02d} w{w} actions={m['actions']} key={m['key_actions']} footprint={m['footprint']}", flush=True)
+    with open(os.path.join(ROOT, "levels", "secrets.json"), "w", encoding="utf-8") as f:
+        json.dump({"secrets": secrets}, f, ensure_ascii=False, indent=1)
 
-    # Trials
     trials = []
-    if do_all or "trials" in args:
-        for i in range(1, 11):
-            w = (i - 1) % 5 + 1
-            r = random.Random(5000 + i * 113)
-            lvl = make_level(f"trial_{i:02d}", w, i, r, "trial", min(7, 3 + i // 2))
-            lvl["unlocked_by"] = "boss_20" if i <= 5 else "boss_60"
-            trials.append(lvl)
-            print(f"trial {i:02d} kind={lvl['trial']} solved actions={len(lvl['solution'])}", flush=True)
-        with open(os.path.join(ROOT, "levels", "trials.json"), "w", encoding="utf-8") as f:
-            json.dump({"trials": trials}, f, ensure_ascii=False, indent=1)
+    for i in range(1, 11):
+        w = (i - 1) % 5 + 1
+        rng = random.Random(5000 + i * 113)
+        kind = "swipe_limit" if i % 2 == 1 else "time_limit"
+        lvl, m, plan, sp = make_level_candidate(w, min(30, 8 + i), rng, f"trial_{i:02d}",
+                                                kind="trial", trial_kind=kind)
+        if lvl is None:
+            raise RuntimeError(f"failed trial {i}")
+        lvl["type"] = "trial"
+        lvl["id"] = f"trial_{i:02d}"
+        lvl["world"] = w
+        lvl["index"] = i
+        lvl["unlocked_by"] = "boss_20" if i <= 5 else "boss_60"
+        lvl["name_ru"], lvl["name_en"] = level_name(rng, w, i, "trial")
+        lvl["hint_ru"], lvl["hint_en"] = HINTS[w]
+        trials.append(lvl)
+        print(f"trial {i:02d} w{w} {lvl['trial']} actions={m['actions']} key={m['key_actions']}", flush=True)
+    with open(os.path.join(ROOT, "levels", "trials.json"), "w", encoding="utf-8") as f:
+        json.dump({"trials": trials}, f, ensure_ascii=False, indent=1)
 
-    # Worlds meta
     meta = {"worlds": [{"id": w["id"], "name_ru": w["name_ru"], "name_en": w["name_en"],
                         "desc_ru": w["desc_ru"], "desc_en": w["desc_en"],
                         "palette": w["palette"]} for w in WORLD_INFO]}
     with open(os.path.join(ROOT, "resources", "worlds.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
-
-    # Collectibles
     with open(os.path.join(ROOT, "resources", "collectibles.json"), "w", encoding="utf-8") as f:
         json.dump({"collectibles": COLLECTIBLES}, f, ensure_ascii=False, indent=1)
-
-    # Story
     with open(os.path.join(ROOT, "resources", "story.json"), "w", encoding="utf-8") as f:
         json.dump({"records": STORY_LIST}, f, ensure_ascii=False, indent=1)
-
     print(f"DONE: {sum(len(w['levels']) for w in WORLD_INFO)} main, 7 bosses included, {len(secrets)} secrets, {len(trials)} trials")
 
 

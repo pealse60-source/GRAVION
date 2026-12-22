@@ -453,6 +453,13 @@ var _shift_flash := 0.0
 var _time := 0.0
 var _stars: Array = []
 var _art: Node2D = null
+var channel_requirements: Dictionary = {}
+var channel_progress: Dictionary = {}
+var channel_active: Dictionary = {}
+var channel_buttons: Dictionary = {}
+var channel_doors: Dictionary = {}
+var channel_platforms: Dictionary = {}
+var _doors_opened_emitted := false
 
 func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 	level = p_level
@@ -489,6 +496,13 @@ func _clear() -> void:
 	_shift_flash = 0.0
 	has_magnet = false
 	exit_node = null
+	channel_requirements.clear()
+	channel_progress.clear()
+	channel_active.clear()
+	channel_buttons.clear()
+	channel_doors.clear()
+	channel_platforms.clear()
+	_doors_opened_emitted = false
 
 func _build_art() -> void:
 	var art := RoomArt.new()
@@ -545,7 +559,41 @@ func exit_local() -> Vector2:
 				return cell_to_local(x, y)
 	return cell_to_local(COLS - 3, 2)
 
+func _channel_at(mapping: Dictionary, x: int, y: int) -> int:
+	var key := "%d,%d" % [x, y]
+	if mapping.has(key):
+		return int(mapping[key])
+	return -1
+
+func _channel_req(cid: int) -> int:
+	if channel_requirements.has(cid):
+		return maxi(1, int(channel_requirements[cid]))
+	return 1
+
+func _register_channel(bucket: Dictionary, cid: int, node) -> void:
+	if not bucket.has(cid):
+		bucket[cid] = []
+	var arr: Array = bucket[cid]
+	arr.append(node)
+	bucket[cid] = arr
+
 func _build_walls_and_cells() -> void:
+	var button_channels: Dictionary = {}
+	var door_channels: Dictionary = {}
+	var ch_raw = level.get("channels", {})
+	if ch_raw is Dictionary:
+		var b_raw = ch_raw.get("buttons", {})
+		if b_raw is Dictionary:
+			for k in b_raw.keys():
+				button_channels[str(k)] = int(b_raw[k])
+		var d_raw = ch_raw.get("doors", {})
+		if d_raw is Dictionary:
+			for k in d_raw.keys():
+				door_channels[str(k)] = int(d_raw[k])
+		var r_raw = ch_raw.get("requirements", {})
+		if r_raw is Dictionary:
+			for k in r_raw.keys():
+				channel_requirements[int(k)] = maxi(1, int(r_raw[k]))
 	var wall_body := StaticBody2D.new()
 	wall_body.name = "Walls"
 	wall_body.collision_layer = 1
@@ -577,32 +625,45 @@ func _build_walls_and_cells() -> void:
 			var pos := cell_to_local(x, y)
 			match ch:
 				"D":
+					var door_ch := _channel_at(door_channels, x, y)
 					var d = Objects.Door.new()
 					d.palette = palette
+					d.channel = door_ch
+					d.channel_requirement = _channel_req(door_ch)
+					d.channel_progress = int(channel_progress.get(door_ch, 0))
 					d.position = pos
 					add_child(d)
 					doors.append(d)
+					_register_channel(channel_doors, door_ch, d)
 				"X":
 					var b = Objects.Breakable.new()
 					b.palette = palette
 					b.position = pos
 					add_child(b)
 				"B":
+					var btn_ch := _channel_at(button_channels, x, y)
 					var btn = Objects.PressureButton.new()
 					btn.palette = palette
 					btn.position = pos
-					btn.channel = -1
+					btn.channel = btn_ch
+					btn.channel_requirement = _channel_req(btn_ch)
+					btn.channel_progress = 0
 					btn.activated.connect(_on_channel_activated)
 					add_child(btn)
 					buttons.append(btn)
+					_register_channel(channel_buttons, btn_ch, btn)
 				"R":
+					var lev_ch := _channel_at(button_channels, x, y)
 					var lev = Objects.Lever.new()
 					lev.palette = palette
 					lev.position = pos
-					lev.channel = -1
+					lev.channel = lev_ch
+					lev.channel_requirement = _channel_req(lev_ch)
+					lev.channel_progress = 0
 					lev.activated.connect(_on_channel_activated)
 					add_child(lev)
 					buttons.append(lev)
+					_register_channel(channel_buttons, lev_ch, lev)
 				"^":
 					var hz = Objects.Hazard.new()
 					hz.kind = "spikes"
@@ -660,12 +721,15 @@ func _build_extras() -> void:
 		plat.start_pos = cell_to_local(int(p["x"]), int(p["y"]))
 		plat.target_pos = cell_to_local(int(p["to_x"]), int(p["to_y"]))
 		plat.position = plat.start_pos
-		plat.set_meta("channel", int(p.get("channel", -1)))
+		var plat_ch := int(p.get("channel", -1))
+		plat.channel = plat_ch
+		plat.set_meta("channel", plat_ch)
 		plat.set_meta("start_pos", plat.start_pos)
 		plat.set_meta("target_pos", plat.target_pos)
 		plat.set_meta("active", false)
 		add_child(plat)
 		platforms.append(plat)
+		_register_channel(channel_platforms, plat_ch, plat)
 	# collectibles
 	for c in level.get("collectibles", []):
 		var uid := str(c.get("uid", ""))
@@ -723,27 +787,78 @@ func get_portal_target(pair_id: String):
 	var other := "t" if pair_id == "T" else "T"
 	return portals.get(other, null)
 
-func _on_channel_activated(_channel: int) -> void:
-	open_doors()
+func _on_channel_activated(channel: int) -> void:
+	var cid := int(channel)
+	var req := _channel_req(cid)
+	var cur := int(channel_progress.get(cid, 0)) + 1
+	if cur > req:
+		cur = req
+	channel_progress[cid] = cur
+	for b in channel_buttons.get(cid, []):
+		if is_instance_valid(b):
+			b.channel_progress = cur
+			b.queue_redraw()
+	for d in channel_doors.get(cid, []):
+		if is_instance_valid(d):
+			d.channel_progress = cur
+			d.queue_redraw()
+	if cur < req:
+		# Multi-button lock: partial progress feedback, channel stays closed.
+		Audio.play_sfx("sfx_button", 1.15)
+		return
+	if bool(channel_active.get(cid, false)):
+		return
+	channel_active[cid] = true
+	_activate_channel(cid)
+
+func _activate_channel(cid: int) -> void:
+	var opened_any := false
+	for d in channel_doors.get(cid, []):
+		if is_instance_valid(d) and not d.opened:
+			d.open()
+			opened_any = true
+	for p in channel_platforms.get(cid, []):
+		if is_instance_valid(p):
+			p.set_meta("active", true)
+			p.activate()
+	if opened_any:
+		Audio.play_sfx("sfx_door")
+		for d in channel_doors.get(cid, []):
+			if is_instance_valid(d):
+				spawn_burst(d.position, UITheme.col(palette, "accent2"), 6)
+	_update_doors_open()
+	queue_redraw()
+
+func _update_doors_open() -> void:
+	var all_open := not doors.is_empty()
+	for d in doors:
+		if is_instance_valid(d) and not d.opened:
+			all_open = false
+			break
+	doors_open = all_open
+	if doors_open and not _doors_opened_emitted:
+		_doors_opened_emitted = true
+		doors_opened.emit()
+
+func channel_press_fraction(cid: int) -> float:
+	if bool(channel_active.get(cid, false)):
+		return 1.0
+	var req := _channel_req(cid)
+	if req <= 0:
+		return 1.0
+	return clampf(float(int(channel_progress.get(cid, 0))) / float(req), 0.0, 1.0)
 
 func open_doors() -> void:
-	if doors_open:
-		return
-	doors_open = true
+	# Compatibility helper: force-open every door and clear active platforms.
 	for d in doors:
 		if is_instance_valid(d):
 			d.open()
 	for p in platforms:
-		if not is_instance_valid(p):
-			continue
-		var channel := -1
-		if p.has_meta("channel"):
-			channel = int(p.get_meta("channel"))
-		if channel == -1:
+		if is_instance_valid(p):
 			p.set_meta("active", true)
 			p.activate()
-	Audio.play_sfx("sfx_door")
-	doors_opened.emit()
+	_update_doors_open()
+	queue_redraw()
 
 func any_button_pressed() -> bool:
 	for b in buttons:
