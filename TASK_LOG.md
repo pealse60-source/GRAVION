@@ -493,3 +493,22 @@
   → VERIFY: 175 levels checked, 0 failed; `gdparse` всех 22 скриптов без ошибок;
   `py_compile tools/prepare_reference_assets.py` — ок. Godot через proot/headless не запускался;
   игровой код не менялся, обновлены документы и выполнен отдельный git commit.
+
+### NIGHT_1 — повторная контрольная сверка (сессия 2026-12-23)
+- Заново прочитаны `NIGHT_1_MENU_HUD_CHAR.md`, `MASTER_PROMPT.md`, `PROJECT_STATUS.md`,
+  `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md` и референсы `refs/*.png` (меню 834x318,
+  робот 782x887, листы HUD/миров/объектов/боссов). Сверены все пункты задания с кодом/ассетами:
+  меню (утверждённый PNG-арт, ускорение ~1.45–1.5×, hover/press/release 0.085/0.05/0.085 c,
+  unhover 0.10 c, появление 0.24 c, моргание 3–6 c через `menu_robot_head_blink.png` — отличие
+  строго в области глаз bbox 240,109–295,166, 1431 px, alpha идентичен, поворот головы к кнопкам,
+  палитры W2–W5), процедурный робот без плаща (корпус/визор/глаза/антенна/ядро/конечности,
+  ~0.9 тайла, коллизия 24x26, строго 4 оси, FX и реакция визора на `"hazard"`) и glass HUD
+  (целостность 3–5 сегментов с вспышкой/тряской, компас с кольцом и подсказкой «СВАЙП/SWIPE»,
+  панель уровня/мира/коллекций/таймера/мини-карты, кнопки паузы/подсказки/настроек и
+  `Overlays.hud_settings`, thumb-кнопки, босс-бар, тосты).
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `gdparse` всех 22 скриптов — OK;
+  `python3 -m py_compile tools/prepare_reference_assets.py` — OK; `git diff --check` чисто.
+  Godot через proot/headless не запускался по запрету ТЗ; игровой код не менялся, обновлены
+  документы и выполнен git commit без несвязанных `night.log`/`night_run.sh`.

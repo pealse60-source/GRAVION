@@ -609,3 +609,25 @@ Godot 4 CLI и Android export templates в Termux отсутствуют; реа
   `python3 -m py_compile tools/prepare_reference_assets.py` — ок. Godot через proot/headless не
   запускался по запрету ТЗ. Изменений игрового кода не потребовалось; обновлены документы,
   выполнен отдельный git commit без несвязанных `night.log`/`night_run.sh`.
+
+## NIGHT_1 — контрольная сверка (сессия 2026-12-23, повтор)
+- Заново прочитаны `NIGHT_1_MENU_HUD_CHAR.md`, `MASTER_PROMPT.md`, `PROJECT_STATUS.md`,
+  `TASK_LOG.md`, `KNOWN_ISSUES.md`, `ARCHITECTURE.md` и референсы `refs/*.png` (меню, робот 07,
+  HUD/миры/объекты/боссы). Все пункты задания сверены с кодом и ассетами: меню на утверждённом
+  PNG-арте (`menu_bg_w1..w5.png`, `logo_gravion.png`, слои `menu_robot_{cape,body,head}.png`,
+  кадр `menu_robot_head_blink.png`), ускоренные анимации (~1.45–1.5×: hover 0.085 c, press 0.05 c,
+  release 0.085 c, unhover 0.10 c, появление 0.24 c), моргание каждые 3–6 c (кадр 580x470,
+  1431 отличающийся пиксель строго в области глаз, alpha идентичен), поворот головы к кнопкам
+  при hover/press, палитры W2–W5; процедурный робот без плаща (бело-серо-тёмный корпус, визор,
+  глаза, антенна/сенсоры, ядро, конечности, контур/тень, ~0.9 тайла, коллизия 24x26, строго
+  4 оси, FX шагов/приземления/гравитации/урона/победы/поражения, реакция визора на `"hazard"`);
+  glass sci-fi HUD (сегменты целостности 3–5 с вспышкой/тряской, крупный компас с кольцом
+  заряда/кулдауна и подсказкой «СВАЙП/SWIPE», панель уровня/мира/коллекций/таймера/сворачиваемой
+  мини-карты, кнопки паузы/подсказки/настроек с `Overlays.hud_settings`, thumb-кнопки, босс-бар,
+  тосты, сохранение настроек масштаба/прозрачности/смещения/скрытия необязательных элементов).
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 боссов + secrets/trials, 18 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `gdparse` всех 22 скриптов — OK;
+  `python3 -m py_compile tools/prepare_reference_assets.py` — OK; `git diff --check` чисто.
+  Godot через proot/headless не запускался по запрету ТЗ. Изменений игрового кода не
+  потребовалось; обновлены документы, выполнен git commit без несвязанных `night.log`/`night_run.sh`.
