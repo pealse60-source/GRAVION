@@ -245,7 +245,6 @@ func _shift_gravity() -> void:
 	opts.erase(gravity.direction)
 	var nd: int = opts[randi() % opts.size()]
 	gravity.set_direction(nd)
-	_add_ring(room.cell_to_local(15, 8), Color("#ff5c8a"))
 
 func _activate_magnet() -> void:
 	if room == null or robot == null:
@@ -279,13 +278,13 @@ func _swap_cores() -> void:
 			p2.position = tp
 
 func _add_ring(pos: Vector2, color: Color) -> void:
-	rings.append({"pos": pos, "r": 16.0, "life": 0.75, "max": 0.75, "color": color})
+	rings.append({"pos": pos, "r": 14.0, "life": 0.45, "max": 0.45, "color": color})
 
 func _update_rings(delta: float) -> void:
 	for i in range(rings.size() - 1, -1, -1):
 		var r: Dictionary = rings[i]
 		r["life"] = float(r["life"]) - delta
-		r["r"] = float(r["r"]) + delta * 180.0
+		r["r"] = float(r["r"]) + delta * 130.0
 		if float(r["life"]) <= 0.0:
 			rings.remove_at(i)
 
@@ -326,7 +325,7 @@ func _draw() -> void:
 	for r in rings:
 		var life := float(r["life"]) / float(r["max"])
 		var c: Color = r["color"]
-		draw_arc(r["pos"], float(r["r"]), 0, TAU, 36, Color(c.r, c.g, c.b, 0.45 * life), 2.5)
+		draw_arc(r["pos"], float(r["r"]), 0, TAU, 32, Color(c.r, c.g, c.b, 0.34 * life), 1.8)
 	# active cores
 	for i in range(cores.size()):
 		var core: Dictionary = cores[i]

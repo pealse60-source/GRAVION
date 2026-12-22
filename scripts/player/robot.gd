@@ -42,7 +42,7 @@ var _turn_timer := 0.0
 var _land_squash := 0.0
 var _gravity_fx := 0.0
 var _gravity_fx_dir := Vector2(0, 1)
-const GRAVITY_FX_TIME := 0.5
+const GRAVITY_FX_TIME := 0.26
 
 func _ready() -> void:
 	collision_layer = 2
@@ -247,7 +247,7 @@ func win() -> void:
 	velocity = Vector2.ZERO
 	_set_state("win")
 	_state_timer = 0.0
-	_gravity_fx = 0.5
+	_gravity_fx = GRAVITY_FX_TIME
 	Audio.play_sfx("sfx_win")
 
 func interact_flash() -> void:
@@ -337,32 +337,30 @@ func _draw() -> void:
 	if invuln > 0.0 and int(invuln * 14.0) % 2 == 0 and state != "hurt":
 		return
 
-	# --- gravity shift impulse FX (world-space, drawn before body transform) ---
+	# --- subtle gravity shift cue (world-space, drawn before body transform) ---
+	# Short thin trace lines + small chevron along the new gravity vector only.
 	if _gravity_fx > 0.0:
 		var fxk := 1.0 - clampf(_gravity_fx / GRAVITY_FX_TIME, 0.0, 1.0)
-		var fxa := 1.0 - fxk
-		var gd := _gravity_fx_dir
-		if gd.length_squared() < 0.01:
-			gd = Vector2(0, 1)
-		gd = gd.normalized()
-		var perp := Vector2(-gd.y, gd.x)
-		if glow_on:
-			draw_circle(Vector2.ZERO, 16.0 + fxk * 30.0, Color(accent2.r, accent2.g, accent2.b, 0.12 * fxa))
-		draw_arc(Vector2.ZERO, 14.0 + fxk * 38.0, 0.0, TAU, 34, Color(accent2.r, accent2.g, accent2.b, fxa * 0.8), 2.2, true)
-		draw_arc(Vector2.ZERO, 8.0 + fxk * 24.0, 0.0, TAU, 26, Color(accent.r, accent.g, accent.b, fxa * 0.55), 1.5, true)
-		# directional field lines shooting along the new gravity vector
-		for i in range(7):
-			var off := (float(i) - 3.0) * 5.2
-			var base := perp * off
-			var p0 := base - gd * (8.0 + fxk * 12.0)
-			var p1 := base + gd * (16.0 + fxk * 54.0)
-			draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.62), 1.7, true)
-			draw_circle(p1, 1.7, Color(1, 1, 1, fxa * 0.8))
-		# arrow chevron pointing in gravity direction
-		var tip := gd * (30.0 + fxk * 22.0)
-		draw_colored_polygon(PackedVector2Array([
-			tip, tip - gd * 11.0 + perp * 6.0, tip - gd * 11.0 - perp * 6.0
-		]), Color(accent2.r, accent2.g, accent2.b, fxa * 0.85))
+		var fxa := (1.0 - fxk) * 0.40
+		if fxa > 0.005:
+			var gd := _gravity_fx_dir
+			if gd.length_squared() < 0.01:
+				gd = Vector2(0, 1)
+			gd = gd.normalized()
+			var perp := Vector2(-gd.y, gd.x)
+			# three tiny parallel trace dashes trailing from the robot
+			for i in range(3):
+				var off := (float(i) - 1.0) * 4.6
+				var base := perp * off
+				var p0 := base + gd * (9.0 + fxk * 8.0)
+				var p1 := base + gd * (17.0 + fxk * 14.0)
+				draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.85), 1.5, true)
+			# small chevron pointing in the new gravity direction
+			var tip := gd * (27.0 + fxk * 8.0)
+			var back := tip - gd * 7.0
+			draw_polyline(PackedVector2Array([
+				back + perp * 4.2, tip, back - perp * 4.2
+			]), Color(accent2.r, accent2.g, accent2.b, fxa), 1.6, true)
 
 	var is_walk := state == "move"
 	var is_fall := state == "fall"
@@ -678,10 +676,6 @@ func _draw() -> void:
 	_draw_limb(Vector2(9.0, 0.6), front_elbow, front_hand, outline, metal_mid, joint, accent2, glow_on, front_claw)
 
 	# --- state effects ---
-	if _gravity_fx > 0.0:
-		var gk := 1.0 - clampf(_gravity_fx / GRAVITY_FX_TIME, 0.0, 1.0)
-		var gra := maxf(0.0, 1.0 - gk)
-		draw_arc(Vector2.ZERO, 15.0 + gk * 15.0, 0.0, TAU, 28, Color(accent2.r, accent2.g, accent2.b, gra * 0.55), 1.6, true)
 	if is_win:
 		for i in range(5):
 			var a := t * 2.6 + TAU * float(i) / 5.0

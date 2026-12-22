@@ -167,9 +167,9 @@ func set_trial_text(text: String) -> void:
 	trial_text = text
 
 func notify_gravity_shift(dir: Vector2) -> void:
-	_gravity_pulse = 0.45
+	_gravity_pulse = 0.22
 	_gravity_pulse_dir = dir
-	_swipe_flash = 0.35
+	_swipe_flash = 0.22
 
 func _swipe_area_rect() -> Rect2:
 	var vp := get_viewport_rect().size
@@ -344,11 +344,11 @@ func _pointer_move(index: int, pos: Vector2) -> bool:
 				dir = GravityController.Dir.DOWN if delta.y > 0.0 else GravityController.Dir.UP
 			if gravity_ctrl != null:
 				if gravity_ctrl.can_switch(dir) and not _input_locked():
-					_swipe_flash = 0.35
+					_swipe_flash = 0.22
 					_cancel_move_inputs()
 					swipe_gravity.emit(dir)
 			else:
-				_swipe_flash = 0.35
+				_swipe_flash = 0.22
 				swipe_gravity.emit(dir)
 		return true
 	if action == "swipe_blocked" or action == "swipe_dup" or action == "swipe_done":
@@ -447,10 +447,6 @@ func _draw() -> void:
 	var fs := int(16 * s)
 	var hide_optional := bool(GameState.settings.get("hide_optional", false))
 
-	# --- directional gravity flash on the screen edge ---
-	if _gravity_pulse > 0.0:
-		_draw_gravity_flash(vp, accent, accent2, 1.0 - _gravity_pulse / 0.45)
-
 	# --- top-left info panel ---
 	var panel_w := (336.0 if not hide_optional else 226.0) * s
 	var panel_h := 98.0 * s
@@ -544,9 +540,22 @@ func _draw() -> void:
 				draw_line(_swipe_start, _swipe_start + dirn * show_len, Color(1, 1, 1, 0.4), 1.6, true)
 				draw_circle(_swipe_start, 8.0, Color(accent2.r, accent2.g, accent2.b, 0.65))
 				draw_circle(_swipe_start + dirn * show_len, 5.0, Color(1, 1, 1, 0.75))
+		# compact directional compass confirmation (no expanding HUD-wide rings)
+		if _gravity_pulse > 0.0:
+			var pk := clampf(_gravity_pulse / 0.22, 0.0, 1.0)
+			var pdir := _gravity_pulse_dir
+			if pdir.length_squared() < 0.01:
+				pdir = Vector2(0, 1)
+			pdir = pdir.normalized()
+			var pside := Vector2(-pdir.y, pdir.x)
+			var ptip := gc + pdir * (gr + 20.0 * s + (1.0 - pk) * 4.0 * s)
+			var pbase := ptip - pdir * 7.0 * s
+			draw_polyline(PackedVector2Array([
+				pbase + pside * 4.4 * s, ptip, pbase - pside * 4.4 * s
+			]), Color(accent2.r, accent2.g, accent2.b, 0.42 * pk), 1.8, true)
 		if _swipe_flash > 0.0:
-			var fk := 1.0 - _swipe_flash / 0.35
-			draw_arc(gc, gr + 10 * s + fk * 76 * s, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, _swipe_flash / 0.35 * 0.9), 2.6, true)
+			var fk := 1.0 - _swipe_flash / 0.22
+			draw_arc(gc, gr + 10.5 * s + fk * 3.0 * s, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, (1.0 - fk) * 0.38), 1.8, true)
 
 	# --- toast ---
 	if toast_text != "":
@@ -554,29 +563,6 @@ func _draw() -> void:
 		var tr := Rect2(vp.x * 0.5 - w * 0.5, vp.y - 112 * s, w, 46 * s)
 		draw_style_box(UITheme.style(Color(0.045, 0.06, 0.17, 0.9), Color(accent2.r, accent2.g, accent2.b, 0.55), 14, 1), tr)
 		draw_string(font, Vector2(tr.position.x, tr.position.y + 29 * s), toast_text, HORIZONTAL_ALIGNMENT_CENTER, w, int(16 * s), text_col)
-
-func _draw_gravity_flash(vp: Vector2, accent: Color, accent2: Color, elapsed_ratio: float) -> void:
-	var fade := 1.0 - clampf(elapsed_ratio, 0.0, 1.0)
-	var d := _gravity_pulse_dir
-	if d.length_squared() < 0.01:
-		d = Vector2(0, 1)
-	d = d.normalized()
-	var a := fade * 0.15
-	var c_mix := Color(accent.r, accent.g, accent.b, a).lerp(Color(accent2.r, accent2.g, accent2.b, a), 0.55)
-	if absf(d.y) >= absf(d.x):
-		var bands := 7
-		var bh := vp.y * 0.20 / float(bands)
-		for i in range(bands):
-			var k := 1.0 - float(i) / float(bands)
-			var y := (vp.y - bh * float(i + 1)) if d.y > 0.0 else (bh * float(i))
-			draw_rect(Rect2(0, y, vp.x, bh + 1.0), Color(c_mix.r, c_mix.g, c_mix.b, c_mix.a * k))
-	else:
-		var bands2 := 7
-		var bw := vp.x * 0.18 / float(bands2)
-		for i in range(bands2):
-			var k2 := 1.0 - float(i) / float(bands2)
-			var x := (vp.x - bw * float(i + 1)) if d.x > 0.0 else (bw * float(i))
-			draw_rect(Rect2(x, 0, bw + 1.0, vp.y), Color(c_mix.r, c_mix.g, c_mix.b, c_mix.a * k2))
 
 func _draw_heart(center: Vector2, r: float, filled: bool, color: Color) -> void:
 	var pts := PackedVector2Array()

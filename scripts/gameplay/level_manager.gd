@@ -201,10 +201,10 @@ func _update_camera() -> void:
 	camera.position = target
 	var shake := Vector2.ZERO
 	if _shake_time > 0.0:
-		var k := _shake_time / 0.22
+		var k := _shake_time / 0.08
 		var now := Time.get_ticks_msec() * 0.001
 		shake = Vector2(sin(now * 97.0), cos(now * 83.0)) * _shake_strength * k
-		shake += _shake_dir * sin(now * 68.0) * _shake_strength * 0.85 * k
+		shake += _shake_dir * sin(now * 68.0) * _shake_strength * 0.55 * k
 	camera.offset = shake
 
 func _apply_base_music() -> void:
@@ -258,8 +258,9 @@ func _process(delta: float) -> void:
 		hud.elapsed = elapsed
 
 func _on_gravity_direction_changed(dir: Vector2) -> void:
-	_shake_time = 0.22
-	_shake_strength = 9.0
+	# Very light micro-kick only: <= 1.5 px for 0.08 s, never a screen shake.
+	_shake_time = 0.08
+	_shake_strength = 1.5
 	_shake_dir = dir
 	if hud != null and is_instance_valid(hud):
 		hud.notify_gravity_shift(dir)

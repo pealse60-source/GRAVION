@@ -513,9 +513,9 @@ func _on_gravity_direction_changed(direction: Vector2) -> void:
 	spawn_gravity_fx(direction)
 
 func spawn_gravity_fx(direction: Vector2) -> void:
-	# Juicy feedback for every gravity shift (player swipe, keyboard or boss pulse):
-	# expanding field rings at the robot, directional streaks/particles, flash on the
-	# surfaces the robot/objects will land on.
+	# Restrained, clean gravity-shift feedback: one thin short ring (~1 tile) plus one
+	# short directional arc (~1.5 tiles) around the robot, and <= 10 tiny particles
+	# drifting along the new gravity vector. No screen fill, no loud flash, no big rings.
 	var d := _snap_axis_vec(direction)
 	var pal := palette if not palette.is_empty() else UITheme.WORLD_DEFAULT
 	var accent := UITheme.col(pal, "accent")
@@ -523,23 +523,28 @@ func spawn_gravity_fx(direction: Vector2) -> void:
 	var origin := player_start_local()
 	if robot != null and is_instance_valid(robot):
 		origin = robot.position
-	_shift_flash = 0.62
-	gravity_fx.append({"pos": origin, "t": 0.0, "life": 0.58, "color": accent2, "dir": d, "max_r": 190.0})
-	gravity_fx.append({"pos": origin, "t": 0.0, "life": 0.44, "color": accent, "dir": d, "max_r": 120.0})
-	gravity_fx.append({"pos": origin + d * 30.0, "t": 0.0, "life": 0.34, "color": Color(0.9, 0.96, 1.0, 0.9), "dir": d, "max_r": 74.0})
+	_shift_flash = 0.22
+	gravity_fx.append({
+		"pos": origin, "t": 0.0, "life": 0.24, "color": accent2, "dir": d,
+		"max_r": TILE * 1.05, "arc": false,
+	})
+	gravity_fx.append({
+		"pos": origin, "t": 0.0, "life": 0.28, "color": accent, "dir": d,
+		"max_r": TILE * 1.45, "arc": true,
+	})
 	if bool(GameState.settings.get("particles", true)):
 		var parts: Array = []
 		var perp := Vector2(-d.y, d.x)
-		for i in range(20):
-			var off := randf_range(-64.0, 64.0)
-			var start := origin + perp * off - d * randf_range(4.0, 42.0)
-			var speed := randf_range(150.0, 330.0)
+		for i in range(10):
+			var off := (float(i) - 4.5) * 5.2 + randf_range(-2.0, 2.0)
+			var start := origin + perp * off + d * randf_range(3.0, 12.0)
+			var speed := randf_range(65.0, 135.0)
 			parts.append({
 				"p": start,
-				"v": d * speed + perp * randf_range(-36.0, 36.0),
-				"life": randf_range(0.24, 0.56),
+				"v": d * speed + perp * randf_range(-12.0, 12.0),
+				"life": randf_range(0.18, 0.30),
 			})
-		bursts.append({"parts": parts, "color": accent2, "t": 0.0})
+		bursts.append({"parts": parts, "color": accent2, "t": 0.0, "size": 1.7, "max_alpha": 0.8})
 	_rebuild_gravity_surfaces()
 	queue_redraw()
 
@@ -594,18 +599,17 @@ func _draw_gravity_field(d: Vector2, accent: Color, accent2: Color, glow_on: boo
 	for seg in _gravity_surfaces:
 		var a: Vector2 = seg["a"]
 		var b: Vector2 = seg["b"]
-		var base_a := 0.12 + 0.05 * pulse
-		draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a), 2.2, true)
+		var base_a := 0.10 + 0.04 * pulse
+		draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a), 2.0, true)
 		if glow_on:
-			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a * 0.35), 6.0, true)
+			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a * 0.30), 4.0, true)
 		if _shift_flash > 0.0:
-			var f := _shift_flash / 0.62
-			draw_line(a, b, Color(1, 1, 1, 0.42 * f), 2.6, true)
-			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, 0.30 * f), 8.0, true)
+			var f := _shift_flash / 0.22
+			draw_line(a, b, Color(1, 1, 1, 0.22 * f), 2.0, true)
 	# Slow ambient field streaks flowing along gravity.
-	var streak_a := 0.055 + 0.03 * pulse
+	var streak_a := 0.045 + 0.02 * pulse
 	if _shift_flash > 0.0:
-		streak_a += 0.22 * (_shift_flash / 0.62)
+		streak_a += 0.06 * (_shift_flash / 0.22)
 	var perp := Vector2(-d.y, d.x)
 	var sign_x := 1.0 if d.x >= 0.0 else -1.0
 	var sign_y := 1.0 if d.y >= 0.0 else -1.0
@@ -650,20 +654,21 @@ func _draw() -> void:
 	var glow_on := bool(GameState.settings.get("glow", true))
 	if gravity != null:
 		_draw_gravity_field(_snap_axis_vec(gravity.gravity_vector()), accent, accent2, glow_on)
-	# expanding gravity-shift rings
+	# thin, short, restrained gravity-shift rings/arcs around the robot
 	for fx in gravity_fx:
 		var life := maxf(0.01, float(fx["life"]))
 		var k := clampf(float(fx["t"]) / life, 0.0, 1.0)
 		var pos: Vector2 = fx["pos"]
 		var col: Color = fx["color"]
-		var max_r := float(fx.get("max_r", 120.0))
-		var radius := max_r * (1.0 - pow(1.0 - k, 2.0))
-		var a := (1.0 - k) * 0.82
-		if glow_on:
-			draw_arc(pos, radius, 0.0, TAU, 36, Color(col.r, col.g, col.b, a * 0.24), 7.0, true)
-		draw_arc(pos, radius, 0.0, TAU, 36, Color(col.r, col.g, col.b, a), 2.4, true)
-		if k < 0.55:
-			draw_arc(pos, radius * 0.62, 0.0, TAU, 28, Color(col.r, col.g, col.b, a * 0.55), 1.5, true)
+		var max_r := float(fx.get("max_r", TILE * 1.2))
+		var radius := max_r * (1.0 - pow(1.0 - k, 2.2))
+		var a := (1.0 - k) * 0.38
+		if bool(fx.get("arc", false)):
+			var d: Vector2 = fx.get("dir", Vector2(0, 1))
+			var ang := d.angle()
+			draw_arc(pos, radius, ang - 0.62, ang + 0.62, 14, Color(col.r, col.g, col.b, a), 1.8, true)
+		else:
+			draw_arc(pos, radius, 0.0, TAU, 26, Color(col.r, col.g, col.b, a), 1.8, true)
 	# magnet device (animated directly over the static RoomArt layer)
 	if has_magnet:
 		var c := magnet_pos
@@ -680,7 +685,9 @@ func _draw() -> void:
 	# bursts
 	for b in bursts:
 		var col: Color = b["color"]
+		var psize := float(b.get("size", 2.4))
+		var max_a := clampf(float(b.get("max_alpha", 1.0)), 0.0, 1.0)
 		for part in b["parts"]:
 			var life := float(part["life"])
 			if life > 0.0:
-				draw_circle(part["p"], 2.4 * clampf(life * 3.0, 0.2, 1.3), Color(col.r, col.g, col.b, clampf(life * 2.0, 0.0, 1.0)))
+				draw_circle(part["p"], psize * clampf(life * 3.2, 0.2, 1.0), Color(col.r, col.g, col.b, minf(max_a, clampf(life * 3.0, 0.0, 1.0))))
