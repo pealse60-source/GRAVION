@@ -35,6 +35,14 @@ var _swipe_active := false
 var _swipe_flash := 0.0
 var _t := 0.0
 var _hint_panel_time := 0.0
+## Unified pointer table: pointer id -> "left" | "right" | "swipe" | "swipe_done".
+## Touch fingers use indices >= 0, mouse uses -1. This keeps touch + emulated mouse
+## from fighting each other and allows multi-touch movement + swipe.
+var _pointers: Dictionary = {}
+var _pointer_start: Dictionary = {}
+var _mouse_down := false
+var _mouse_press_ms := -100000
+var _last_touch_ms := -100000
 
 func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityController, p_robot: Robot) -> void:
 	level_data = p_level
@@ -46,12 +54,18 @@ func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityControl
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_pause_btn = Button.new()
 	_pause_btn.text = "II"
+	_pause_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_button(_pause_btn, false, false)
+	_pause_btn.focus_mode = Control.FOCUS_NONE
 	_pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
 	add_child(_pause_btn)
 	_hint_btn = Button.new()
 	_hint_btn.text = "?"
+	_hint_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hint_btn.focus_mode = Control.FOCUS_NONE
 	UITheme.apply_button(_hint_btn, false, false)
+	_hint_btn.focus_mode = Control.FOCUS_NONE
 	_hint_btn.pressed.connect(func() -> void: hint_pressed.emit())
 	add_child(_hint_btn)
 	collectibles_total = level_data.get("collectibles", []).size()
@@ -97,6 +111,8 @@ func _update_arrow_rects() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if not enabled:
+		release_input()
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:
@@ -127,87 +143,196 @@ func _swipe_area_rect() -> Rect2:
 	var area := clampf(float(GameState.settings.get("swipe_area", 0.75)), 0.3, 1.0)
 	return Rect2(0, 0, vp.x, vp.y * area)
 
-func _unhandled_input(event: InputEvent) -> void:
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_input()
+
+func _is_over_button(pos: Vector2) -> bool:
+	if _pause_btn != null and is_instance_valid(_pause_btn) and _pause_btn.visible and _pause_btn.get_global_rect().has_point(pos):
+		return true
+	if _hint_btn != null and is_instance_valid(_hint_btn) and _hint_btn.visible and _hint_btn.get_global_rect().has_point(pos):
+		return true
+	return false
+
+func _input(event: InputEvent) -> void:
 	if not enabled:
 		return
+	var now := Time.get_ticks_msec()
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		_last_touch_ms = now
+		var handled := false
 		if st.pressed:
-			_pointer_down(st.index, st.position)
+			handled = _pointer_down(st.index, st.position, now)
 		else:
-			_pointer_up(st.index, st.position)
-		get_viewport().set_input_as_handled()
+			handled = _pointer_up(st.index)
+		if handled:
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
-		_pointer_move(sd.index, sd.position)
-		get_viewport().set_input_as_handled()
+		_last_touch_ms = now
+		if _pointer_move(sd.index, sd.position):
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_pointer_down(-1, mb.position)
-			else:
-				_pointer_up(-1, mb.position)
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		_mouse_down = mb.pressed
+		# Android/editor can emulate mouse from touch; ignore the duplicate stream briefly.
+		if now - _last_touch_ms < 450:
+			return
+		var handled_mouse := false
+		if mb.pressed:
+			_mouse_press_ms = now
+			handled_mouse = _pointer_down(-1, mb.position, now)
+		else:
+			handled_mouse = _pointer_up(-1)
+		if handled_mouse:
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		if _swipe_active or _left_active or _right_active:
-			_pointer_move(-1, mm.position)
+		if now - _last_touch_ms < 450:
+			return
+		if _mouse_down:
+			if _pointer_move(-1, mm.position):
+				get_viewport().set_input_as_handled()
 
-func _pointer_down(index: int, pos: Vector2) -> void:
+func _pointer_down(index: int, pos: Vector2, now: int) -> bool:
+	if _pointers.has(index):
+		_pointer_up(index)
 	_update_arrow_rects()
+	# Buttons keep GUI priority: pass touches/mouse over pause/hint through untouched.
+	if _is_over_button(pos):
+		return false
+	# Some Android setups deliver a mouse press first and the ScreenTouch right after
+	# for the same finger: migrate the active pointer instead of double-handling it.
+	if index >= 0 and _pointers.has(-1) and now - _mouse_press_ms <= 450:
+		var prev: String = str(_pointers[-1])
+		var prev_pos: Vector2 = _pointer_start.get(-1, Vector2(-9999, -9999))
+		if prev != "" and prev_pos.distance_to(pos) < 48.0:
+			_pointers.erase(-1)
+			_pointer_start.erase(-1)
+			_pointers[index] = prev
+			_pointer_start[index] = pos
+			if prev == "left":
+				_left_touch = index
+			elif prev == "right":
+				_right_touch = index
+			elif prev == "swipe":
+				_swipe_id = index
+				_swipe_start = pos
+				_swipe_current = pos
+			_mouse_down = false
+			return true
 	if _left_rect.has_point(pos):
+		if _left_active:
+			_pointers[index] = "left_dup"
+			_pointer_start[index] = pos
+			return true
+		_pointers[index] = "left"
+		_pointer_start[index] = pos
 		_left_touch = index
 		_left_active = true
 		_emit_move()
-		return
+		return true
 	if _right_rect.has_point(pos):
+		if _right_active:
+			_pointers[index] = "right_dup"
+			_pointer_start[index] = pos
+			return true
+		_pointers[index] = "right"
+		_pointer_start[index] = pos
 		_right_touch = index
 		_right_active = true
 		_emit_move()
-		return
+		return true
 	if _swipe_area_rect().has_point(pos):
-		# do not start a swipe on top of the pause/hint buttons (they consume GUI events,
-		# this is an extra guard for touches arriving directly).
-		if _pause_btn != null and _pause_btn.get_global_rect().has_point(pos):
-			return
-		if _hint_btn != null and _hint_btn.visible and _hint_btn.get_global_rect().has_point(pos):
-			return
-		_swipe_id = index
-		_swipe_start = pos
+		_pointers[index] = "swipe_dup" if _swipe_active else "swipe"
+		_pointer_start[index] = pos
+		if not _swipe_active:
+			_swipe_id = index
+			_swipe_start = pos
+			_swipe_current = pos
+			_swipe_active = true
+		return true
+	return false
+
+func _pointer_move(index: int, pos: Vector2) -> bool:
+	if not _pointers.has(index):
+		return false
+	var action: String = str(_pointers[index])
+	if action == "swipe":
 		_swipe_current = pos
-		_swipe_active = true
+		var delta := _swipe_current - _swipe_start
+		var min_len := float(GameState.settings.get("swipe_min_length", 46.0))
+		var sens := clampf(float(GameState.settings.get("swipe_sensitivity", 1.0)), 0.2, 3.0)
+		var threshold := maxf(16.0, min_len / sens)
+		if delta.length() >= threshold:
+			var dir := 0
+			if absf(delta.x) >= absf(delta.y):
+				dir = GravityController.Dir.RIGHT if delta.x > 0.0 else GravityController.Dir.LEFT
+			else:
+				dir = GravityController.Dir.DOWN if delta.y > 0.0 else GravityController.Dir.UP
+			_pointers[index] = "swipe_done"
+			_swipe_active = false
+			_swipe_id = -99
+			_swipe_flash = 0.35
+			swipe_gravity.emit(dir)
+		return true
+	return action == "left" or action == "right" or action == "left_dup" or action == "right_dup" or action == "swipe_done" or action == "swipe_dup"
 
-func _pointer_move(index: int, pos: Vector2) -> void:
-	if not _swipe_active or index != _swipe_id:
-		return
-	_swipe_current = pos
-	var delta := _swipe_current - _swipe_start
-	var min_len := float(GameState.settings.get("swipe_min_length", 46.0))
-	var sens := clampf(float(GameState.settings.get("swipe_sensitivity", 1.0)), 0.2, 3.0)
-	var threshold := maxf(16.0, min_len / sens)
-	if delta.length() >= threshold:
-		var dir := 0
-		if absf(delta.x) >= absf(delta.y):
-			dir = GravityController.Dir.RIGHT if delta.x > 0.0 else GravityController.Dir.LEFT
-		else:
-			dir = GravityController.Dir.DOWN if delta.y > 0.0 else GravityController.Dir.UP
-		_swipe_active = false
-		_swipe_id = -99
-		_swipe_flash = 0.35
-		swipe_gravity.emit(dir)
+func _promote_duplicate(action: String) -> bool:
+	var dup_action := action + "_dup"
+	for key in _pointers.keys():
+		if str(_pointers[key]) == dup_action:
+			var idx: int = int(key)
+			_pointers[idx] = action
+			if action == "left":
+				_left_touch = idx
+				_left_active = true
+			else:
+				_right_touch = idx
+				_right_active = true
+			return true
+	return false
 
-func _pointer_up(index: int, _pos: Vector2) -> void:
-	if index == _left_touch:
-		_left_touch = -99
-		_left_active = false
-		_emit_move()
-	if index == _right_touch:
-		_right_touch = -99
-		_right_active = false
-		_emit_move()
-	if index == _swipe_id:
-		_swipe_id = -99
+func _pointer_up(index: int) -> bool:
+	if not _pointers.has(index):
+		return false
+	var action: String = str(_pointers[index])
+	_pointers.erase(index)
+	_pointer_start.erase(index)
+	if action == "left":
+		if _left_touch == index:
+			_left_touch = -99
+		if not _promote_duplicate("left"):
+			_left_active = false
+			_emit_move()
+	elif action == "right":
+		if _right_touch == index:
+			_right_touch = -99
+		if not _promote_duplicate("right"):
+			_right_active = false
+			_emit_move()
+	elif action == "swipe":
+		if _swipe_id == index:
+			_swipe_id = -99
 		_swipe_active = false
+	return true
+
+func release_input() -> void:
+	var was_active := not _pointers.is_empty() or _left_active or _right_active or _swipe_active
+	_pointers.clear()
+	_pointer_start.clear()
+	_left_touch = -99
+	_right_touch = -99
+	_swipe_id = -99
+	_left_active = false
+	_right_active = false
+	_swipe_active = false
+	_mouse_down = false
+	if was_active:
+		_emit_move()
 
 func _emit_move() -> void:
 	var axis := (1.0 if _right_active else 0.0) - (1.0 if _left_active else 0.0)

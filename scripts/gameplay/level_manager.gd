@@ -12,6 +12,7 @@ var palette: Dictionary = {}
 var gravity_ctrl: GravityController
 var room: Room
 var robot: Robot
+var camera: Camera2D
 var boss = null
 var hud: HUD
 var hud_layer: CanvasLayer
@@ -63,15 +64,16 @@ func _build_scene() -> void:
 	# gravity controller
 	gravity_ctrl = GravityController.new()
 	gravity_ctrl.name = "GravityController"
+	gravity_ctrl.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(gravity_ctrl)
 	# room
 	room = Room.new()
 	room.name = "Room"
 	room.position = ROOM_OFFSET
+	# LevelManager itself runs ALWAYS to handle overlays/Escape while paused,
+	# so world subtrees opt back into pausable mode explicitly.
+	room.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(room)
-	if not get_viewport().size_changed.is_connected(_center_room):
-		get_viewport().size_changed.connect(_center_room)
-	_center_room()
 	room.build(level, gravity_ctrl)
 	# robot
 	robot = Robot.new()
@@ -82,6 +84,11 @@ func _build_scene() -> void:
 	room.set_robot(robot)
 	robot.hp_changed.connect(_on_robot_hp)
 	robot.died.connect(_on_robot_died)
+	# gameplay camera: zoomed-in, follows robot, clamped to room bounds
+	_setup_camera()
+	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
+		get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
 	# room signals
 	room.exit_reached.connect(_on_exit_reached)
 	room.story_found.connect(_on_story_found)
@@ -136,11 +143,57 @@ func _build_scene() -> void:
 				GameState.add_record(intro_id)
 				_show_story(intro_rec, intro_id, false)
 
-func _center_room() -> void:
-	if room == null or not is_instance_valid(room):
+func _setup_camera() -> void:
+	camera = Camera2D.new()
+	camera.name = "GameCamera"
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 8.0
+	camera.process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
+	add_child(camera)
+	if robot != null and is_instance_valid(robot):
+		camera.position = robot.global_position
+	camera.limit_left = int(ROOM_OFFSET.x)
+	camera.limit_top = int(ROOM_OFFSET.y)
+	camera.limit_right = int(ROOM_OFFSET.x + ROOM_SIZE.x)
+	camera.limit_bottom = int(ROOM_OFFSET.y + ROOM_SIZE.y)
+	camera.make_current()
+	camera.reset_smoothing()
+
+func _on_viewport_resized() -> void:
+	if room != null and is_instance_valid(room):
+		room.position = ROOM_OFFSET
+	if camera == null or not is_instance_valid(camera):
 		return
 	var vp := get_viewport_rect().size
-	room.position = Vector2((vp.x - ROOM_SIZE.x) * 0.5, (vp.y - ROOM_SIZE.y) * 0.5)
+	if vp.x < 10.0 or vp.y < 10.0:
+		return
+	var tile := Room.TILE
+	# Show about 7.2 tiles vertically (≈11–16 tiles across on landscape phones,
+	# 12.8 tiles at 1280x720), while keeping 10–16 tiles horizontally on any aspect.
+	var want_zoom_h := vp.y / (7.2 * tile)
+	var zoom_max_width := vp.x / (10.0 * tile)
+	var zoom_min_width := vp.x / (16.0 * tile)
+	var z := minf(want_zoom_h, zoom_max_width)
+	z = clampf(z, maxf(zoom_min_width, 1.4), 4.2)
+	camera.zoom = Vector2(z, z)
+	camera.limit_left = int(ROOM_OFFSET.x)
+	camera.limit_top = int(ROOM_OFFSET.y)
+	camera.limit_right = int(ROOM_OFFSET.x + ROOM_SIZE.x)
+	camera.limit_bottom = int(ROOM_OFFSET.y + ROOM_SIZE.y)
+	camera.force_update_scroll()
+
+func _update_camera() -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	if robot == null or not is_instance_valid(robot):
+		return
+	var target := robot.global_position
+	if state == "playing":
+		var look := robot.velocity * 0.07
+		if look.length() > 26.0:
+			look = look.normalized() * 26.0
+		target += look + Vector2(0, -5.0)
+	camera.position = target
 
 func _apply_base_music() -> void:
 	if boss != null:
@@ -158,6 +211,8 @@ func _show_boss_intro() -> void:
 	state = "intro"
 	robot.input_enabled = false
 	hud.enabled = false
+	if hud != null:
+		hud.release_input()
 	get_tree().paused = true
 	_overlay = Overlays.boss_intro(self, level, _on_boss_intro_done)
 
@@ -184,6 +239,7 @@ func _process(delta: float) -> void:
 			var kb := Input.get_axis("ui_left", "ui_right")
 			var axis := touch_axis if absf(touch_axis) > 0.01 else kb
 			robot.set_move_axis(axis)
+	_update_camera()
 	if hud != null:
 		hud.elapsed = elapsed
 
@@ -262,6 +318,7 @@ func _on_pause_pressed() -> void:
 	_paused_overlay_open = true
 	robot.input_enabled = false
 	hud.enabled = false
+	hud.release_input()
 	get_tree().paused = true
 	_overlay = Overlays.pause_menu(self, _resume, _restart, _to_menu)
 
@@ -274,6 +331,8 @@ func _resume() -> void:
 		return
 	get_tree().paused = false
 	state = "playing"
+	touch_axis = 0.0
+	robot.set_move_axis(0.0)
 	robot.input_enabled = true
 	hud.enabled = true
 
@@ -301,6 +360,7 @@ func _fail(reason: String) -> void:
 	deaths += 1
 	robot.input_enabled = false
 	hud.enabled = false
+	hud.release_input()
 	get_tree().paused = true
 	_overlay = Overlays.failure(self, reason, _restart, _to_menu)
 
@@ -334,6 +394,7 @@ func _show_story(rec: Dictionary, record_id: String, already: bool) -> void:
 	robot.input_enabled = false
 	if hud != null:
 		hud.enabled = false
+		hud.release_input()
 	get_tree().paused = true
 	_overlay = Overlays.story_popup(self, rec, func() -> void: _close_story(record_id), already)
 
@@ -378,6 +439,7 @@ func _complete_level() -> void:
 	robot.input_enabled = false
 	if hud != null:
 		hud.enabled = false
+		hud.release_input()
 	robot.win()
 	var secret_unlock := str(level.get("secret_unlock", ""))
 	var stats := {
