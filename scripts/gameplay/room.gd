@@ -535,6 +535,21 @@ var cell_doors: Dictionary = {}
 var cell_barriers: Dictionary = {}
 var cell_bridges: Dictionary = {}
 var cell_fragiles: Dictionary = {}
+var walls: Array = []
+var emitters: Array = []
+var mirrors: Dictionary = {}
+var receivers: Dictionary = {}
+var turrets: Array = []
+var beam_hazards: Array = []
+var beam_hazards_by_cell: Dictionary = {}
+var channel_receivers: Dictionary = {}
+var channel_turrets: Dictionary = {}
+var channel_walls: Dictionary = {}
+var cell_walls: Dictionary = {}
+var magnet_channels: Dictionary = {}
+var magnet_tiles: Dictionary = {}
+var channel_modes: Dictionary = {}
+var _static_beam_channels: Dictionary = {}
 var _magnet_sfx_cd := 0.0
 var _doors_opened_emitted := false
 
@@ -556,6 +571,7 @@ func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 	_parse_special_fields()
 	_build_walls_and_cells()
 	_build_extras()
+	_build_beams()
 	_rebuild_gravity_surfaces()
 	var start_cell := _cell_of_local(player_start_local())
 	if push_crate != null and push_crate.cell.x >= 0:
@@ -590,6 +606,21 @@ func _clear() -> void:
 	cell_barriers.clear()
 	cell_bridges.clear()
 	cell_fragiles.clear()
+	walls.clear()
+	emitters.clear()
+	mirrors.clear()
+	receivers.clear()
+	turrets.clear()
+	beam_hazards.clear()
+	beam_hazards_by_cell.clear()
+	channel_receivers.clear()
+	channel_turrets.clear()
+	channel_walls.clear()
+	cell_walls.clear()
+	magnet_channels.clear()
+	magnet_tiles.clear()
+	channel_modes.clear()
+	_static_beam_channels.clear()
 	_magnet_sfx_cd = 0.0
 	channel_buttons.clear()
 	channel_doors.clear()
@@ -646,7 +677,15 @@ func flow_vector_for_local(p: Vector2) -> Vector2:
 		"r": v = Vector2.RIGHT
 		"u": v = Vector2.UP
 		"d": v = Vector2.DOWN
-		"M", "N": v = magnetic_push.get(Vector2i(cx, cy), Vector2.ZERO)
+		"M", "N":
+			var mcell := Vector2i(cx, cy)
+			v = magnetic_push.get(mcell, Vector2.ZERO)
+			if magnet_channels.has(mcell):
+				var mcid := int(magnet_channels[mcell])
+				if bool(channel_active.get(mcid, false)):
+					v = -v
+		"v":
+			return Vector2.ZERO
 		_: return Vector2.ZERO
 	if v == Vector2.ZERO:
 		return Vector2.ZERO
@@ -660,6 +699,11 @@ func is_slide_cell_local(p: Vector2) -> bool:
 	var cx := int(floor(p.x / TILE))
 	var cy := int(floor(p.y / TILE))
 	return get_cell(cx, cy) == "S"
+
+func is_viscous_cell_local(p: Vector2) -> bool:
+	var cx := int(floor(p.x / TILE))
+	var cy := int(floor(p.y / TILE))
+	return get_cell(cx, cy) == "v"
 
 func player_start_local() -> Vector2:
 	var ps: Dictionary = level.get("player_start", {})
@@ -688,9 +732,15 @@ func _channel_at(mapping: Dictionary, x: int, y: int) -> int:
 	return -1
 
 func _channel_req(cid: int) -> int:
+	var base := 1
 	if channel_requirements.has(cid):
-		return maxi(1, int(channel_requirements[cid]))
-	return 1
+		base = maxi(1, int(channel_requirements[cid]))
+	var mode := str(channel_modes.get(cid, ""))
+	if mode == "or":
+		return 1
+	if mode == "and":
+		return maxi(2, base)
+	return base
 
 func _register_channel(bucket: Dictionary, cid: int, node) -> void:
 	if not bucket.has(cid):
@@ -736,6 +786,14 @@ func _parse_special_fields() -> void:
 			if ch == "N":
 				v = -v
 			magnetic_push[cell] = v
+	magnet_channels.clear()
+	var mc_raw = level.get("magnet_channels", {})
+	if mc_raw is Dictionary:
+		for mk in mc_raw.keys():
+			var mparts := str(mk).split(",")
+			if mparts.size() != 2:
+				continue
+			magnet_channels[Vector2i(int(mparts[0]), int(mparts[1]))] = int(mc_raw[mk])
 
 func _cell_of_local(p: Vector2) -> Vector2i:
 	return Vector2i(int(floor(p.x / TILE)), int(floor(p.y / TILE)))
@@ -771,8 +829,15 @@ func _cell_blocked_for_grid(cx: int, cy: int, robot_cell = null) -> bool:
 		if active and cell == tc:
 			return true
 	var ch := get_cell(cx, cy)
-	if ch == "#" or "^LVAW".find(ch) >= 0:
+	if ch == "#" or "^LVAW".find(ch) >= 0 or "OemQJ".find(ch) >= 0:
 		return true
+	if ch == "I":
+		var wnode = cell_walls.get(cell)
+		return wnode == null or not wnode.opened
+	if beam_hazards_by_cell.has(cell):
+		for bh in beam_hazards_by_cell[cell]:
+			if bh != null and is_instance_valid(bh) and bool(bh.enabled):
+				return true
 	if ch == "D":
 		var dnode = cell_doors.get(cell)
 		return dnode == null or not dnode.opened
@@ -864,6 +929,9 @@ func _build_walls_and_cells() -> void:
 	var barrier_channels: Dictionary = {}
 	var bridge_channels: Dictionary = {}
 	var portal_channels: Dictionary = {}
+	var wall_ch_cells: Dictionary = {}
+	var turret_ch_cells: Dictionary = {}
+	var recv_ch_cells: Dictionary = {}
 	var ch_raw = level.get("channels", {})
 	if ch_raw is Dictionary:
 		var b_raw = ch_raw.get("buttons", {})
@@ -886,6 +954,22 @@ func _build_walls_and_cells() -> void:
 		if p_raw is Dictionary:
 			for k in p_raw.keys():
 				portal_channels[str(k)] = int(p_raw[k])
+		var w_raw = ch_raw.get("walls", {})
+		if w_raw is Dictionary:
+			for k in w_raw.keys():
+				wall_ch_cells[str(k)] = int(w_raw[k])
+		var t_raw = ch_raw.get("turrets", {})
+		if t_raw is Dictionary:
+			for k in t_raw.keys():
+				turret_ch_cells[str(k)] = int(t_raw[k])
+		var q_raw = ch_raw.get("receivers", {})
+		if q_raw is Dictionary:
+			for k in q_raw.keys():
+				recv_ch_cells[str(k)] = int(q_raw[k])
+		var md_raw = ch_raw.get("modes", {})
+		if md_raw is Dictionary:
+			for k in md_raw.keys():
+				channel_modes[int(k)] = str(md_raw[k]).to_lower()
 		var r_raw = ch_raw.get("requirements", {})
 		if r_raw is Dictionary:
 			for k in r_raw.keys():
@@ -913,6 +997,30 @@ func _build_walls_and_cells() -> void:
 				wall_body.add_child(cs)
 			else:
 				x += 1
+	# New solid gadget cells also block robot movement like walls.
+	for y in range(grid.size()):
+		var row2: String = grid[y]
+		for x2 in range(row2.length()):
+			if "OemQJ".find(row2[x2]) < 0:
+				continue
+			var cs2 := CollisionShape2D.new()
+			var rect2 := RectangleShape2D.new()
+			rect2.size = Vector2(TILE, TILE)
+			cs2.shape = rect2
+			cs2.position = Vector2((x2 + 0.5) * TILE, (y + 0.5) * TILE)
+			wall_body.add_child(cs2)
+	var laser_dirs = level.get("laser_emitters", {})
+	if not (laser_dirs is Dictionary):
+		laser_dirs = {}
+	var orb_dirs = level.get("orb_emitters", {})
+	if not (orb_dirs is Dictionary):
+		orb_dirs = {}
+	var mirror_map = level.get("mirrors", {})
+	if not (mirror_map is Dictionary):
+		mirror_map = {}
+	var turret_dirs = level.get("turrets", {})
+	if not (turret_dirs is Dictionary):
+		turret_dirs = {}
 	var portal_cells := {}
 	for y in range(grid.size()):
 		var row: String = grid[y]
@@ -1052,6 +1160,7 @@ func _build_walls_and_cells() -> void:
 					mz.position = pos
 					mz.dir = magnetic_push.get(Vector2i(x, y), Vector2.RIGHT)
 					add_child(mz)
+					magnet_tiles[Vector2i(x, y)] = mz
 				"^":
 					var hz = Objects.Hazard.new()
 					hz.kind = "spikes"
@@ -1082,6 +1191,64 @@ func _build_walls_and_cells() -> void:
 					hz5.palette = palette
 					hz5.position = pos
 					add_child(hz5)
+				"O", "e":
+					var em_dir_name := str(laser_dirs.get("%d,%d" % [x, y], "right") if ch == "O" else orb_dirs.get("%d,%d" % [x, y], "right"))
+					var em_dir: Vector2 = DIR_VECTORS.get(em_dir_name, Vector2.RIGHT)
+					var em = Objects.LaserEmitter.new()
+					em.kind = "orb" if ch == "e" else "laser"
+					em.dir = em_dir
+					em.palette = palette
+					em.position = pos
+					add_child(em)
+					emitters.append({"cell": Vector2i(x, y), "dir": em_dir, "kind": em.kind, "node": em})
+				"m":
+					var mo := str(mirror_map.get("%d,%d" % [x, y], "/"))
+					if mo != "/" and mo != "\\":
+						mo = "/"
+					var mir = Objects.MirrorTile.new()
+					mir.orient = mo
+					mir.palette = palette
+					mir.position = pos
+					add_child(mir)
+					mirrors[Vector2i(x, y)] = mir
+				"Q":
+					var rec_ch := _channel_at(recv_ch_cells, x, y)
+					var rec = Objects.ReceiverNode.new()
+					rec.channel = rec_ch
+					rec.palette = palette
+					rec.position = pos
+					add_child(rec)
+					receivers[Vector2i(x, y)] = rec
+					_register_channel(channel_receivers, rec_ch, rec)
+				"J":
+					var tj_dir_name := str(turret_dirs.get("%d,%d" % [x, y], "right"))
+					var tj_dir: Vector2 = DIR_VECTORS.get(tj_dir_name, Vector2.RIGHT)
+					var tj_ch := _channel_at(turret_ch_cells, x, y)
+					var tur = Objects.Turret.new()
+					tur.cell = Vector2i(x, y)
+					tur.dir = tj_dir
+					tur.channel = tj_ch
+					tur.palette = palette
+					tur.position = pos
+					add_child(tur)
+					turrets.append(tur)
+					_register_channel(channel_turrets, tj_ch, tur)
+				"I":
+					var w_ch := _channel_at(wall_ch_cells, x, y)
+					var wseg = Objects.WallSegment.new()
+					wseg.channel = w_ch
+					wseg.palette = palette
+					wseg.position = pos
+					add_child(wseg)
+					walls.append(wseg)
+					cell_walls[Vector2i(x, y)] = wseg
+					_register_channel(channel_walls, w_ch, wseg)
+				"v":
+					var vz = Objects.ZoneTile.new()
+					vz.kind = "viscous"
+					vz.palette = palette
+					vz.position = pos
+					add_child(vz)
 				"T", "t":
 					portal_cells[ch] = {"pos": pos, "id": ch, "channel": _channel_at(portal_channels, x, y)}
 				"E":
@@ -1179,6 +1346,149 @@ func _build_extras() -> void:
 			magnet_pos = cell_to_local(chosen.x, chosen.y)
 			magnet_points.append(magnet_pos)
 
+func _inside(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < COLS and y < ROWS
+
+func _beam_reflect(d: Vector2, orient: String) -> Vector2:
+	if orient == "/":
+		return Vector2(-d.y, -d.x)
+	return Vector2(d.y, d.x)
+
+func _add_beam_hazard(cell: Vector2i, bdir: Vector2, bkind: String, benabled := true) -> Variant:
+	var hz = Objects.BeamHazard.new()
+	hz.kind = bkind
+	hz.dir = bdir
+	hz.palette = palette
+	hz.position = cell_to_local(cell.x, cell.y)
+	add_child(hz)
+	hz.set_enabled(benabled)
+	beam_hazards.append(hz)
+	if not beam_hazards_by_cell.has(cell):
+		beam_hazards_by_cell[cell] = []
+	(beam_hazards_by_cell[cell] as Array).append(hz)
+	return hz
+
+func _trace_beam(emitter_cell: Vector2i, bdir: Vector2, kind: String) -> Dictionary:
+	var x := emitter_cell.x
+	var y := emitter_cell.y
+	var dx := int(round(bdir.x))
+	var dy := int(round(bdir.y))
+	if dx == 0 and dy == 0:
+		dx = 1
+	var path: Array = []
+	var seen := {}
+	var recv := Vector2i(-1, -1)
+	for _step in range(180):
+		var skey := "%d,%d,%d,%d" % [x, y, dx, dy]
+		if seen.has(skey):
+			break
+		seen[skey] = true
+		var nx := x + dx
+		var ny := y + dy
+		if not _inside(nx, ny) or get_cell(nx, ny) == "#":
+			if kind == "orb":
+				dx = -dx
+				dy = -dy
+				continue
+			break
+		var ch := get_cell(nx, ny)
+		if ch == "m":
+			x = nx
+			y = ny
+			var mir = mirrors.get(Vector2i(x, y))
+			var orient := "/"
+			if mir != null and is_instance_valid(mir):
+				orient = str(mir.orient)
+			var nd := _beam_reflect(Vector2(dx, dy), orient)
+			dx = int(round(nd.x))
+			dy = int(round(nd.y))
+			continue
+		if ch == "Q":
+			recv = Vector2i(nx, ny)
+			break
+		if ch == "O" or ch == "e" or ch == "J":
+			if kind == "orb" and nx == emitter_cell.x and ny == emitter_cell.y:
+				x = nx
+				y = ny
+				continue
+			break
+		x = nx
+		y = ny
+		path.append({"cell": Vector2i(nx, ny), "dir": Vector2(dx, dy)})
+	return {"path": path, "receiver": recv}
+
+func _build_beams() -> void:
+	_static_beam_channels.clear()
+	for e in emitters:
+		if not (e is Dictionary):
+			continue
+		var ecell: Vector2i = e["cell"]
+		var edir: Vector2 = e["dir"]
+		var ekind := str(e["kind"])
+		var res := _trace_beam(ecell, edir, ekind)
+		for seg in res["path"]:
+			_add_beam_hazard(seg["cell"], seg["dir"], ekind, true)
+		var rcell: Vector2i = res["receiver"]
+		if rcell.x >= 0 and receivers.has(rcell):
+			var rn = receivers[rcell]
+			if rn != null and is_instance_valid(rn):
+				rn.hit = true
+				rn.queue_redraw()
+				if int(rn.channel) >= 0:
+					_static_beam_channels[int(rn.channel)] = true
+	for t in turrets:
+		if not is_instance_valid(t):
+			continue
+		var tcell: Vector2i = t.cell
+		var tdir: Vector2 = t.dir
+		var dx := int(round(tdir.x))
+		var dy := int(round(tdir.y))
+		if dx == 0 and dy == 0:
+			dx = 1
+		var cx := tcell.x
+		var cy := tcell.y
+		var tch := int(t.channel)
+		var already_off := tch >= 0 and bool(channel_active.get(tch, false))
+		for _step in range(80):
+			cx += dx
+			cy += dy
+			if not _inside(cx, cy) or get_cell(cx, cy) == "#":
+				break
+			var ch2 := get_cell(cx, cy)
+			if ch2 == "m":
+				var mir2 = mirrors.get(Vector2i(cx, cy))
+				var orient2 := "/"
+				if mir2 != null and is_instance_valid(mir2):
+					orient2 = str(mir2.orient)
+				var nd2 := _beam_reflect(Vector2(dx, dy), orient2)
+				dx = int(round(nd2.x))
+				dy = int(round(nd2.y))
+				continue
+			if ch2 == "J":
+				break
+			var hz = _add_beam_hazard(Vector2i(cx, cy), Vector2(dx, dy), "turret", not already_off)
+			if already_off and not t.disabled:
+				t.disable()
+			t.beam_hazards.append(hz)
+	for cid_v in _static_beam_channels.keys():
+		_force_activate_channel(int(cid_v))
+
+func _force_activate_channel(cid: int) -> void:
+	if bool(channel_active.get(cid, false)):
+		return
+	var req := _channel_req(cid)
+	channel_progress[cid] = req
+	for b in channel_buttons.get(cid, []):
+		if is_instance_valid(b):
+			b.channel_progress = req
+			b.queue_redraw()
+	for d in channel_doors.get(cid, []):
+		if is_instance_valid(d):
+			d.channel_progress = req
+			d.queue_redraw()
+	channel_active[cid] = true
+	_activate_channel(cid)
+
 func set_robot(r: Robot) -> void:
 	robot = r
 
@@ -1269,6 +1579,43 @@ func _activate_channel(cid: int) -> void:
 		for pt in channel_portals.get(cid, []):
 			if is_instance_valid(pt):
 				spawn_burst(pt.position, Color("#b46bff"), 8)
+	var wall_opened := false
+	for w in channel_walls.get(cid, []):
+		if is_instance_valid(w) and not w.opened:
+			w.open()
+			wall_opened = true
+	if wall_opened:
+		Audio.play_sfx("sfx_barrier", 1.0)
+		for w in channel_walls.get(cid, []):
+			if is_instance_valid(w):
+				spawn_burst(w.position, UITheme.col(palette, "accent2"), 8)
+	var turret_off := false
+	for t in channel_turrets.get(cid, []):
+		if is_instance_valid(t) and not t.disabled:
+			t.disable()
+			turret_off = true
+			for hz in t.beam_hazards:
+				if is_instance_valid(hz):
+					hz.set_enabled(false)
+	if turret_off:
+		Audio.play_sfx("sfx_alert", 0.95)
+		for t in channel_turrets.get(cid, []):
+			if is_instance_valid(t):
+				spawn_burst(t.position, Color("#6bff9e"), 8)
+	var magnet_on := false
+	for mcell in magnet_channels.keys():
+		if int(magnet_channels[mcell]) != cid:
+			continue
+		magnet_on = true
+		if magnet_tiles.has(mcell):
+			var mz = magnet_tiles[mcell]
+			if is_instance_valid(mz):
+				mz.polarity = -int(mz.polarity)
+				mz.dir = -mz.dir
+				mz.queue_redraw()
+				spawn_burst(cell_to_local(mcell.x, mcell.y), Color("#b06bff"), 8)
+	if magnet_on:
+		Audio.play_sfx("sfx_magnet", 0.95)
 	_update_doors_open()
 	queue_redraw()
 
@@ -1307,6 +1654,15 @@ func open_doors() -> void:
 		var pt = portals[key]
 		if is_instance_valid(pt):
 			pt.set_active(true)
+	for w in walls:
+		if is_instance_valid(w):
+			w.open()
+	for t in turrets:
+		if is_instance_valid(t):
+			t.disable()
+			for hz in t.beam_hazards:
+				if is_instance_valid(hz):
+					hz.set_enabled(false)
 	_update_doors_open()
 	queue_redraw()
 

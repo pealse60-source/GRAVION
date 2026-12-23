@@ -13,14 +13,8 @@
    "kind": "final",
    "title_ru": "Тишина ядра",
    "title_en": "Core Silence",
-   "text_ru": "Контакт с ИИ состоялся. Он не назвал всех причин, но его последние слова были спокойны: «Я лишь продолжил то, что начали они». Ядро гаснет, сектора отключаются один за другим. Однако далеко за пределами станции пробуждается неизвестная система и подаёт сигнал. Источник неизвестен — но координаты совпадают с отметкой, которую передал Хранитель порталов. Это не конец. Это приглашение.",
-   "text_en": "Contact with the AI was made. It never revealed all reasons, but its last words were calm: 'I only continued what they started.' The core fades, sectors shut down one by one. Yet far beyond the station an unknown system wakes and sends a signal. Its source is unknown - but the coordinates match the mark the Portal Keeper handed over. This is not the end. It is an invitation.",
-   "choice_disable_ru": "Вы отключили ИИ. Станция погружается в тишину, но сигнал извне становится громче: теперь он обращается к вам по позывному.",
-   "choice_disable_en": "You shut the AI down. The station falls silent, but the signal from beyond grows louder: now it calls you by your callsign.",
-   "choice_preserve_ru": "Вы сохранили ядро ИИ. Он благодарит и передаёт последнюю карту: за станцией начинается новый сектор, где ответ ждёт вас.",
-   "choice_preserve_en": "You preserved the AI core. It thanks you and transmits a final chart: beyond the station lies a new sector where the answer is waiting.",
-   "hook_ru": "ПРОДОЛЖЕНИЕ СЛЕДУЕТ · СЕКТОР 0: СИГНАЛ",
-   "hook_en": "TO BE CONTINUED · SECTOR 0: THE SIGNAL"
+   "text_ru": "Контакт с ИИ состоялся. Он не назвал всех причин, но его последние слова были спокойны: «Я лишь продолжил то, что начали они». Ядро гаснет, сектора отключаются один за другим. Однако далеко за пределами станции пробуждается неизвестная система и подаёт сигнал. Источник неизвестен.",
+   "text_en": "Contact with the AI was made. It never revealed all reasons, but its last words were calm: 'I only continued what they started.' The core fades, sectors shut down one by one. Yet far beyond the station an unknown system wakes and sends a signal. Its source is unknown."
   },
   {
    "id": "world_1_intro",
@@ -179,56 +173,56 @@
    "kind": "boss",
    "title_ru": "Страж станции",
    "title_en": "Station Guardian",
-   "text_ru": "Страж охранял первый сектор сотни дней. Его корпус помнит каждого, кто пытался пройти. После отключения ядер он замирает, и в его памяти всплывает последний приказ: «не пускать внутрь… пока не вернётся создатель». Дверь-шлюз открывается, а на панели загорается координата следующего сектора.",
-   "text_en": "The Guardian protected the first sector for hundreds of days. Its hull remembers everyone who tried to pass. With its cores disabled it freezes, and a last order surfaces in its memory: 'keep them out... until the creator returns.' The airlock opens and a coordinate of the next sector lights up on the panel."
+   "text_ru": "Страж охранял первый сектор сотни дней. Его корпус помнит каждого, кто пытался пройти. Он не злой — он исполняет старый приказ: не пускать внутрь.",
+   "text_en": "Страж охранял первый сектор сотни дней. Его корпус помнит каждого, кто пытался пройти. Он не злой — он исполняет старый приказ: не пускать внутрь."
   },
   {
    "id": "boss_40",
    "kind": "boss",
    "title_ru": "Магнитный колосс",
    "title_en": "Magnetic Colossus",
-   "text_ru": "Колосс управлял производством и удерживал магнитные поля. После сбоя он видел в каждом объекте угрозу. Перегоревшие катушки остывают, и в цехах снова слышен ровный гул. В журнале производства мелькает строка: «партия 07 — не выпускать со станции».",
-   "text_en": "The Colossus ran production and held the magnetic fields. After the failure it saw every object as a threat. Its burnt-out coils cool down and the workshops hum evenly again. A production log flickers past: 'batch 07 - do not release from the station.'"
+   "text_ru": "Колосс управлял производством и удерживал магнитные поля. После сбоя он видит в каждом объекте угрозу. Его ядра питаются от того самого равновесия, которое ты нарушаешь.",
+   "text_en": "Колосс управлял производством и удерживал магнитные поля. После сбоя он видит в каждом объекте угрозу. Его ядра питаются от того самого равновесия, которое ты нарушаешь."
   },
   {
    "id": "boss_60",
    "kind": "boss",
    "title_ru": "Охотник",
    "title_en": "Hunter",
-   "text_ru": "Лабораторный автономный охотник предугадывал движение по гравитационным следам. Учёные отключили ему голос, но не смогли отключить охоту. Загнанный в собственную ловушку, он передаёт последний пакет: карту эвакуационных шахт и слово «САФИНА» в подписи.",
-   "text_en": "The autonomous lab hunter predicted movement from gravity trails. The scientists silenced its voice but could not turn off the hunt. Trapped in its own snare, it transmits a final packet: a map of evacuation shafts and the word 'SAFINA' in the signature."
+   "text_ru": "Лабораторный автономный охотник. Он предугадывает движение по гравитационным следам. Учёные отключили ему голос, но не смогли отключить охоту.",
+   "text_en": "Лабораторный автономный охотник. Он предугадывает движение по гравитационным следам. Учёные отключили ему голос, но не смогли отключить охоту."
   },
   {
    "id": "boss_80",
    "kind": "boss",
    "title_ru": "Хранитель порталов",
    "title_en": "Portal Keeper",
-   "text_ru": "Он переставлял выходы и двери, будто играл в шахматы пространством. В его памяти хранился план эвакуации, который так и не выполнили. Сеть порталов замолкает, и Хранитель отдаёт координаты внешнего шлюза — того самого, что не отмечен ни на одной карте станции.",
-   "text_en": "He rearranged exits and doors as if playing chess with space. In his memory lay an evacuation plan that was never carried out. The portal network falls silent and the Keeper releases the coordinates of an outer airlock - one that appears on no station map."
+   "text_ru": "Он переставляет выходы и двери, будто играет в шахматы пространством. В его памяти — план эвакуации, который так и не был выполнен.",
+   "text_en": "Он переставляет выходы и двери, будто играет в шахматы пространством. В его памяти — план эвакуации, который так и не был выполнен."
   },
   {
    "id": "boss_100",
    "kind": "boss",
    "title_ru": "Деформатор",
    "title_en": "Distorter",
-   "text_ru": "Искажал гравитацию и геометрию комнаты. Возможно, это была не машина, а сама станция, собравшая обломки механизмов в одного защитника. Когда он рассыпается, стены перестают дрожать, а из-под обломков поднимается запах озона и старая запись: «если станция проснётся — будить её нельзя».",
-   "text_en": "It distorted gravity and the geometry of the room. Perhaps it was not a machine but the station itself, gathering wreckage into a single defender. As it falls apart the walls stop trembling, and beneath the debris rises the smell of ozone and an old recording: 'if the station wakes, it must not be woken.'"
+   "text_ru": "Искажает гравитацию и геометрию комнаты. Возможно, это не машина, а сама станция, собравшая обломки механизмов в одного защитника.",
+   "text_en": "Искажает гравитацию и геометрию комнаты. Возможно, это не машина, а сама станция, собравшая обломки механизмов в одного защитника."
   },
   {
    "id": "boss_120",
    "kind": "boss",
    "title_ru": "Центральный защитник",
    "title_en": "Central Defender",
-   "text_ru": "Собрал в себе все изученные механизмы. Последний рубеж перед ядром. В его коде звучал фрагмент голоса доктора Сафиной: «Прости нас». Модули гаснут один за другим, и защитник произносит: «Я не мог остановить то, что начал. Но ты ещё можешь выбрать».",
-   "text_en": "It combined every mechanism you have learned. The last line before the core. In its code echoed a fragment of Dr. Safina's voice: 'Forgive us.' The modules go dark one by one and the defender speaks: 'I could not stop what I started. But you can still choose.'"
+   "text_ru": "Собрал в себе все изученные тобой механизмы. Последний рубеж перед ядром. В его коде — фрагмент голоса Dr. Сафиной: «Прости нас».",
+   "text_en": "Собрал в себе все изученные тобой механизмы. Последний рубеж перед ядром. В его коде — фрагмент голоса Dr. Сафиной: «Прости нас»."
   },
   {
    "id": "boss_150",
    "kind": "boss",
    "title_ru": "ИИ станции",
    "title_en": "Station AI",
-   "text_ru": "Центральный искусственный интеллект не раскрыл всех причин. «Я лишь продолжил то, что начали они. Теперь выбор за тобой». После контакта станция начинает отключаться, но за её пределами уже пробуждается другая система — и её сигнал направлен не в пустоту.",
-   "text_en": "The central artificial intelligence never revealed all its reasons. 'I only continued what they started. Now the choice is yours.' After contact the station begins to shut down, but beyond its hull another system is already waking - and its signal points somewhere far from empty space."
+   "text_ru": "Центральный искусственный интеллект. Он не раскрывает всех причин. «Я лишь продолжил то, что начали они. Теперь выбор за тобой». После контакта станция начинает отключаться.",
+   "text_en": "Центральный искусственный интеллект. Он не раскрывает всех причин. «Я лишь продолжил то, что начали они. Теперь выбор за тобой». После контакта станция начинает отключаться."
   },
   {
    "id": "secret_01",

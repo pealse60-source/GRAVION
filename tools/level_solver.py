@@ -38,6 +38,14 @@ from collections import deque
 COLS, ROWS = 32, 18
 HAZARD_CHARS = "^LVAW"
 PUSH_CRATE_CHAR = "c"
+BEAM_EMITTER_CHARS = "Oe"
+LASER_EMITTER_CHAR = "O"
+ORB_EMITTER_CHAR = "e"
+MIRROR_CHAR = "m"
+RECEIVER_CHAR = "Q"
+TURRET_CHAR = "J"
+WALL_SEGMENT_CHAR = "I"
+VISCOUS_CHAR = "v"
 DIRS = {
     "down": (0, 1),
     "up": (0, -1),
@@ -65,7 +73,58 @@ MECHANIC_KEYS = (
     "buttons", "doors", "portals", "platforms", "breakables",
     "barriers", "bridges", "belts", "fragiles",
     "gravity_zones", "slides", "magnets", "crates",
+    "lasers", "energy_balls", "drones", "viscous", "walls",
+    "magnet_switches", "logic_gates",
 )
+
+# Mirror reflection: '/' and '\\' map an incoming travel direction to the
+# outgoing direction. Directions are stored as (dx, dy) screen vectors.
+def _reflect_dir(dx, dy, orientation):
+    if orientation == "/":
+        return (-dy, -dx)
+    return (dy, dx)
+
+
+def _trace_beam(emitter, direction, grid, mirrors, kind="laser", max_steps=180):
+    """Trace a laser or bouncing plasma orb through the grid.
+
+    Returns (path_cells, receiver_cell_or_None, mirror_cells_hit). path_cells
+    excludes emitter and receiver; solid wall cells are never in the path.
+    Mirrors are not added to the hazard path (they are solid obstacles).
+    """
+    x, y = emitter
+    dx, dy = DIRS[direction]
+    path = []
+    mirrors_hit = set()
+    seen = set()
+    for _ in range(max_steps):
+        state = (x, y, dx, dy)
+        if state in seen:
+            break
+        seen.add(state)
+        nx, ny = x + dx, y + dy
+        if not (0 <= nx < COLS and 0 <= ny < ROWS) or grid[ny][nx] == "#":
+            if kind == "orb":
+                dx, dy = -dx, -dy
+                continue
+            break
+        ch = grid[ny][nx]
+        if ch == MIRROR_CHAR:
+            x, y = nx, ny
+            mirrors_hit.add((x, y))
+            dx, dy = _reflect_dir(dx, dy, mirrors.get((x, y), "/"))
+            continue
+        if ch == RECEIVER_CHAR:
+            return path, (nx, ny), mirrors_hit
+        if ch in BEAM_EMITTER_CHARS or ch == TURRET_CHAR:
+            if kind == "orb" and (nx, ny) == emitter:
+                # A bouncing orb passes back through its own emitter.
+                x, y = nx, ny
+                continue
+            break
+        x, y = nx, ny
+        path.append((x, y))
+    return path, None, mirrors_hit
 
 
 def tangent_right(gname):
@@ -94,7 +153,15 @@ def parse_level(level):
     cores = []
     gravity_zones = {}
     magnetic_fields = {}
+    magnet_channels = {}
     portal_channels = {}
+    mirrors = {}
+    laser_emitters = {}
+    orb_emitters = {}
+    wall_channels = {}
+    turret_channels = {}
+    receiver_channels = {}
+    channel_modes = {}
     if isinstance(level.get("boss"), dict):
         cores = level["boss"].get("cores", [])
         core_cells = {(c["x"], c["y"]): i for i, c in enumerate(cores)}
@@ -114,12 +181,53 @@ def parse_level(level):
             continue
         if str(v) in DIRS:
             magnetic_fields[(x, y)] = str(v)
+    mc_raw = level.get("magnet_channels") if isinstance(level.get("magnet_channels"), dict) else {}
+    for k, v in mc_raw.items():
+        try:
+            x, y = (int(t) for t in str(k).split(","))
+            magnet_channels[(x, y)] = int(v)
+        except (TypeError, ValueError):
+            continue
+    mir_raw = level.get("mirrors") if isinstance(level.get("mirrors"), dict) else {}
+    for k, v in mir_raw.items():
+        try:
+            x, y = (int(t) for t in str(k).split(","))
+            if str(v) in ("/", "\\"):
+                mirrors[(x, y)] = str(v)
+        except (TypeError, ValueError):
+            continue
+    for field, dst in (("laser_emitters", laser_emitters), ("orb_emitters", orb_emitters)):
+        raw = level.get(field) if isinstance(level.get(field), dict) else {}
+        for k, v in raw.items():
+            try:
+                x, y = (int(t) for t in str(k).split(","))
+                if str(v) in DIRS:
+                    dst[(x, y)] = str(v)
+            except (TypeError, ValueError):
+                continue
     channels = level.get("channels") if isinstance(level.get("channels"), dict) else {}
     btn_ch = channels.get("buttons", {}) if isinstance(channels.get("buttons"), dict) else {}
     door_ch = channels.get("doors", {}) if isinstance(channels.get("doors"), dict) else {}
     barrier_ch = channels.get("barriers", {}) if isinstance(channels.get("barriers"), dict) else {}
     bridge_ch = channels.get("bridges", {}) if isinstance(channels.get("bridges"), dict) else {}
     portal_ch = channels.get("portals", {}) if isinstance(channels.get("portals"), dict) else {}
+    wall_ch_raw = channels.get("walls", {}) if isinstance(channels.get("walls"), dict) else {}
+    turret_ch_raw = channels.get("turrets", {}) if isinstance(channels.get("turrets"), dict) else {}
+    recv_ch_raw = channels.get("receivers", {}) if isinstance(channels.get("receivers"), dict) else {}
+    modes_raw = channels.get("modes", {}) if isinstance(channels.get("modes"), dict) else {}
+    for raw, dst in ((wall_ch_raw, wall_channels), (turret_ch_raw, turret_channels),
+                     (recv_ch_raw, receiver_channels)):
+        for k, v in raw.items():
+            try:
+                x, y = (int(t) for t in str(k).split(","))
+                dst[(x, y)] = int(v)
+            except (TypeError, ValueError):
+                continue
+    for k, v in modes_raw.items():
+        try:
+            channel_modes[int(k)] = str(v).lower()
+        except (TypeError, ValueError):
+            continue
     req_raw = channels.get("requirements", {}) if isinstance(channels.get("requirements"), dict) else {}
     requirements = {}
     for k, v in req_raw.items():
@@ -161,15 +269,87 @@ def parse_level(level):
             "channel": int(p.get("channel", -1)),
             "kind": str(p.get("kind", "platform")),
         })
+    # Beam systems: lasers (straight or mirror-reflected) and bouncing orbs.
+    beam_hazard = set()
+    beam_channels = set()
+    mirror_used = set()
+    laser_systems = []
+    orb_systems = []
+    laser_active = set()
+    orb_active = set()
+    for (ex, ey), dname in laser_emitters.items():
+        if not (0 <= ex < COLS and 0 <= ey < ROWS) or grid[ey][ex] != LASER_EMITTER_CHAR:
+            continue
+        path, recv, mhit = _trace_beam((ex, ey), dname, grid, mirrors, kind="laser")
+        cid = receiver_channels.get(recv, -1) if recv is not None else -1
+        if recv is not None and cid >= 0:
+            beam_channels.add(cid)
+            laser_active.add((ex, ey))
+            mirror_used.update(mhit)
+        beam_hazard.update(path)
+        laser_systems.append({"emitter": (ex, ey), "dir": dname, "path": path,
+                              "receiver": recv, "channel": cid})
+    for (ex, ey), dname in orb_emitters.items():
+        if not (0 <= ex < COLS and 0 <= ey < ROWS) or grid[ey][ex] != ORB_EMITTER_CHAR:
+            continue
+        path, recv, mhit = _trace_beam((ex, ey), dname, grid, mirrors, kind="orb")
+        cid = receiver_channels.get(recv, -1) if recv is not None else -1
+        if recv is not None and cid >= 0:
+            beam_channels.add(cid)
+            orb_active.add((ex, ey))
+            mirror_used.update(mhit)
+        beam_hazard.update(path)
+        orb_systems.append({"emitter": (ex, ey), "dir": dname, "path": path,
+                            "receiver": recv, "channel": cid})
+    # Turret drone beams are dynamic: active while their channel is inactive.
+    turrets = []
+    turret_dirs = level.get("turrets") if isinstance(level.get("turrets"), dict) else {}
+    for (tx, ty), dname in _parse_dir_map(turret_dirs).items():
+        if not (0 <= tx < COLS and 0 <= ty < ROWS) or grid[ty][tx] != TURRET_CHAR:
+            continue
+        if dname not in DIRS:
+            continue
+        # Turret beam ignores receivers; keep path short by stopping before Q.
+        tpath = []
+        dx, dy = DIRS[dname]
+        cx, cy = tx, ty
+        for _ in range(80):
+            cx, cy = cx + dx, cy + dy
+            if not (0 <= cx < COLS and 0 <= cy < ROWS) or grid[cy][cx] == "#":
+                break
+            if grid[cy][cx] == MIRROR_CHAR:
+                dx, dy = _reflect_dir(dx, dy, mirrors.get((cx, cy), "/"))
+                continue
+            if grid[cy][cx] == TURRET_CHAR:
+                break
+            tpath.append((cx, cy))
+        turrets.append({"cell": (tx, ty), "dir": dname,
+                        "channel": turret_channels.get((tx, ty), -1),
+                        "beam": frozenset(tpath)})
     # default 1 activation for every channel that actually exists
     for b in buttons:
         requirements.setdefault(b["channel"], 1)
     for ch in set(list(doors.values()) + list(barriers.values())
                   + list(bridges.values()) + list(portal_channels.values())
+                  + list(wall_channels.values()) + list(turret_channels.values())
+                  + list(receiver_channels.values()) + list(magnet_channels.values())
                   + [p["channel"] for p in platforms] + [-1]):
         requirements.setdefault(ch, 1)
     if -1 in requirements:
         requirements[-1] = max(1, requirements[-1])
+    logic_channels = set()
+    activator_counts = {}
+    for b in buttons:
+        activator_counts[b["channel"]] = activator_counts.get(b["channel"], 0) + 1
+    for cid in receiver_channels.values():
+        activator_counts[cid] = activator_counts.get(cid, 0) + 1
+    for cid, cnt in activator_counts.items():
+        mode = channel_modes.get(cid)
+        if mode == "or" and cnt >= 2:
+            logic_channels.add(cid)
+        elif (mode == "and" or requirements.get(cid, 1) >= 2) and cnt >= 2:
+            logic_channels.add(cid)
+            requirements[cid] = max(2, requirements.get(cid, 1))
     return {
         "grid": grid,
         "portals": portals,
@@ -184,6 +364,23 @@ def parse_level(level):
         "fragile_index": fragile_index,
         "gravity_zones": gravity_zones,
         "magnetic_fields": magnetic_fields,
+        "magnet_channels": magnet_channels,
+        "mirrors": mirrors,
+        "laser_emitters": laser_emitters,
+        "orb_emitters": orb_emitters,
+        "laser_systems": laser_systems,
+        "orb_systems": orb_systems,
+        "laser_active": laser_active,
+        "orb_active": orb_active,
+        "beam_hazard": beam_hazard,
+        "beam_channels": beam_channels,
+        "mirror_used": mirror_used,
+        "turrets": turrets,
+        "wall_channels": wall_channels,
+        "turret_channels": turret_channels,
+        "receiver_channels": receiver_channels,
+        "channel_modes": channel_modes,
+        "logic_channels": logic_channels,
         "requirements": requirements,
         "core_cells": core_cells,
         "cores": cores,
@@ -191,21 +388,40 @@ def parse_level(level):
     }
 
 
+def _parse_dir_map(raw):
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        try:
+            x, y = (int(t) for t in str(k).split(","))
+        except (TypeError, ValueError):
+            continue
+        out[(x, y)] = str(v)
+    return out
+
+
 def _active_channels(mask, parsed, cache):
     if mask in cache:
         return cache[mask]
-    active = set()
-    if mask == 0:
-        cache[mask] = active
-        return active
-    counts = {}
-    for i, b in enumerate(parsed["buttons"]):
-        if mask & (1 << i):
-            counts[b["channel"]] = counts.get(b["channel"], 0) + 1
-    req = parsed["requirements"]
-    for ch, n in counts.items():
-        if n >= req.get(ch, 1):
-            active.add(ch)
+    active = set(parsed.get("beam_channels", ()))
+    if mask != 0:
+        counts = {}
+        for i, b in enumerate(parsed["buttons"]):
+            if mask & (1 << i):
+                counts[b["channel"]] = counts.get(b["channel"], 0) + 1
+        req = parsed["requirements"]
+        modes = parsed.get("channel_modes", {})
+        for ch, n in counts.items():
+            mode = modes.get(ch)
+            if mode == "or":
+                need = 1
+            elif mode == "and":
+                need = max(2, req.get(ch, 1))
+            else:
+                need = req.get(ch, 1)
+            if n >= need:
+                active.add(ch)
     cache[mask] = active
     return active
 
@@ -227,8 +443,16 @@ def _make_runtime(level):
     fragile_index = parsed["fragile_index"]
     gravity_zones = parsed["gravity_zones"]
     magnetic_fields = parsed["magnetic_fields"]
+    magnet_channels = parsed["magnet_channels"]
     portal_channels = parsed["portal_channels"]
     button_index = parsed["button_index"]
+    beam_hazard = parsed["beam_hazard"]
+    wall_channels = parsed["wall_channels"]
+    turrets = parsed["turrets"]
+    for _t in turrets:
+        _t["_channel"] = _t["channel"]
+    turret_channel_by_cell = {t["cell"]: t["channel"] for t in turrets}
+    logic_channels = parsed["logic_channels"]
     crate_start = None
     for yy in range(ROWS):
         for xx in range(COLS):
@@ -270,6 +494,10 @@ def _make_runtime(level):
         ch = grid[y][x]
         if ch in ("#",) or ch in HAZARD_CHARS:
             return True
+        if ch in (LASER_EMITTER_CHAR, MIRROR_CHAR, ORB_EMITTER_CHAR, TURRET_CHAR, RECEIVER_CHAR):
+            return True
+        if (x, y) in beam_hazard:
+            return True
         if ch == "D":
             return doors.get((x, y), -1) not in active
         if ch == "Y":
@@ -277,11 +505,18 @@ def _make_runtime(level):
         if ch == "H":
             # A temporary hard-light bridge is an impassable gap until active.
             return bridges.get((x, y), -1) not in active
+        if ch == WALL_SEGMENT_CHAR:
+            return wall_channels.get((x, y), -1) not in active
         if ch == "F":
             idx = fragile_index.get((x, y))
             if idx is not None and (fmask & (1 << idx)):
                 return False
             return True
+        for t in turrets:
+            if (x, y) in t["beam"]:
+                tc = t["channel"]
+                if tc < 0 or tc not in active:
+                    return True
         return False
 
     def teleport(x, y, mask=0):
@@ -336,6 +571,15 @@ def _make_runtime(level):
             ev["slides"].add((cx, cy))
         elif ch in MAGNET_CHARS:
             ev["magnets"].add((cx, cy))
+            if (cx, cy) in magnet_channels:
+                ev["magnet_switches"].add((cx, cy))
+        elif ch == VISCOUS_CHAR:
+            ev["viscous"].add((cx, cy))
+        elif ch == WALL_SEGMENT_CHAR:
+            ev["walls"].add((cx, cy))
+        for ti, t in enumerate(turrets):
+            if (cx, cy) in t["beam"] and t["channel"] in active_set(mask):
+                ev["drones"].add(ti)
         if (cx, cy) in plat_start:
             active = active_set(mask)
             for i, p in enumerate(platforms):
@@ -450,8 +694,10 @@ def _make_runtime(level):
                 _trace_support(trace, x, y, g, fmask)
             if g_changed:
                 continue
-            pushed = False
             ch = grid[y][x]
+            if ch == VISCOUS_CHAR:
+                break
+            pushed = False
             if ch in BELT_DIRS:
                 bx, by = BELT_DIRS[ch]
                 if bx * dx + by * dy == 0:
@@ -470,6 +716,8 @@ def _make_runtime(level):
                 fdir = magnetic_fields[(x, y)]
                 fx, fy = DIRS[fdir]
                 if ch == "N":
+                    fx, fy = -fx, -fy
+                if (x, y) in magnet_channels and magnet_channels[(x, y)] in active_set(mask):
                     fx, fy = -fx, -fy
                 if fx * dx + fy * dy == 0:
                     nx, ny = x + fx, y + fy
@@ -522,6 +770,8 @@ def _make_runtime(level):
 
     def step_move(x, y, g, mask, cm, fmask, crate, sign,
                   trace=None, collect=None):
+        if grid[y][x] == VISCOUS_CHAR:
+            return None
         tx, ty = tangent_right(g)
         nx, ny = x + tx * sign, y + ty * sign
         pushing = crate is not None and (nx, ny) == crate
@@ -587,6 +837,9 @@ def _new_trace():
         "platforms": set(), "barriers": set(), "bridges": set(),
         "belts": set(), "fragiles": set(), "supports": set(),
         "magnets": set(), "slides": set(), "gravity_zones": set(),
+        "lasers": set(), "energy_balls": set(), "drones": set(),
+        "viscous": set(), "walls": set(), "magnet_switches": set(),
+        "logic_gates": set(), "mirrors": set(),
         "crate_used": False, "crate_pushes": 0,
         "visited": set(), "positions": [], "rests": [], "order": [],
     }
@@ -596,6 +849,10 @@ def _trace(rt, actions, start, exit_cell, ncores, require_cores):
     """Replay an action list with the exact same rules as _search and collect
     every visited cell plus required mechanic events for depth metrics."""
     ev = _new_trace()
+    parsed = rt["parsed"]
+    ev["lasers"].update(parsed.get("laser_active", ()))
+    ev["energy_balls"].update(parsed.get("orb_active", ()))
+    ev["mirrors"].update(parsed.get("mirror_used", ()))
     x, y, g, mask, core_mask, fmask, crate = rt["initial_state"](
         start, trace=ev)
     ev["positions"] = [(x, y)]
@@ -622,6 +879,8 @@ def _trace(rt, actions, start, exit_cell, ncores, require_cores):
     ev["final_fmask"] = fmask
     ev["solved_exit"] = (x, y) == exit_cell
     ev["cores_ok"] = (not require_cores) or core_mask == ((1 << ncores) - 1 if ncores else 0)
+    active_final = rt["active_set"](mask)
+    ev["logic_gates"] = {cid for cid in parsed.get("logic_channels", ()) if cid in active_final}
     return ev
 
 
@@ -864,6 +1123,8 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "breakables": 0, "barriers": 0, "bridges": 0, "belts": 0,
         "fragiles": 0, "magnets": 0, "slides": 0, "gravity_zones": 0,
         "crates": 0, "portal_switched": 0, "mechanics": 0,
+        "lasers": 0, "energy_balls": 0, "drones": 0, "viscous": 0,
+        "walls": 0, "magnet_switches": 0, "logic_gates": 0, "mirrors": 0,
         "branch_cells": 0, "hazard_shortcut": True,
         "mandatory": {}, "mandatory_groups": 0, "mandatory_subgoals": 0,
         "solution": sol,
@@ -897,6 +1158,14 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "magnets": len(ev["magnets"]),
         "slides": len(ev["slides"]),
         "gravity_zones": len(ev["gravity_zones"]),
+        "lasers": len(ev["lasers"]),
+        "energy_balls": len(ev["energy_balls"]),
+        "drones": len(ev["drones"]),
+        "viscous": len(ev["viscous"]),
+        "walls": len(ev["walls"]),
+        "magnet_switches": len(ev["magnet_switches"]),
+        "logic_gates": len(ev["logic_gates"]),
+        "mirrors": len(ev["mirrors"]),
         "crates": 1 if ev.get("crate_used") else 0,
         "portal_switched": 1 if (parsed["portal_channels"] and ev["portals"] > 0) else 0,
         "hazards": count_char(level, HAZARD_CHARS),
@@ -913,6 +1182,16 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "placed_slides": count_char(level, "S"),
         "placed_gravity_zones": count_char(level, "G"),
         "placed_push_crates": count_char(level, "c"),
+        "placed_lasers": count_char(level, LASER_EMITTER_CHAR),
+        "placed_energy_balls": count_char(level, ORB_EMITTER_CHAR),
+        "placed_turrets": count_char(level, TURRET_CHAR),
+        "placed_viscous": count_char(level, VISCOUS_CHAR),
+        "placed_walls": count_char(level, WALL_SEGMENT_CHAR),
+        "placed_magnet_switches": sum(
+            1 for (mx, my) in parsed["magnet_channels"]
+            if 0 <= mx < COLS and 0 <= my < ROWS and grid[my][mx] in MAGNET_CHARS),
+        "placed_logic_gates": len(parsed["logic_channels"]),
+        "placed_mirrors": count_char(level, MIRROR_CHAR),
         "cores": bin(ev["final_cores"]).count("1") if ncores else 0,
         "total_cores": ncores,
         "visited": ev["visited"],
@@ -930,6 +1209,14 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "slide_cells": sorted(ev["slides"]),
         "gravity_zone_cells": sorted(ev["gravity_zones"]),
         "platform_indices": sorted(ev["platforms"]),
+        "laser_cells": sorted(ev["lasers"]),
+        "energy_ball_cells": sorted(ev["energy_balls"]),
+        "drone_indices": sorted(ev["drones"]),
+        "viscous_cells": sorted(ev["viscous"]),
+        "wall_cells": sorted(ev["walls"]),
+        "magnet_switch_cells": sorted(ev["magnet_switches"]),
+        "logic_channel_ids": sorted(ev["logic_gates"]),
+        "mirror_cells": sorted(ev["mirrors"]),
     })
     out["key_actions"] = (out["swipes"] + out["buttons"] + out["doors"]
                           + out["portals"] + out["platforms"]
@@ -939,11 +1226,16 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
                               + out["barriers"] + out["bridges"]
                               + out["belts"] + out["fragiles"]
                               + out["magnets"] + out["slides"]
-                              + out["gravity_zones"] + out["crates"])
+                              + out["gravity_zones"] + out["crates"]
+                              + out["lasers"] + out["energy_balls"]
+                              + out["drones"] + out["viscous"] + out["walls"]
+                              + out["magnet_switches"] + out["logic_gates"])
     types = 0
     for k in ("buttons", "doors", "portals", "platforms", "breakables",
               "barriers", "bridges", "belts", "fragiles",
-              "magnets", "slides", "gravity_zones", "crates"):
+              "magnets", "slides", "gravity_zones", "crates",
+              "lasers", "energy_balls", "drones", "viscous", "walls",
+              "magnet_switches", "logic_gates"):
         if out[k] > 0:
             types += 1
     out["mechanics"] = types
@@ -974,15 +1266,22 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
     has_slides = _grid_has(grid, "S")
     has_gravity_zones = _grid_has(grid, "G")
     has_push_crates = _grid_has(grid, PUSH_CRATE_CHAR)
+    has_lasers = _grid_has(grid, LASER_EMITTER_CHAR)
+    has_orbs = _grid_has(grid, ORB_EMITTER_CHAR)
+    has_turrets = bool(parsed["turrets"])
+    has_viscous = _grid_has(grid, VISCOUS_CHAR)
+    has_walls = _grid_has(grid, WALL_SEGMENT_CHAR)
+    has_magnet_switches = any(
+        0 <= mx < COLS and 0 <= my < ROWS and grid[my][mx] in MAGNET_CHARS
+        for (mx, my) in parsed["magnet_channels"])
+    has_logic = bool(parsed["logic_channels"])
+    mand_states = min(max_states, 10000)
+    btn_states = min(max_states, 4000)
     if check_mandatory:
         # Bounded mandatory proofs: an alternative solution (if one exists) is
         # normally found early, while exhaustive unsolvability proofs can fan
         # out to 100k+ states on world 5. A bounded miss counts as mandatory.
-        mand_states = min(max_states, 10000)
-        btn_states = min(max_states, 4000)
-        for k in ("buttons", "doors", "portals", "platforms", "breakables",
-                  "barriers", "bridges", "belts", "fragiles", "magnets",
-                  "slides", "gravity_zones", "crates"):
+        for k in MECHANIC_KEYS:
             out["mandatory"][k] = False
         if has_buttons:
             mod = _mutate_grid(level, {"B": ".", "R": ".", "K": "."})
@@ -1045,15 +1344,69 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
             no_crate = solve(mod, max_states=mand_states, require_cores=require_cores)
             out["mandatory"]["crates"] = bool(
                 no_crate is None or (out["crates"] > 0 and len(no_crate) > len(sol)))
+        if has_lasers:
+            mod = _mutate_grid(level, {LASER_EMITTER_CHAR: "."})
+            no_laser = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["lasers"] = bool(
+                no_laser is None or (out["lasers"] > 0 and len(no_laser) > len(sol)))
+        if has_orbs:
+            mod = _mutate_grid(level, {ORB_EMITTER_CHAR: "."})
+            no_orb = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["energy_balls"] = bool(
+                no_orb is None or (out["energy_balls"] > 0 and len(no_orb) > len(sol)))
+        if has_turrets:
+            mod = dict(level)
+            mod_ch = dict(level.get("channels", {})) if isinstance(level.get("channels"), dict) else {}
+            mod_ch["turrets"] = {}
+            mod["channels"] = mod_ch
+            no_turret = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["drones"] = bool(
+                no_turret is None or (out["drones"] > 0 and len(no_turret) > len(sol)))
+        if has_viscous:
+            mod = _mutate_grid(level, {VISCOUS_CHAR: "."})
+            no_visc = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["viscous"] = bool(
+                no_visc is not None and out["viscous"] > 0 and len(no_visc) < len(sol))
+        if has_walls:
+            mod = _mutate_grid(level, {WALL_SEGMENT_CHAR: "#"})
+            no_wall = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["walls"] = bool(
+                no_wall is None or (out["walls"] > 0 and len(no_wall) > len(sol)))
+        if has_magnet_switches:
+            mod = dict(level)
+            mod["magnet_channels"] = {}
+            no_ms = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["magnet_switches"] = bool(
+                no_ms is None or (out["magnet_switches"] > 0 and len(no_ms) > len(sol)))
+        if has_logic:
+            all_logic_mand = True
+            for cid in sorted(parsed["logic_channels"]):
+                g2 = [list(r) for r in grid]
+                for b in parsed["buttons"]:
+                    if b["channel"] == cid:
+                        g2[b["y"]][b["x"]] = "."
+                for (qx, qy), qc in parsed["receiver_channels"].items():
+                    if qc == cid:
+                        g2[qy][qx] = "#"
+                mod = dict(level)
+                mod["grid"] = ["".join(r) for r in g2]
+                no_logic = solve(mod, max_states=mand_states, require_cores=require_cores)
+                if no_logic is not None and len(no_logic) <= len(sol):
+                    all_logic_mand = False
+                    break
+            out["mandatory"]["logic_gates"] = all_logic_mand
     # every placed button must be needed (important for multi-button channels)
     if has_buttons:
         all_req = True
         for b in parsed["buttons"]:
+            if parsed["channel_modes"].get(b["channel"]) == "or":
+                continue
             g2 = [list(r) for r in grid]
             g2[b["y"]][b["x"]] = "."
             mod = dict(level)
             mod["grid"] = ["".join(r) for r in g2]
-            if solve(mod, max_states=btn_states, require_cores=require_cores) is not None:
+            res_btn = solve(mod, max_states=btn_states, require_cores=require_cores)
+            if res_btn is not None and len(res_btn) <= len(sol):
                 all_req = False
                 break
         out["mandatory"]["each_button"] = all_req
@@ -1086,6 +1439,20 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         sub += out["gravity_zones"]
     if out["mandatory"].get("crates"):
         sub += 1
+    if out["mandatory"].get("lasers"):
+        sub += max(1, out["lasers"])
+    if out["mandatory"].get("energy_balls"):
+        sub += max(1, out["energy_balls"])
+    if out["mandatory"].get("drones"):
+        sub += max(1, out["drones"])
+    if out["mandatory"].get("viscous"):
+        sub += out["viscous"]
+    if out["mandatory"].get("walls"):
+        sub += out["walls"]
+    if out["mandatory"].get("magnet_switches"):
+        sub += out["magnet_switches"]
+    if out["mandatory"].get("logic_gates"):
+        sub += max(1, out["logic_gates"])
     if ncores > 0:
         sub += ncores
     out["mandatory_subgoals"] = sub
@@ -1102,16 +1469,16 @@ DEPTH_SPEC = {
         "mechanics": (1, 3), "mandatory": (1, 3), "subgoals": (1, 5),
         "branch": (2, 40), "hazards": (0, 0)},
     2: {"actions": (5, 22), "swipes": (2, 9), "key": (5, 13), "footprint": (30, 45),
-        "mechanics": (2, 6), "mandatory": (2, 6), "subgoals": (3, 14),
+        "mechanics": (2, 10), "mandatory": (2, 10), "subgoals": (3, 20),
         "branch": (6, 90), "hazards": (1, 7)},
     3: {"actions": (8, 32), "swipes": (4, 13), "key": (10, 21), "footprint": (40, 55),
-        "mechanics": (3, 12), "mandatory": (3, 12), "subgoals": (5, 26),
+        "mechanics": (3, 15), "mandatory": (3, 15), "subgoals": (5, 32),
         "branch": (10, 100), "hazards": (1, 7)},
     4: {"actions": (12, 38), "swipes": (6, 17), "key": (15, 29), "footprint": (50, 65),
-        "mechanics": (4, 15), "mandatory": (4, 15), "subgoals": (8, 38),
+        "mechanics": (4, 18), "mandatory": (4, 18), "subgoals": (8, 48),
         "branch": (16, 110), "hazards": (2, 8)},
     5: {"actions": (14, 62), "swipes": (8, 23), "key": (24, 48), "footprint": (60, 110),
-        "mechanics": (5, 16), "mandatory": (5, 16), "subgoals": (11, 48),
+        "mechanics": (5, 22), "mandatory": (5, 22), "subgoals": (11, 62),
         "branch": (24, 130), "hazards": (2, 9)},
 }
 
@@ -1151,6 +1518,14 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         ("slides", metrics.get("placed_slides", 0), metrics.get("slides", 0)),
         ("gravity_zones", metrics.get("placed_gravity_zones", 0), metrics.get("gravity_zones", 0)),
         ("crates", metrics.get("placed_push_crates", 0), metrics.get("crates", 0)),
+        ("lasers", metrics.get("placed_lasers", 0), metrics.get("lasers", 0)),
+        ("energy_balls", metrics.get("placed_energy_balls", 0), metrics.get("energy_balls", 0)),
+        ("drones", metrics.get("placed_turrets", 0), metrics.get("drones", 0)),
+        ("viscous", metrics.get("placed_viscous", 0), metrics.get("viscous", 0)),
+        ("walls", metrics.get("placed_walls", 0), metrics.get("walls", 0)),
+        ("magnet_switches", metrics.get("placed_magnet_switches", 0), metrics.get("magnet_switches", 0)),
+        ("logic_gates", metrics.get("placed_logic_gates", 0), metrics.get("logic_gates", 0)),
+        ("mirrors", metrics.get("placed_mirrors", 0), metrics.get("mirrors", 0)),
     )
     for name, placed, used in checks_placed:
         if placed != used:
@@ -1172,7 +1547,14 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
             ("magnets", ("magnets",)),
             ("slides", ("slides",)),
             ("gravity_zones", ("gravity_zones",)),
-            ("crates", ("crates",))):
+            ("crates", ("crates",)),
+            ("lasers", ("lasers",)),
+            ("energy_balls", ("energy_balls",)),
+            ("drones", ("drones",)),
+            ("viscous", ("viscous",)),
+            ("walls", ("walls",)),
+            ("magnet_switches", ("magnet_switches",)),
+            ("logic_gates", ("logic_gates",))):
         count = sum(metrics.get(k, 0) for k in keys)
         if count > 0 and not mandatory.get(family):
             issues.append(f"{family} not mandatory")
@@ -1207,7 +1589,7 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         issues.append("no mandatory breakable")
     if int(world) >= 4 and metrics.get("fragiles", 0) < 1:
         issues.append("no mandatory fragile surface")
-    if int(world) >= 2 and metrics.get("crates", 0) < 1:
+    if int(world) == 2 and metrics.get("crates", 0) < 1:
         issues.append("no mandatory crate-on-plate puzzle")
     if int(world) >= 3 and metrics.get("magnets", 0) < 1:
         issues.append("no mandatory magnetic zone/polarity")

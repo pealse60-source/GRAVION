@@ -218,6 +218,9 @@ func _physics_process(delta: float) -> void:
 		var on_slide := false
 		if parent_node != null and parent_node.has_method("is_slide_cell_local"):
 			on_slide = parent_node.is_slide_cell_local(position)
+		var on_viscous := false
+		if parent_node != null and parent_node.has_method("is_viscous_cell_local"):
+			on_viscous = parent_node.is_viscous_cell_local(position)
 		var was_sliding := on_slide and _slide_axis != 0.0
 		var cur_tv := tangent.dot(velocity)
 		if on_slide:
@@ -233,16 +236,16 @@ func _physics_process(delta: float) -> void:
 		var using_flow := false
 		if on_slide and _slide_axis != 0.0:
 			drive_axis = _slide_axis
-		elif want_axis != 0.0:
+		elif want_axis != 0.0 and not on_viscous:
 			drive_axis = want_axis
-		elif flow != Vector2.ZERO:
+		elif flow != Vector2.ZERO and not on_viscous:
 			drive_axis = signf(tangent.dot(flow))
 			using_flow = drive_axis != 0.0
 			if drive_axis != 0.0 and signf(drive_axis) != facing:
 				facing = signf(drive_axis)
 		# An automatic slide stops before crates instead of pushing them; only
 		# fresh tangential input pressed from rest/outside S may push.
-		if want_axis != 0.0 and not was_sliding and parent_node != null and parent_node.has_method("try_push_crate"):
+		if want_axis != 0.0 and not was_sliding and not on_viscous and parent_node != null and parent_node.has_method("try_push_crate"):
 			parent_node.try_push_crate(self, tangent * signf(want_axis), g)
 		var tv := cur_tv
 		if drive_axis != 0.0:

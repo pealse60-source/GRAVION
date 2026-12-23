@@ -1426,6 +1426,28 @@ class ZoneTile:
 			draw_rect(Rect2(-17, -17, 34, 34), Color(col2.r, col2.g, col2.b, 0.70), false, 1.6, false)
 			draw_circle(Vector2(-8, 8), 2.0, Color(col2.r, col2.g, col2.b, 0.8))
 			draw_circle(Vector2(8, -8), 2.0, Color(col2.r, col2.g, col2.b, 0.8))
+		elif kind == "viscous":
+			var colv := Color("#9dff6a")
+			draw_rect(Rect2(-17, -17, 34, 34), Color(0.04, 0.09, 0.07, 0.80), true)
+			draw_rect(Rect2(-15, -15, 30, 30), Color(0.08, 0.19, 0.13), true)
+			if glow_on:
+				draw_rect(Rect2(-16, -16, 32, 32), Color(colv.r, colv.g, colv.b, 0.08 + 0.05 * pulse), true)
+			for i in range(3):
+				var yy2 := -11.0 + float(i) * 8.0 + sin(_t * 2.2 + float(i)) * 2.0
+				var pts2 := PackedVector2Array()
+				for j in range(7):
+					var xx2 := -13.0 + float(j) * 4.3
+					pts2.append(Vector2(xx2, yy2 + sin(_t * 3.0 + float(j) * 0.8 + float(i)) * 2.4))
+				draw_polyline(pts2, Color(colv.r, colv.g, colv.b, 0.45 + 0.10 * pulse), 2.2, false)
+			for i in range(4):
+				var bx2 := -10.0 + float(i) * 6.6
+				var by2 := -11.0 + fposmod(_t * 13.0 + float(i) * 9.0, 22.0)
+				draw_circle(Vector2(bx2, by2), 2.3, Color(colv.r, colv.g, colv.b, 0.55))
+				draw_circle(Vector2(bx2 - 0.6, by2 - 0.6), 0.9, Color(1, 1, 1, 0.45))
+			draw_rect(Rect2(-17, -17, 34, 34), Color(colv.r, colv.g, colv.b, 0.72), false, 1.8, false)
+			for cv in [Vector2(-14, -14), Vector2(14, -14), Vector2(-14, 14), Vector2(14, 14)]:
+				var c2: Vector2 = cv
+				draw_circle(c2, 1.5, Color(colv.r, colv.g, colv.b, 0.72))
 		else:
 			# magnetic field M/N: red pushes along the stored axis, blue is reversed
 			var col3 := Color("#ff6a7a") if polarity > 0 else Color("#6f8dff")
@@ -1442,3 +1464,315 @@ class ZoneTile:
 				draw_line(cp2 + d * 5.0, cp2 + d * 1.5 - perp * 3.0, Color(col3.r, col3.g, col3.b, 0.82), 2.0, false)
 			draw_rect(Rect2(-17, -17, 34, 34), Color(col3.r, col3.g, col3.b, 0.75), false, 1.6, false)
 			draw_circle(Vector2(0, 0), 3.4, Color(col3.r, col3.g, col3.b, 0.9))
+
+
+class LaserEmitter:
+	extends Node2D
+	## O (laser) / e (bouncing orb) emitter. Beam path is built by Room as
+	## BeamHazard cells; this node only renders the emitter housing.
+	var kind := "laser"
+	var dir := Vector2.RIGHT
+	var palette: Dictionary = {}
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
+
+	func _draw() -> void:
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var edge := UITheme.col(palette, "wall_edge")
+		var accent := UITheme.col(palette, "accent")
+		var glow_on := GameState.fx_glow_enabled()
+		var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
+		var col := Color("#ffd166") if kind == "laser" else Color("#7dffea")
+		var pulse := 0.6 + 0.4 * sin(_t * 5.0)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0.05, 0.06, 0.14, 0.86), true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(0.12, 0.13, 0.27), true)
+		draw_rect(Rect2(-14, -14, 28, 2), Color(1, 1, 1, 0.10), true)
+		draw_rect(Rect2(-14, -14, 2, 28), Color(1, 1, 1, 0.07), true)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.95), false, 2.0, false)
+		# Barrel oriented along the firing direction.
+		draw_line(-d * 4.0, d * 13.0, Color(0.05, 0.06, 0.12), 9.0, false)
+		draw_line(-d * 4.0, d * 13.0, Color(edge.r, edge.g, edge.b, 0.85), 5.0, false)
+		draw_line(-d * 2.0, d * 12.5, Color(col.r, col.g, col.b, 0.55 + 0.35 * pulse), 2.2, false)
+		draw_circle(-d * 2.0, 8.0, Color(0.04, 0.05, 0.12))
+		draw_circle(-d * 2.0, 6.2, Color(edge.r, edge.g, edge.b, 0.9))
+		if kind == "laser":
+			draw_circle(-d * 2.0, 3.4, Color(col.r, col.g, col.b, 0.9))
+			draw_circle(-d * 2.0, 1.4, Color(1, 1, 1, 0.9))
+		else:
+			draw_arc(-d * 2.0, 4.4, 0.0, TAU, 16, Color(col.r, col.g, col.b, 0.9), 1.8, false)
+			draw_circle(-d * 2.0, 1.8, Color(1, 1, 1, 0.9))
+		if glow_on:
+			draw_circle(d * 13.0, 6.0, Color(col.r, col.g, col.b, 0.12 + 0.08 * pulse))
+		for cv in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
+			var c: Vector2 = cv
+			draw_circle(c, 1.5, Color(accent.r, accent.g, accent.b, 0.7))
+
+
+class MirrorTile:
+	extends Node2D
+	## m mirror: reflects laser/orb beams according to "/" or "\\".
+	var orient := "/"
+	var palette: Dictionary = {}
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
+
+	func _draw() -> void:
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var edge := UITheme.col(palette, "wall_edge")
+		var accent := UITheme.col(palette, "accent")
+		var glow_on := GameState.fx_glow_enabled()
+		var pulse := 0.62 + 0.38 * sin(_t * 4.6)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0.04, 0.06, 0.14, 0.9), true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(0.10, 0.13, 0.25), true)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.9), false, 2.0, false)
+		var a := Vector2(-12, -12) if orient == "/" else Vector2(-12, 12)
+		var b := Vector2(12, 12) if orient == "/" else Vector2(12, -12)
+		draw_line(a, b, Color(0.03, 0.04, 0.10), 9.0, false)
+		draw_line(a, b, Color(0.70, 0.86, 1.0, 0.85), 5.0, false)
+		if glow_on:
+			draw_line(a, b, Color(0.55, 0.88, 1.0, 0.16 + 0.12 * pulse), 15.0, false)
+		draw_line(a.lerp(b, 0.18), a.lerp(b, 0.82), Color(1, 1, 1, 0.72), 1.4, false)
+		for cv in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
+			var c: Vector2 = cv
+			draw_circle(c, 1.5, Color(accent.r, accent.g, accent.b, 0.75))
+
+
+class ReceiverNode:
+	extends Node2D
+	## Q receiver: powers its channel while a beam ends on this cell.
+	var channel := -1
+	var hit := false
+	var palette: Dictionary = {}
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
+
+	func _draw() -> void:
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var edge := UITheme.col(palette, "wall_edge")
+		var accent2 := UITheme.col(palette, "accent2")
+		var glow_on := GameState.fx_glow_enabled()
+		var pulse := 0.62 + 0.38 * sin(_t * 4.2)
+		var col := Color("#6bffb0") if hit else Color("#ff6b7d")
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0.04, 0.05, 0.13, 0.9), true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(0.10, 0.12, 0.26), true)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.92), false, 2.0, false)
+		# Lens / coil rings.
+		for i in range(3):
+			draw_arc(Vector2.ZERO, 11.0 - float(i) * 3.2, 0.0, TAU, 18, Color(col.r, col.g, col.b, (0.35 + 0.45 * pulse) if hit else 0.45), 1.8, false)
+		draw_circle(Vector2.ZERO, 4.2, Color(0.04, 0.05, 0.12))
+		draw_circle(Vector2.ZERO, 3.0, Color(col.r, col.g, col.b, 0.9 if hit else 0.55))
+		if glow_on:
+			draw_circle(Vector2.ZERO, 14.0, Color(col.r, col.g, col.b, (0.10 + 0.08 * pulse) if hit else 0.04))
+		for cv in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
+			var c: Vector2 = cv
+			draw_circle(c, 1.6, Color(accent2.r, accent2.g, accent2.b, 0.8))
+		if hit:
+			draw_line(Vector2(-6, 0), Vector2(-1, 5), Color(0.9, 1.0, 0.92, 0.95), 2.2, false)
+			draw_line(Vector2(-1, 5), Vector2(7, -5), Color(0.9, 1.0, 0.92, 0.95), 2.2, false)
+
+
+class BeamHazard:
+	extends Area2D
+	## Hazardous beam cell (laser/orb/turret). Always damages the robot while
+	## enabled; turret beams are disabled when their control channel activates.
+	var kind := "laser"
+	var dir := Vector2.RIGHT
+	var enabled := true
+	var palette: Dictionary = {}
+	var _cooldown := 0.0
+	var _t := 0.0
+	var _shape: CollisionShape2D = null
+
+	func _ready() -> void:
+		collision_layer = 0
+		collision_mask = 2
+		monitoring = enabled
+		visible = enabled
+		add_to_group("hazard")
+		_shape = CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(32, 32)
+		_shape.shape = rect
+		_shape.disabled = not enabled
+		add_child(_shape)
+
+	func set_enabled(v: bool) -> void:
+		enabled = v
+		visible = v
+		monitoring = v
+		if _shape != null:
+			_shape.set_deferred("disabled", not v)
+		queue_redraw()
+
+	func _physics_process(delta: float) -> void:
+		_t += delta
+		if _cooldown > 0.0:
+			_cooldown = maxf(0.0, _cooldown - delta)
+		elif enabled and monitoring:
+			for b in get_overlapping_bodies():
+				if b.is_in_group("robot"):
+					Audio.play_sfx("sfx_laser" if kind != "orb" else "sfx_energy", 0.95)
+					b.take_damage(1, global_position)
+					_cooldown = 0.45
+					break
+		if enabled and GameState.should_redraw_fx(self, delta):
+			queue_redraw()
+
+	func _draw() -> void:
+		if not enabled:
+			return
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var glow_on := GameState.fx_glow_enabled()
+		var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
+		var perp := Vector2(-d.y, d.x)
+		var col := Color("#ff5c6c")
+		if kind == "orb":
+			col = Color("#6ff2ff")
+		elif kind == "laser":
+			col = Color("#ff7a59")
+		elif kind == "turret":
+			col = Color("#ff4f7d")
+		var pulse := 0.62 + 0.38 * sin(_t * 9.0)
+		if glow_on:
+			draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.12 + 0.06 * pulse), 16.0, false)
+		draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.42), 8.0, false)
+		draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.65 + 0.3 * pulse), 3.0, false)
+		draw_line(-d * 17.0, d * 17.0, Color(1, 1, 1, 0.72), 1.1, false)
+		# Small cross ticks make the beam cell readable on dark floors.
+		draw_line(-perp * 5.0, perp * 5.0, Color(col.r, col.g, col.b, 0.55), 1.4, false)
+		if kind == "orb":
+			for i in range(2):
+				var off := fposmod(_t * 42.0 + float(i) * 18.0, 36.0) - 18.0
+				var p := d * off
+				if glow_on:
+					draw_circle(p, 5.0, Color(0.55, 0.95, 1.0, 0.18))
+				draw_circle(p, 2.6, Color(0.92, 1.0, 1.0, 0.95))
+
+
+class Turret:
+	extends Node2D
+	## J turret: fires its beam cells while its channel is inactive.
+	var cell := Vector2i(-1, -1)
+	var dir := Vector2.RIGHT
+	var channel := -1
+	var disabled := false
+	var beam_hazards: Array = []
+	var palette: Dictionary = {}
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
+
+	func disable() -> void:
+		if disabled:
+			return
+		disabled = true
+		queue_redraw()
+
+	func _draw() -> void:
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var edge := UITheme.col(palette, "wall_edge")
+		var accent2 := UITheme.col(palette, "accent2")
+		var glow_on := GameState.fx_glow_enabled()
+		var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
+		var col := Color("#6bff9e") if disabled else Color("#ff4f7d")
+		var pulse := 0.6 + 0.4 * sin(_t * 6.0)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0.04, 0.05, 0.13, 0.92), true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(0.11, 0.12, 0.26), true)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.92), false, 2.0, false)
+		draw_circle(Vector2.ZERO, 9.0, Color(0.05, 0.06, 0.15))
+		draw_circle(Vector2.ZERO, 7.4, Color(edge.r, edge.g, edge.b, 0.9))
+		draw_circle(Vector2.ZERO, 4.4, Color(0.04, 0.05, 0.12))
+		draw_circle(Vector2.ZERO, 2.6, Color(col.r, col.g, col.b, 0.9 if not disabled else 0.75))
+		draw_line(d * 3.0, d * 15.0, Color(0.04, 0.05, 0.12), 7.0, false)
+		draw_line(d * 3.0, d * 15.0, Color(edge.r, edge.g, edge.b, 0.9), 4.2, false)
+		draw_line(d * 12.0, d * 15.0, Color(col.r, col.g, col.b, 0.8 if not disabled else 0.35), 2.2, false)
+		draw_arc(Vector2.ZERO, 11.5, 0.0, TAU, 18, Color(col.r, col.g, col.b, (0.35 + 0.2 * pulse) if not disabled else 0.25), 1.6, false)
+		if glow_on and not disabled:
+			draw_circle(d * 15.0, 5.0, Color(col.r, col.g, col.b, 0.12 + 0.08 * pulse))
+		for cv in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
+			var c: Vector2 = cv
+			draw_circle(c, 1.5, Color(accent2.r, accent2.g, accent2.b, 0.8))
+
+
+class WallSegment:
+	extends StaticBody2D
+	## I retractable wall segment: solid block while its channel is inactive.
+	var opened := false
+	var channel := -1
+	var palette: Dictionary = {}
+	var _open_t := 0.0
+	var _shape: CollisionShape2D = null
+
+	func _ready() -> void:
+		collision_layer = 1
+		collision_mask = 0
+		_shape = CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(36, 36)
+		_shape.shape = rect
+		add_child(_shape)
+
+	func open() -> void:
+		if opened:
+			return
+		opened = true
+		collision_layer = 0
+		set_deferred("collision_layer", 0)
+		if _shape != null:
+			_shape.set_deferred("disabled", true)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if opened and _open_t < 1.0:
+			_open_t = minf(1.0, _open_t + delta * 4.0)
+			queue_redraw()
+
+	func _draw() -> void:
+		if palette.is_empty():
+			palette = UITheme.WORLD_DEFAULT
+		var edge := UITheme.col(palette, "wall_edge")
+		var accent2 := UITheme.col(palette, "accent2")
+		var glow_on := GameState.fx_glow_enabled()
+		if opened:
+			var a := 1.0 - _open_t
+			draw_rect(Rect2(-16, -16, 32, 32), Color(0.06, 0.08, 0.16, 0.30 * a), true)
+			for i in range(4):
+				var yy := -12.0 + float(i) * 8.0
+				draw_line(Vector2(-15, yy), Vector2(15, yy), Color(edge.r, edge.g, edge.b, 0.42 * a), 1.4, false)
+			draw_rect(Rect2(-16, -16, 32, 32), Color(accent2.r, accent2.g, accent2.b, 0.35 * a), false, 1.6, false)
+			return
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0, 0, 0, 0.35), true)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(0.17, 0.19, 0.30), true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(0.23, 0.26, 0.39), true)
+		draw_rect(Rect2(-14, -14, 28, 2), Color(1, 1, 1, 0.10), true)
+		draw_rect(Rect2(-14, -14, 2, 28), Color(1, 1, 1, 0.07), true)
+		draw_rect(Rect2(-14, 12, 28, 2), Color(0, 0, 0, 0.32), true)
+		draw_rect(Rect2(12, -14, 2, 28), Color(0, 0, 0, 0.26), true)
+		for i in range(4):
+			var yy2 := -11.0 + float(i) * 7.4
+			draw_line(Vector2(-11, yy2), Vector2(11, yy2), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.6, false)
+			draw_circle(Vector2(-12, yy2), 1.8, Color(edge.r, edge.g, edge.b, 0.88))
+			draw_circle(Vector2(12, yy2), 1.8, Color(edge.r, edge.g, edge.b, 0.88))
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.95), false, 2.2, false)
+		if glow_on:
+			draw_rect(Rect2(-16, -16, 32, 32), Color(accent2.r, accent2.g, accent2.b, 0.14), false, 4.0, false)

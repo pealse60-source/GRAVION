@@ -22,7 +22,8 @@ sys.path.insert(0, HERE)
 from level_solver import (analyze_level, depth_issues, solution_valid, reachable_cells,  # noqa: E402
                           solve, COLS, ROWS)
 
-ALLOWED = set("#.PEDBX^LVTtRYHFlrudGSMNcKAW")
+ALLOWED = set("#.PEDBX^LVTtRYHFlrudGSMNcKAWOemQJIv")
+MECH_LEVELS = {}
 DIR_NAMES = {"down", "up", "left", "right"}
 PLATFORM_KINDS = {"platform", "elevator", "temporary"}
 
@@ -62,10 +63,12 @@ def _check_map_cells(mapping, grid_cells, label, grid_ch, bucket, issues):
 
 def _check_channels(lvl, grid, issues):
     channels = lvl.get("channels")
-    has_explicit = any(ch in "BRKDYH" for row in grid for ch in row)
+    has_explicit = (any(ch in "BRKDYH" for row in grid for ch in row)
+                    or any(ch in "OeQJI" for row in grid for ch in row)
+                    or bool(lvl.get("magnet_channels")))
     if channels is None:
         if has_explicit:
-            issues.append("buttons/doors/barriers/bridges require an explicit channels map")
+            issues.append("buttons/doors/barriers/bridges/receivers/turrets/walls require an explicit channels map")
         return
     if not isinstance(channels, dict):
         issues.append("channels must be a dict")
@@ -75,22 +78,32 @@ def _check_channels(lvl, grid, issues):
     barrier_map = channels.get("barriers", {})
     bridge_map = channels.get("bridges", {})
     portal_map = channels.get("portals", {})
+    recv_map = channels.get("receivers", {})
+    turret_map = channels.get("turrets", {})
+    wall_map = channels.get("walls", {})
+    mode_map = channels.get("modes", {})
     req_map = channels.get("requirements", {})
     if not all(isinstance(m, dict) for m in
-               (btn_map, door_map, barrier_map, bridge_map, portal_map, req_map)):
-        issues.append("channels buttons/doors/barriers/bridges/portals/requirements must be dicts")
+               (btn_map, door_map, barrier_map, bridge_map, portal_map,
+                recv_map, turret_map, wall_map, mode_map, req_map)):
+        issues.append("channels maps must all be dicts")
         return
     grid_buttons = {(x, y) for y in range(ROWS) for x in range(COLS)
                     if grid[y][x] in "BRK"}
-    grid_k = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "K"}
     grid_doors = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "D"}
     grid_barriers = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "Y"}
     grid_bridges = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "H"}
     grid_portals = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in "Tt"}
+    grid_receivers = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "Q"}
+    grid_turrets = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "J"}
+    grid_walls = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "I"}
     _check_map_cells(btn_map, grid_buttons, "button", "B/R/K", "buttons", issues)
     _check_map_cells(door_map, grid_doors, "door", "D", "doors", issues)
     _check_map_cells(barrier_map, grid_barriers, "barrier", "Y", "barriers", issues)
     _check_map_cells(bridge_map, grid_bridges, "bridge", "H", "bridges", issues)
+    _check_map_cells(recv_map, grid_receivers, "receiver", "Q", "receivers", issues)
+    _check_map_cells(turret_map, grid_turrets, "turret", "J", "turrets", issues)
+    _check_map_cells(wall_map, grid_walls, "wall", "I", "walls", issues)
     if portal_map:
         _check_map_cells(portal_map, grid_portals, "portal", "T/t", "portals", issues)
         p_ids = {}
@@ -119,6 +132,20 @@ def _check_channels(lvl, grid, issues):
         if need < 1:
             issues.append(f"channel {cid} requirement must be >=1")
         reqs[cid] = need
+    modes = {}
+    for k, v in mode_map.items():
+        try:
+            cid = int(k)
+        except Exception:
+            issues.append(f"bad logic mode channel {k!r}")
+            continue
+        mode = str(v).lower()
+        if mode not in ("or", "and"):
+            issues.append(f"bad logic mode {v!r} for channel {cid}")
+            continue
+        modes[cid] = mode
+        if cid not in reqs:
+            issues.append(f"logic channel {cid} has no requirements entry")
     button_counts = {}
     for key, val in btn_map.items():
         try:
@@ -129,21 +156,29 @@ def _check_channels(lvl, grid, issues):
         button_counts[cid] = button_counts.get(cid, 0) + 1
         if cid not in reqs:
             issues.append(f"channel {cid} has no requirements entry")
-    mappings = (
-        ("door", door_map, "doors"),
-        ("barrier", barrier_map, "barriers"),
-        ("bridge", bridge_map, "bridges"),
-        ("portal", portal_map, "portals"),
-    )
-    for label, mapping, bucket in mappings:
-        for key, val in mapping.items():
+    source_counts = dict(button_counts)
+    for bucket, label in ((recv_map, "receiver"), (turret_map, "turret"), (wall_map, "wall")):
+        for key, val in bucket.items():
             try:
                 cid = int(val)
             except Exception:
                 issues.append(f"bad {label} channel id at {key}")
                 continue
-            if cid not in button_counts:
-                issues.append(f"{label} channel {cid} has no button/lever/plate")
+            if cid not in reqs:
+                issues.append(f"{label} channel {cid} has no requirements entry")
+            if label == "receiver":
+                source_counts[cid] = source_counts.get(cid, 0) + 1
+    for label, bucket in (("door", door_map), ("barrier", barrier_map),
+                          ("bridge", bridge_map), ("portal", portal_map),
+                          ("receiver", recv_map), ("turret", turret_map),
+                          ("wall", wall_map)):
+        for key, val in bucket.items():
+            try:
+                cid = int(val)
+            except Exception:
+                continue
+            if cid not in source_counts:
+                issues.append(f"{label} channel {cid} has no button/lever/plate/receiver")
             if cid not in reqs:
                 issues.append(f"{label} channel {cid} has no requirements entry")
     for p in lvl.get("platforms", []):
@@ -152,14 +187,90 @@ def _check_channels(lvl, grid, issues):
         except Exception:
             issues.append("bad platform channel")
             continue
-        if cid not in button_counts:
-            issues.append(f"platform channel {cid} has no button/lever/plate")
+        if cid not in source_counts:
+            issues.append(f"platform channel {cid} has no button/lever/plate/receiver")
         if cid not in reqs:
             issues.append(f"platform channel {cid} has no requirements entry")
     for cid, need in reqs.items():
-        if need > button_counts.get(cid, 0):
-            issues.append(f"channel {cid} needs {need} activations but has {button_counts.get(cid, 0)} buttons/plates")
+        avail = source_counts.get(cid, 0)
+        mode = modes.get(cid)
+        if mode == "or":
+            if avail < 2:
+                issues.append(f"OR logic channel {cid} needs at least two buttons")
+        elif mode == "and" and need < 2:
+            issues.append(f"AND logic channel {cid} needs requirement >=2")
+        if need > avail:
+            issues.append(f"channel {cid} needs {need} activations but has {avail} sources")
+    # Verify per-cell placement maps for the new mechanics.
+    def _check_dir_map(field, cells, label):
+        raw = lvl.get(field, {})
+        if raw is None:
+            raw = {}
+        if not isinstance(raw, dict):
+            issues.append(f"{field} must be a dict")
+            return
+        mapped = set()
+        for key, val in raw.items():
+            cell = _parse_key(key, issues, label)
+            if cell is None:
+                continue
+            mapped.add(cell)
+            if cell not in cells:
+                issues.append(f"{label} at {key} has no matching grid cell")
+            if str(val) not in DIR_NAMES:
+                issues.append(f"bad {label} direction {val!r} at {key}")
+        for cell in cells:
+            if cell not in mapped:
+                issues.append(f"{label} at {cell[0]},{cell[1]} missing from {field}")
 
+    def _cells_of(ch):
+        return {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == ch}
+
+    _check_dir_map("laser_emitters", _cells_of("O"), "laser emitter")
+    _check_dir_map("orb_emitters", _cells_of("e"), "orb emitter")
+    _check_dir_map("turrets", grid_turrets, "turret")
+    mirrors = lvl.get("mirrors", {})
+    if mirrors is None:
+        mirrors = {}
+    if not isinstance(mirrors, dict):
+        issues.append("mirrors must be a dict")
+    else:
+        m_cells = _cells_of("m")
+        mapped = set()
+        for key, val in mirrors.items():
+            cell = _parse_key(key, issues, "mirror")
+            if cell is None:
+                continue
+            mapped.add(cell)
+            if cell not in m_cells:
+                issues.append(f"mirror at {key} has no m cell")
+            if val not in ("/", "\\"):
+                issues.append(f"bad mirror orientation {val!r} at {key}")
+        for cell in m_cells:
+            if cell not in mapped:
+                issues.append(f"mirror at {cell[0]},{cell[1]} missing from mirrors")
+    mc = lvl.get("magnet_channels", {})
+    if mc is None:
+        mc = {}
+    if not isinstance(mc, dict):
+        issues.append("magnet_channels must be a dict")
+    else:
+        m_cells = _cells_of("M") | _cells_of("N")
+        for key, val in mc.items():
+            cell = _parse_key(key, issues, "magnet switch")
+            if cell is None:
+                continue
+            if cell not in m_cells:
+                issues.append(f"magnet switch at {key} has no M/N cell")
+            try:
+                cid = int(val)
+            except Exception:
+                issues.append(f"bad magnet channel id at {key}")
+                continue
+            if cid not in source_counts:
+                issues.append(f"magnet channel {cid} has no button/lever/plate/receiver")
+            if cid not in reqs:
+                issues.append(f"magnet channel {cid} has no requirements entry")
 
 def check_one(lvl, require_cores=False):
     issues = []
@@ -245,7 +356,7 @@ def check_one(lvl, require_cores=False):
             except Exception:
                 issues.append("malformed platform coordinates")
                 continue
-            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAW":
+            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAWQJIOem":
                 issues.append(f"platform endpoint {x},{y} is blocked")
         if p.get("kind", "platform") not in PLATFORM_KINDS:
             issues.append(f"unknown platform kind {p.get('kind')!r}")
@@ -253,12 +364,12 @@ def check_one(lvl, require_cores=False):
             issues.append("platform source equals target")
     for c in lvl.get("collectibles", []):
         x, y = int(c.get("x", -1)), int(c.get("y", -1))
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDWQJIOem":
             issues.append(f"collectible at {x},{y} is not on an open cell")
     sp = lvl.get("story_pickup")
     if isinstance(sp, dict) and "x" in sp and "y" in sp:
         x, y = int(sp["x"]), int(sp["y"])
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDWQJIOem":
             issues.append("story pickup is not on an open cell")
 
     is_boss = bool(lvl.get("boss")) or lvl.get("type") == "boss"
@@ -276,7 +387,7 @@ def check_one(lvl, require_cores=False):
             except Exception:
                 issues.append("malformed boss core")
                 continue
-            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
+            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDWQJIOem":
                 issues.append(f"boss core at {x},{y} is not on an open cell")
             if (x, y) in core_cells:
                 issues.append("duplicate boss core cell")
@@ -291,6 +402,12 @@ def check_one(lvl, require_cores=False):
         world = 1
 
     metrics = analyze_level(lvl, check_mandatory=True, require_cores=require_cores)
+    for mk in ("lasers", "energy_balls", "drones", "viscous", "walls",
+               "magnet_switches", "logic_gates", "mirrors", "portals",
+               "magnets", "slides", "fragiles", "belts", "gravity_zones",
+               "platforms", "breakables", "barriers", "bridges"):
+        if metrics.get(mk, 0):
+            MECH_LEVELS[mk] = MECH_LEVELS.get(mk, 0) + 1
     if not metrics.get("solvable"):
         issues.append("unsolvable")
         return issues
@@ -407,6 +524,18 @@ def main():
             if issues:
                 failed += 1
                 print(f"FAIL {lvl.get('id')}: {'; '.join(issues)}")
+    dist = {k: MECH_LEVELS.get(k, 0) for k in (
+        "lasers", "mirrors", "energy_balls", "drones", "viscous", "walls",
+        "magnet_switches", "logic_gates", "portals", "magnets", "slides",
+        "fragiles", "belts", "gravity_zones", "platforms", "breakables",
+        "barriers", "bridges")}
+    print(f"MECHANICS: {dist}")
+    required = ("lasers", "mirrors", "energy_balls", "drones", "viscous",
+                "walls", "magnet_switches", "logic_gates")
+    for mk in required:
+        if dist.get(mk, 0) < 10:
+            print(f"FAIL mechanic {mk} appears in only {dist.get(mk, 0)} levels (<10)")
+            failed += 1
     print(f"VERIFY: {total} levels checked, {failed} failed")
     sys.exit(1 if failed else 0)
 

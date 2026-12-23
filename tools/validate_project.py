@@ -207,7 +207,7 @@ def check_levels():
                 err(f"level {lid}: grid must be 32x18")
             if not lvl.get("solution"):
                 err(f"level {lid}: missing solution")
-            allowed = set("#.PEDBX^LVTtRYHFlrudGSMNcKAW")
+            allowed = set("#.PEDBX^LVTtRYHFlrudGSMNcKAWOemQJIv")
             bad_chars = sorted({ch for row in grid for ch in row if ch not in allowed})
             if bad_chars:
                 err(f"level {lid}: unknown grid chars {bad_chars}")
@@ -242,12 +242,16 @@ def check_levels():
                     err(f"level {lid}: unknown platform kind {p.get('kind')}")
             channels = lvl.get("channels")
             if isinstance(channels, dict):
-                for bucket in ("buttons", "doors", "barriers", "bridges", "portals", "requirements"):
+                for bucket in ("buttons", "doors", "barriers", "bridges", "portals",
+                               "requirements", "receivers", "turrets", "walls", "modes"):
                     if bucket in channels and not isinstance(channels[bucket], dict):
                         err(f"level {lid}: channels.{bucket} must be dict")
-            elif any(ch in "BRKDYH" for row in grid for ch in row):
+            elif (any(ch in "BRKDYH" for row in grid for ch in row)
+                  or any(ch in "QJI" for row in grid for ch in row)
+                  or lvl.get("magnet_channels")):
                 err(f"level {lid}: channels map required for channel mechanics")
-            for field in ("gravity_zones", "magnetic_fields"):
+            for field in ("gravity_zones", "magnetic_fields", "laser_emitters",
+                          "orb_emitters", "mirrors", "turrets", "magnet_channels"):
                 val = lvl.get(field)
                 if val is not None and not isinstance(val, dict):
                     err(f"level {lid}: {field} must be a dict")
@@ -256,6 +260,18 @@ def check_levels():
                 err(f"level {lid}: at most one push crate c allowed")
             if push_c and not any("K" in row for row in grid):
                 err(f"level {lid}: push crate c requires crate-only plate K")
+            world = int(lvl.get("world", 0))
+            if world >= 3:
+                if push_c or any("K" in row for row in grid):
+                    err(f"level {lid}: world {world} must not contain push crates c/K")
+                if lvl.get("crates"):
+                    err(f"level {lid}: world {world} must not contain loose crates")
+            if any("O" in row for row in grid) and not isinstance(lvl.get("laser_emitters"), dict):
+                err(f"level {lid}: laser emitters O require laser_emitters map")
+            if any("e" in row for row in grid) and not isinstance(lvl.get("orb_emitters"), dict):
+                err(f"level {lid}: orb emitters e require orb_emitters map")
+            if any("m" in row for row in grid) and not isinstance(lvl.get("mirrors"), dict):
+                err(f"level {lid}: mirrors m require mirrors map")
     if total_main != 150:
         err(f"main levels expected 150, got {total_main}")
     if sorted(bosses) != [20, 40, 60, 80, 100, 120, 150]:
