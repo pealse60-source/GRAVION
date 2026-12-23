@@ -9,6 +9,7 @@ var _header: HBoxContainer
 var _title: Label
 var _back: NeonButton
 var _section_box: VBoxContainer
+var _section_accent := UITheme.ACCENT_CYAN
 var _cards: Array = []
 
 func _ready() -> void:
@@ -43,6 +44,7 @@ func _build() -> void:
 	_title = UITheme.label(GameState.txt("Настройки", "Settings"), 34, UITheme.TEXT_WHITE)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.clip_text = true
 	_header.add_child(_title)
 	var reset_set := NeonButton.new()
 	reset_set.label_text = GameState.txt("Сброс настроек", "Reset settings")
@@ -86,14 +88,14 @@ func _build() -> void:
 	scroll.add_child(_content)
 
 	# --- sections ---
-	_add_section(GameState.txt("Звук", "Audio"), UITheme.ACCENT_CYAN)
+	_add_section(GameState.txt("Звук", "Audio"), UITheme.ACCENT_CYAN, "♪")
 	_add_slider("Общая громкость", "Master volume", "master_volume", 0.0, 1.0, 0.05)
 	_add_slider("Громкость музыки", "Music volume", "music_volume", 0.0, 1.0, 0.05)
 	_add_slider("Громкость эффектов", "SFX volume", "sfx_volume", 0.0, 1.0, 0.05)
 	_add_slider("Звуки робота", "Robot sounds", "robot_volume", 0.0, 1.0, 0.05)
 	_add_toggle("Полное отключение звука", "Mute all", "mute")
 
-	_add_section(GameState.txt("Интерфейс и управление", "Interface & Controls"), UITheme.ACCENT_VIOLET)
+	_add_section(GameState.txt("Интерфейс и управление", "Interface & Controls"), UITheme.ACCENT_VIOLET, "◆")
 	_add_slider("Масштаб HUD", "HUD scale", "hud_scale", 0.75, 1.5, 0.05)
 	_add_slider("Размер кнопок", "Button size", "button_size", 0.75, 1.5, 0.05)
 	_add_slider("Прозрачность кнопок", "Button opacity", "button_opacity", 0.3, 1.0, 0.05)
@@ -109,7 +111,7 @@ func _build() -> void:
 	_add_slider("Область распознавания свайпов", "Swipe area", "swipe_area", 0.4, 1.0, 0.05)
 	_add_toggle("Вибрация", "Vibration", "vibration")
 
-	_add_section(GameState.txt("Графика и свайпы", "Graphics & Swipes"), UITheme.ACCENT_CYAN)
+	_add_section(GameState.txt("Графика и свайпы", "Graphics & Swipes"), UITheme.ACCENT_CYAN, "◈")
 	_add_cycle("Качество графики", "Graphics quality", "quality", [
 		[0, "Низкое", "Low"], [1, "Среднее", "Medium"], [2, "Высокое", "High"]
 	])
@@ -121,7 +123,7 @@ func _build() -> void:
 	_add_toggle("Вертикальная синхронизация (VSync)", "VSync", "vsync")
 	_add_toggle("Монитор производительности", "Performance monitor", "debug_monitor")
 
-	_add_section(GameState.txt("Язык", "Language"), UITheme.ACCENT_VIOLET)
+	_add_section(GameState.txt("Язык", "Language"), UITheme.ACCENT_VIOLET, "A")
 	_add_cycle("Язык интерфейса", "Interface language", "language", [
 		["ru", "Русский", "Русский"], ["en", "English", "English"]
 	])
@@ -147,43 +149,70 @@ func _layout() -> void:
 		_panel.position = Vector2(40, 100)
 		_panel.size = Vector2(vp.x - 80.0, vp.y - 124.0)
 	if _content != null:
-		_content.custom_minimum_size = Vector2(maxf(620.0, vp.x - 190.0), 0.0)
+		_content.custom_minimum_size = Vector2(maxf(520.0, vp.x - 190.0), 0.0)
 
-func _add_section(title_text: String, accent: Color) -> void:
+func _add_section(title_text: String, accent: Color, icon_text := "◆") -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.glass_card_style(accent, 18, false))
+	card.add_theme_stylebox_override("panel", UITheme.glass_card_style(accent, 18, true))
 	_content.add_child(card)
 	_cards.append(card)
+	_section_accent = accent
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 7)
+	v.add_theme_constant_override("separation", 8)
 	card.add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	var bar := ColorRect.new()
-	bar.color = accent
-	bar.custom_minimum_size = Vector2(4, 22)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(bar)
-	var l := UITheme.label(title_text, 21, Color(0.92, 0.96, 1.0, 0.98))
+	# accent icon tile
+	var icon_box := PanelContainer.new()
+	var ist := UITheme.style(Color(accent.r, accent.g, accent.b, 0.20), Color(accent.r, accent.g, accent.b, 0.68), 9, 1)
+	ist.content_margin_left = 0
+	ist.content_margin_right = 0
+	ist.content_margin_top = 0
+	ist.content_margin_bottom = 0
+	ist.shadow_size = 0
+	icon_box.add_theme_stylebox_override("panel", ist)
+	icon_box.custom_minimum_size = Vector2(32, 32)
+	icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var icon_lbl := UITheme.label(icon_text, 15, Color(minf(1.0, accent.r + 0.25), minf(1.0, accent.g + 0.25), minf(1.0, accent.b + 0.25), 0.98))
+	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	icon_box.add_child(icon_lbl)
+	head.add_child(icon_box)
+	var l := UITheme.label(title_text, 21, Color(0.93, 0.97, 1.0, 0.98))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(l)
 	v.add_child(head)
 	var sep := ColorRect.new()
-	sep.color = Color(accent.r, accent.g, accent.b, 0.22)
+	sep.color = Color(accent.r, accent.g, accent.b, 0.24)
 	sep.custom_minimum_size = Vector2(0, 1)
 	sep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(sep)
 	_section_box = v
 
+func _make_row_style() -> StyleBoxFlat:
+	var st := UITheme.style(Color(0.026, 0.040, 0.102, 0.50), Color(_section_accent.r, _section_accent.g, _section_accent.b, 0.14), 10, 1)
+	st.content_margin_left = 12
+	st.content_margin_right = 12
+	st.content_margin_top = 3
+	st.content_margin_bottom = 3
+	st.shadow_size = 0
+	return st
+
 func _make_row(label_ru: String, label_en: String, control: Control, expand_control := true) -> void:
+	var row_panel := PanelContainer.new()
+	row_panel.add_theme_stylebox_override("panel", _make_row_style())
+	_section_box.add_child(row_panel)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.custom_minimum_size = Vector2(0, 42)
-	var lbl := UITheme.label(GameState.txt(label_ru, label_en), 17, Color(0.80, 0.88, 1.0, 0.94))
-	lbl.custom_minimum_size = Vector2(280, 30)
+	row.add_theme_constant_override("separation", 14)
+	row.custom_minimum_size = Vector2(0, 36)
+	row_panel.add_child(row)
+	var lbl := UITheme.label(GameState.txt(label_ru, label_en), 16, Color(0.82, 0.89, 1.0, 0.95))
+	lbl.custom_minimum_size = Vector2(250, 28)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.clip_text = true
 	row.add_child(lbl)
 	if expand_control:
 		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -191,7 +220,6 @@ func _make_row(label_ru: String, label_en: String, control: Control, expand_cont
 		control.size_flags_horizontal = Control.SIZE_SHRINK_END
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(control)
-	_section_box.add_child(row)
 
 func _add_slider(label_ru: String, label_en: String, key: String, min_v: float, max_v: float, step: float, percent := true) -> void:
 	var box := HBoxContainer.new()

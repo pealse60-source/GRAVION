@@ -1,21 +1,29 @@
 class_name NeonCard
 extends Button
-## Glass level/selection card with tag chip, title, status lines and hover glow.
+## Glass level/selection card: world accent, status badge, completion stars,
+## lock icon + muted pattern for closed levels, current/next highlight and
+## smooth hover/press feedback. Pure procedural drawing, redraws only on
+## hover/press/focus or while a highlighted card pulses.
 
 var tag := ""
 var title := ""
 var lines: Array = []
+var status_text := ""
 var accent := Color("#7b5cff")
 var accent2 := Color("#39d5ff")
 var completed := false
 var boss := false
 var locked := false
+var current := false
+var next_level := false
+var stars := -1
 var _hover := 0.0
 var _hovered := false
 var _held := false
 var _t := 0.0
 var _anim_timer: Timer = null
 var _tag_sb: StyleBoxFlat = null
+var _status_sb: StyleBoxFlat = null
 
 func _ready() -> void:
 	text = ""
@@ -64,21 +72,28 @@ func _on_down() -> void:
 	_held = true
 	if not disabled:
 		Audio.play_sfx("sfx_ui_press", 1.0)
+	_start_anim()
 	queue_redraw()
 
 func _on_up() -> void:
 	_held = false
+	_start_anim()
 	queue_redraw()
 
 func _on_focus() -> void:
 	_start_anim()
 	queue_redraw()
 
+func _pulse_on() -> bool:
+	return (boss or current or next_level) and not disabled and GameState.fx_ambient_enabled()
+
 func _want_anim() -> bool:
 	var target := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
 	if absf(_hover - target) > 0.0004:
 		return true
-	return boss and not disabled and GameState.fx_ambient_enabled()
+	if _held and not disabled:
+		return true
+	return _pulse_on()
 
 func _start_anim() -> void:
 	if _anim_timer != null and _want_anim() and _anim_timer.is_stopped():
@@ -93,7 +108,7 @@ func _on_anim_tick() -> void:
 	var target := 1.0 if active else 0.0
 	var prev := _hover
 	_hover = move_toward(_hover, target, dt * 9.0)
-	var pulse_on := boss and not disabled and GameState.fx_ambient_enabled()
+	var pulse_on := _pulse_on()
 	if absf(_hover - prev) > 0.0004 or (pulse_on and absf(_hover - target) <= 0.0004):
 		queue_redraw()
 	if not _want_anim():
@@ -123,6 +138,47 @@ func _fit(txt: String, fs: int, max_w: float) -> int:
 		return maxi(9, int(float(fs) * max_w / est))
 	return fs
 
+func _draw_star(c: Vector2, r: float, col: Color, filled: bool) -> void:
+	var pts := PackedVector2Array()
+	for i in range(10):
+		var ang := -PI * 0.5 + TAU * float(i) / 10.0
+		var rad := r if i % 2 == 0 else r * 0.44
+		pts.append(c + Vector2(cos(ang), sin(ang)) * rad)
+	if filled:
+		draw_colored_polygon(pts, col)
+		draw_line(c + Vector2(-r * 0.30, -r * 0.25), c + Vector2(0.0, -r * 0.70), Color(1, 1, 1, 0.42), 1.0, false)
+	else:
+		var outline := PackedVector2Array(pts)
+		outline.append(pts[0])
+		draw_polyline(outline, Color(col.r, col.g, col.b, 0.42), 1.2, false)
+
+func _draw_check(c: Vector2, r: float, col: Color) -> void:
+	draw_circle(c, r, Color(col.r, col.g, col.b, 0.18))
+	draw_arc(c, r * 0.86, 0.0, TAU, 20, Color(col.r, col.g, col.b, 0.82), 1.5, false)
+	draw_polyline(PackedVector2Array([
+		c + Vector2(-r * 0.40, r * 0.02), c + Vector2(-r * 0.08, r * 0.34), c + Vector2(r * 0.44, -r * 0.32)
+	]), Color(0.88, 0.99, 1.0, 0.96), 2.0, false)
+
+func _draw_lock(c: Vector2, r: float, col: Color) -> void:
+	draw_circle(c, r, Color(col.r, col.g, col.b, 0.14))
+	draw_arc(c + Vector2(0.0, -r * 0.14), r * 0.42, PI, TAU, 12, col, 1.8, false)
+	draw_rect(Rect2(c + Vector2(-r * 0.55, -r * 0.10), Vector2(r * 1.10, r * 0.82)), col, true)
+	draw_circle(c + Vector2(0.0, r * 0.26), r * 0.14, Color(0.04, 0.05, 0.12, 0.92))
+	draw_line(c + Vector2(0.0, r * 0.26), c + Vector2(0.0, r * 0.50), Color(0.04, 0.05, 0.12, 0.92), 1.6, false)
+
+func _draw_locked_pattern(r: Rect2, col: Color) -> void:
+	if r.size.x < 20.0 or r.size.y < 14.0:
+		return
+	# muted diagonal hazard stripes in the lower half of locked cards
+	var y0 := r.position.y + r.size.y * 0.62
+	var x := r.position.x + 4.0
+	while x < r.end.x - 8.0:
+		var p1 := Vector2(x, minf(r.end.y - 2.0, y0 + 9.0))
+		var p2 := Vector2(minf(r.end.x - 2.0, x + 9.0), y0)
+		draw_line(p1, p2, col, 1.6, false)
+		x += 15.0
+	draw_line(Vector2(r.position.x + 4.0, y0 - 4.0), Vector2(r.end.x - 4.0, y0 - 4.0), Color(col.r, col.g, col.b, col.a * 0.7), 1.0, false)
+
 func _draw() -> void:
 	var w := size.x
 	var h := size.y
@@ -130,122 +186,220 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	var hv := _hover if not disabled else 0.0
-	var press_off := 1.5 if _held and not disabled else 0.0
-	var pulse := 0.5 + 0.5 * sin(_t * 2.4)
+	var lift := -2.0 * hv
+	if _held and not disabled:
+		lift += 2.4
+	# neon pulse only while a highlighted card is animating
+	var pulse := 0.5 + 0.5 * sin(_t * 2.6)
+	var hilite := current or next_level
 	var rad := 14.0
-	var box := Rect2(0.0, press_off, w, h)
+	var box := Rect2(0.0, lift, w, h)
 	var edge_col := accent2
-	if boss:
-		edge_col = Color("#c08cff")
+	if locked:
+		edge_col = Color(0.44, 0.53, 0.76)
+	elif next_level:
+		edge_col = accent2.lerp(Color("#ffe066"), 0.42)
+	elif current:
+		edge_col = accent2.lerp(Color(1.0, 1.0, 1.0), 0.22)
+	elif boss:
+		edge_col = Color("#ffd166")
 	elif completed:
-		edge_col = Color("#6fe8ff")
-	# outer hover glow
-	if hv > 0.02 or completed or boss:
-		var gcol := edge_col if (completed or boss) else accent2
-		var ga := 0.05 + 0.08 * hv + (0.03 * pulse if boss else 0.0)
-		for gi in range(2, -1, -1):
-			var grow := 2.0 + float(gi) * 3.0
-			draw_colored_polygon(_round_pts(Rect2(box.position - Vector2(grow, grow), box.size + Vector2(grow, grow) * 2.0), rad + grow), Color(gcol.r, gcol.g, gcol.b, ga * (0.42 - float(gi) * 0.10)))
-	var fill := Color(0.045, 0.070, 0.185, 0.72)
+		edge_col = accent2
+	else:
+		edge_col = accent
+
+	# outer glow halo (hover / completed / boss / current / next)
+	if hv > 0.02 or completed or boss or hilite:
+		var ga := 0.04 + 0.07 * hv
+		if completed:
+			ga += 0.025
+		if boss:
+			ga += 0.025 * (0.6 + 0.4 * pulse)
+		if hilite:
+			ga += 0.06 + 0.05 * pulse
+		for gi in range(3, -1, -1):
+			var grow := 1.5 + float(gi) * 2.6
+			draw_colored_polygon(_round_pts(Rect2(box.position - Vector2(grow, grow), box.size + Vector2(grow, grow) * 2.0), rad + grow), Color(edge_col.r, edge_col.g, edge_col.b, ga * (0.34 - float(gi) * 0.07)))
+
+	# card body
+	var fill := Color(0.040, 0.062, 0.155, 0.84)
 	if completed:
-		fill = Color(0.060, 0.105, 0.255, 0.80)
+		fill = Color(0.052, 0.095, 0.235, 0.88)
 	if locked:
-		fill = Color(0.035, 0.050, 0.125, 0.50)
+		fill = Color(0.028, 0.040, 0.105, 0.66)
 	if not disabled:
-		fill = fill.lerp(Color(0.10, 0.16, 0.40, 0.88), hv * 0.75)
+		fill = fill.lerp(Color(0.10, 0.16, 0.40, 0.92), hv * 0.72)
 	draw_colored_polygon(_round_pts(box, rad), fill)
-	# top sheen
-	draw_colored_polygon(_round_pts(Rect2(box.position + Vector2(3.0, 2.0), Vector2(w - 6.0, h * 0.42)), rad - 2.0), Color(0.62, 0.82, 1.0, 0.045 + 0.04 * hv))
-	# border
-	var border := Color(accent.r, accent.g, accent.b, 0.30)
-	if completed:
-		border = Color(accent2.r, accent2.g, accent2.b, 0.55)
-	if boss:
-		border = Color(0.78, 0.55, 1.0, 0.62)
+	# world accent tint: top band + bottom wash
+	draw_colored_polygon(_round_pts(Rect2(box.position + Vector2(2.0, 2.0), Vector2(w - 4.0, h * 0.44)), rad - 2.0), Color(edge_col.r, edge_col.g, edge_col.b, 0.045 + 0.035 * hv + (0.025 * pulse if hilite else 0.0)))
+	draw_colored_polygon(_round_pts(Rect2(box.position + Vector2(2.0, h * 0.70), Vector2(w - 4.0, h * 0.30 - 2.0)), rad - 2.0), Color(accent.r, accent.g, accent.b, 0.07 if not locked else 0.03))
+	# top glass sheen
+	draw_polyline(PackedVector2Array([
+		box.position + Vector2(rad, 2.0), box.position + Vector2(w - rad, 2.0)
+	]), Color(1, 1, 1, 0.18 + 0.10 * hv), 1.6, false)
+
 	if locked:
-		border = Color(0.36, 0.46, 0.72, 0.18)
-	border = border.lerp(Color(edge_col.r, edge_col.g, edge_col.b, 0.90), hv * 0.85)
+		_draw_locked_pattern(Rect2(box.position + Vector2(8.0, 8.0), box.size - Vector2(16.0, 16.0)), Color(edge_col.r, edge_col.g, edge_col.b, 0.12))
+
+	# border (double line for current/next highlight)
+	var border := Color(edge_col.r, edge_col.g, edge_col.b, 0.34 if not locked else 0.22)
+	if completed:
+		border = Color(accent2.r, accent2.g, accent2.b, 0.62)
+	if boss and not locked:
+		border = Color(1.0, 0.82, 0.42, 0.64)
+	if hilite:
+		border = Color(edge_col.r, edge_col.g, edge_col.b, 0.82 + 0.16 * pulse)
+	border = border.lerp(Color(edge_col.r, edge_col.g, edge_col.b, 0.96), hv * 0.85)
 	var outline := _round_pts(box, rad)
 	outline.append(outline[0])
-	draw_polyline(outline, border, 1.4, false)
-	# left accent vertical line
-	if not locked:
-		var bar_h := h * lerpf(0.36, 0.64, hv)
-		draw_line(Vector2(box.position.x + 7.0, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 7.0, box.position.y + (h + bar_h) * 0.5), Color(edge_col.r, edge_col.g, edge_col.b, 0.42 + 0.50 * hv), 2.4, false)
+	draw_polyline(outline, border, 1.8 if hilite else 1.4, false)
+	if hilite:
+		var outline2 := _round_pts(Rect2(box.position + Vector2(4.0, 4.0), box.size - Vector2(8.0, 8.0)), rad - 3.0)
+		outline2.append(outline2[0])
+		draw_polyline(outline2, Color(edge_col.r, edge_col.g, edge_col.b, 0.22 + 0.20 * pulse), 1.2, false)
 
-	# tag chip
+	# left accent bar
+	if not locked:
+		var bar_h := h * lerpf(0.30, 0.64, hv)
+		if hilite:
+			bar_h = maxf(bar_h, h * 0.54)
+		draw_line(Vector2(box.position.x + 6.5, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 6.5, box.position.y + (h + bar_h) * 0.5), Color(edge_col.r, edge_col.g, edge_col.b, 0.46 + 0.48 * hv), 2.6, false)
+
+	# top-left tag chip
 	var tag_fs := 11
 	var tag_w := maxf(30.0, float(tag.length()) * 7.2 + 16.0)
-	var tag_rect := Rect2(box.position.x + 16.0, box.position.y + 11.0, tag_w, 19.0)
-	var tag_sb: StyleBoxFlat = _tag_sb if _tag_sb != null else StyleBoxFlat.new()
-	_tag_sb = tag_sb
-	var tag_shift := violet_shift(tag_rect.position.x)
-	tag_sb.bg_color = Color(tag_shift.r, tag_shift.g, tag_shift.b, 0.20 if not locked else 0.10)
-	tag_sb.border_color = Color(tag_shift.r, tag_shift.g, tag_shift.b, 0.50 if not locked else 0.20)
-	tag_sb.set_border_width_all(1)
-	tag_sb.set_corner_radius_all(6)
-	draw_style_box(tag_sb, tag_rect)
-	var tag_col := Color(0.80, 0.93, 1.0, 0.92) if not locked else Color(0.55, 0.64, 0.82, 0.45)
-	draw_string(font, Vector2(tag_rect.position.x, tag_rect.position.y + 14.0), tag, HORIZONTAL_ALIGNMENT_CENTER, tag_rect.size.x, tag_fs, tag_col)
-	if completed:
-		var cc := Vector2(box.end.x - 20.0, box.position.y + 20.0)
-		draw_circle(cc, 9.0, Color(0.25, 0.85, 0.85, 0.18))
-		draw_arc(cc, 8.0, 0.0, TAU, 20, Color(accent2.r, accent2.g, accent2.b, 0.75), 1.4, false)
-		draw_polyline(PackedVector2Array([cc + Vector2(-3.4, 0.2), cc + Vector2(-0.8, 2.8), cc + Vector2(3.6, -2.6)]), Color(0.85, 0.98, 1.0, 0.95), 1.8, false)
-	elif locked:
-		var lc := Color(0.55, 0.64, 0.85, 0.38)
-		var lc_p := Vector2(box.end.x - 20.0, box.position.y + 21.0)
-		draw_arc(lc_p + Vector2(0.0, -2.0), 4.0, PI, TAU, 10, lc, 1.6, false)
-		draw_rect(Rect2(lc_p + Vector2(-5.5, -2.0), Vector2(11.0, 8.5)), lc, false, 1.6, false)
+	var tag_rect := Rect2(box.position.x + 15.0, box.position.y + 10.0, tag_w, 19.0)
+	if tag != "":
+		var tag_sb: StyleBoxFlat = _tag_sb if _tag_sb != null else StyleBoxFlat.new()
+		_tag_sb = tag_sb
+		var tag_tint := violet_shift(tag_rect.position.x)
+		tag_sb.bg_color = Color(tag_tint.r, tag_tint.g, tag_tint.b, 0.22 if not locked else 0.10)
+		tag_sb.border_color = Color(tag_tint.r, tag_tint.g, tag_tint.b, 0.56 if not locked else 0.22)
+		tag_sb.set_border_width_all(1)
+		tag_sb.set_corner_radius_all(6)
+		draw_style_box(tag_sb, tag_rect)
+		var tag_col := Color(0.86, 0.95, 1.0, 0.96) if not locked else Color(0.58, 0.67, 0.84, 0.50)
+		draw_string(font, Vector2(tag_rect.position.x, tag_rect.position.y + 14.0), tag, HORIZONTAL_ALIGNMENT_CENTER, tag_rect.size.x, tag_fs, tag_col)
+
+	# top-right status badge / centered card state icon
+	var stat := status_text
+	if tag != "":
+		if stat == "":
+			stat = GameState.txt("ПРОЙДЕН" if completed else ("ЗАКРЫТО" if locked else "ОТКРЫТ"), "CLEARED" if completed else ("LOCKED" if locked else "OPEN"))
+		var stat_fs := 10
+		var icon_space := 15.0 if locked else (14.0 if completed else 0.0)
+		var stat_w := float(stat.length()) * float(stat_fs) * 0.60 + 16.0 + icon_space
+		stat_w = minf(stat_w, maxf(48.0, w - tag_rect.size.x - 42.0))
+		var stat_rect := Rect2(box.end.x - stat_w - 11.0, box.position.y + 10.0, stat_w, 19.0)
+		var stat_sb: StyleBoxFlat = _status_sb if _status_sb != null else StyleBoxFlat.new()
+		_status_sb = stat_sb
+		var stat_col := edge_col
+		if completed:
+			stat_col = accent2
+		elif locked:
+			stat_col = Color(0.52, 0.61, 0.82)
+		elif hilite:
+			stat_col = edge_col
+		stat_sb.bg_color = Color(stat_col.r * 0.45, stat_col.g * 0.45, stat_col.b * 0.55, 0.34 if not locked else 0.18)
+		stat_sb.border_color = Color(stat_col.r, stat_col.g, stat_col.b, 0.62 if not locked else 0.30)
+		stat_sb.set_border_width_all(1)
+		stat_sb.set_corner_radius_all(9)
+		draw_style_box(stat_sb, stat_rect)
+		var text_x := stat_rect.position.x
+		var text_w := stat_rect.size.x
+		if locked:
+			_draw_lock(Vector2(stat_rect.position.x + 9.5, stat_rect.position.y + 9.5), 6.0, Color(0.72, 0.80, 0.96, 0.82))
+			text_x += 13.0
+			text_w -= 13.0
+		elif completed:
+			draw_circle(Vector2(stat_rect.position.x + 9.5, stat_rect.position.y + 9.5), 5.4, Color(accent2.r, accent2.g, accent2.b, 0.26))
+			draw_polyline(PackedVector2Array([
+				Vector2(stat_rect.position.x + 7.0, stat_rect.position.y + 9.6), Vector2(stat_rect.position.x + 9.0, stat_rect.position.y + 11.6), Vector2(stat_rect.position.x + 12.4, stat_rect.position.y + 7.4)
+			]), Color(0.88, 0.99, 1.0, 0.96), 1.6, false)
+			text_x += 12.0
+			text_w -= 12.0
+		var stat_txt_col := Color(0.90, 0.98, 1.0, 0.96) if not locked else Color(0.64, 0.72, 0.88, 0.78)
+		if hilite and not completed and not locked:
+			stat_txt_col = Color(1.0, 0.98, 0.92, 0.98)
+		draw_string(font, Vector2(text_x, stat_rect.position.y + 13.6), _clip_text(stat, text_w - 6.0, float(stat_fs)), HORIZONTAL_ALIGNMENT_CENTER, text_w, stat_fs, stat_txt_col)
+	else:
+		# centered cards (secrets / trials): compact state icon at top-right
+		var ic := Vector2(box.end.x - 20.0, box.position.y + 20.0)
+		if locked:
+			_draw_lock(ic, 9.0, Color(0.58, 0.68, 0.88, 0.62))
+		elif completed:
+			_draw_check(ic, 9.5, accent2)
+		else:
+			draw_arc(ic, 7.0, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.55), 1.4, false)
+			draw_circle(ic, 2.6, Color(accent2.r, accent2.g, accent2.b, 0.82))
 
 	# title
 	var inner_l := box.position.x + 16.0 + hv * 2.0
-	var inner_w := box.size.x - 54.0
 	if tag != "":
-		var tfs := _fit(title, 16, maxf(40.0, inner_w))
-		var ty := box.position.y + 50.0
-		draw_string(font, Vector2(inner_l + 1.0, ty + 1.4), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(0.0, 0.0, 0.03, 0.5))
-		draw_string(font, Vector2(inner_l, ty), title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs, Color(0.92, 0.96, 1.0, 0.97) if not locked else Color(0.62, 0.70, 0.86, 0.55))
+		var tfs := _fit(title, 16, maxf(40.0, w - 32.0))
+		var ty := box.position.y + 53.0
+		var title_draw := _clip_text(title, w - 32.0, float(tfs))
+		draw_string(font, Vector2(inner_l + 1.0, ty + 1.4), title_draw, HORIZONTAL_ALIGNMENT_LEFT, w - 32.0, tfs, Color(0.0, 0.0, 0.03, 0.5))
+		draw_string(font, Vector2(inner_l, ty), title_draw, HORIZONTAL_ALIGNMENT_LEFT, w - 32.0, tfs, Color(0.94, 0.97, 1.0, 0.98) if not locked else Color(0.60, 0.69, 0.86, 0.56))
 	else:
-		# centered card (secrets / trials)
-		var tfs2 := _fit(title, 17, maxf(60.0, box.size.x - 30.0))
-		draw_string(font, Vector2(box.position.x + 1.0, box.position.y + h * 0.36 + 1.4), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, tfs2, Color(0.0, 0.0, 0.03, 0.5))
-		draw_string(font, Vector2(box.position.x, box.position.y + h * 0.36), title, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, tfs2, Color(0.92, 0.96, 1.0, 0.97) if not locked else Color(0.62, 0.70, 0.86, 0.55))
+		var tfs2 := _fit(title, 17, maxf(60.0, w - 54.0))
+		var ty2 := box.position.y + h * 0.34
+		var title_draw2 := _clip_text(title, w - 26.0, float(tfs2))
+		draw_string(font, Vector2(box.position.x + 1.0, ty2 + 1.4), title_draw2, HORIZONTAL_ALIGNMENT_CENTER, w, tfs2, Color(0.0, 0.0, 0.03, 0.5))
+		draw_string(font, Vector2(box.position.x, ty2), title_draw2, HORIZONTAL_ALIGNMENT_CENTER, w, tfs2, Color(0.94, 0.97, 1.0, 0.98) if not locked else Color(0.60, 0.69, 0.86, 0.56))
+
+	# completion stars (main cards)
+	var has_star_row := tag != "" and completed and stars >= 0
+	if has_star_row:
+		var count := clampi(stars, 0, 3)
+		var sx0 := box.position.x + 16.0 + hv * 2.0 + 6.0
+		var sy := box.position.y + 69.0
+		for si in range(3):
+			var sc := Color("#ffd166") if si < count else Color(0.60, 0.68, 0.88, 0.55)
+			_draw_star(Vector2(sx0 + float(si) * 15.0, sy), 5.6, sc, si < count)
+
 	# detail lines
 	var line_fs := 12
+	var line_y0 := box.position.y + 78.0
+	if tag != "":
+		line_y0 = box.position.y + (88.0 if has_star_row else 74.0)
+	var line_step := 16.0
 	for i in range(lines.size()):
 		var ln := str(lines[i])
-		var ly := 0.0
-		var lx := inner_l
-		var align := HORIZONTAL_ALIGNMENT_LEFT
-		var lw := -1.0
-		if tag != "":
-			ly = box.position.y + 72.0 + float(i) * 17.0
-		else:
-			lx = box.position.x
-			ly = box.position.y + h * 0.60 + float(i) * 18.0
-			align = HORIZONTAL_ALIGNMENT_CENTER
-			lw = box.size.x
-		var lcol := Color(0.66, 0.78, 0.98, 0.82)
+		var lcol := Color(0.70, 0.81, 0.99, 0.86)
 		if locked:
-			lcol = Color(0.50, 0.59, 0.78, 0.42)
+			lcol = Color(0.50, 0.59, 0.78, 0.46)
+		elif i == 0 and not completed:
+			lcol = Color(accent2.r, accent2.g, accent2.b, 0.86)
 		elif i == lines.size() - 1 and completed:
 			lcol = Color(accent2.r, accent2.g, accent2.b, 0.90)
-		elif i == 0 and tag == "":
-			lcol = Color(0.78, 0.88, 1.0, 0.86)
-		var lfs := _fit(ln, line_fs, maxf(40.0, box.size.x - 30.0)) if tag == "" else line_fs
-		if lw > 0.0:
-			draw_string(font, Vector2(lx, ly), ln, align, lw, lfs, lcol)
+		if tag != "":
+			draw_string(font, Vector2(inner_l, line_y0 + float(i) * line_step), _clip_text(ln, w - 34.0, float(line_fs)), HORIZONTAL_ALIGNMENT_LEFT, w - 34.0, _fit(ln, line_fs, maxf(40.0, w - 32.0)), lcol)
 		else:
-			draw_string(font, Vector2(lx, ly), ln, align, -1, lfs, lcol)
-	# bottom hover line
-	if hv > 0.02 and not disabled:
+			var ly := box.position.y + h * 0.56 + float(i) * 17.0
+			draw_string(font, Vector2(box.position.x, ly), _clip_text(ln, w - 26.0, float(line_fs)), HORIZONTAL_ALIGNMENT_CENTER, w, _fit(ln, line_fs, maxf(40.0, w - 26.0)), lcol)
+
+	# bottom hover/pulse line
+	if not locked and (hv > 0.02 or hilite):
 		var ly2 := box.end.y - 5.0
-		draw_line(Vector2(box.position.x + 16.0, ly2), Vector2(box.position.x + 16.0 + (box.size.x - 32.0) * hv, ly2), Color(accent2.r, accent2.g, accent2.b, 0.55 * hv), 1.5, false)
+		var lw := (w - 32.0) * maxf(hv, 0.45 + 0.25 * pulse if hilite else hv)
+		var lcol2 := Color(edge_col.r, edge_col.g, edge_col.b, (0.40 + 0.55 * hv) if not hilite else (0.46 + 0.32 * pulse))
+		draw_line(Vector2(box.position.x + 16.0, ly2 + lift * 0.0), Vector2(box.position.x + 16.0 + lw, ly2), lcol2, 1.6, false)
+
+func _clip_text(txt: String, width: float, fs: float) -> String:
+	if txt == "" or width <= 6.0:
+		return ""
+	var char_w := maxf(4.0, fs * 0.56)
+	var max_chars := maxi(1, int(width / char_w))
+	if txt.length() <= max_chars:
+		return txt
+	if max_chars <= 1:
+		return "…"
+	return txt.substr(0, max_chars - 1) + "…"
 
 func violet_shift(_x: float) -> Color:
 	if boss:
-		return Color("#c08cff")
+		return Color("#ffd166")
 	if completed:
 		return accent2
 	return accent

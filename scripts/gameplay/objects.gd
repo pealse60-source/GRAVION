@@ -392,36 +392,53 @@ class Door:
 			draw_line(Vector2(-14, 14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 * a), 2.0, false)
 			for sx_v in [-15.0, 15.0]:
 				var sx: float = float(sx_v)
+				draw_rect(Rect2(sx - 2.0, -14.0, 4.0, 28.0), Color(0.08, 0.10, 0.22, 0.85 * a), true)
 				draw_circle(Vector2(sx, 0), 4.6, Color(0.05, 0.07, 0.18, a))
 				draw_arc(Vector2(sx, 0), 4.2, 0.0, TAU, 14, Color(edge_col.r, edge_col.g, edge_col.b, 0.8 * a), 1.6, false)
+			for i in range(2):
+				var yy2: float = -6.0 + float(i) * 12.0
+				draw_line(Vector2(-12.0, yy2), Vector2(12.0, yy2), Color(hz.r, hz.g, hz.b, 0.16 * a), 3.0, false)
 			return
-		draw_rect(Rect2(-16, -16, 32, 32), Color(0.04, 0.05, 0.14, 0.72), true)
-		if glow_on:
-			draw_rect(Rect2(-14, -15, 28, 30), Color(hz.r, hz.g, hz.b, 0.10 + 0.07 * pulse), true)
-			draw_line(Vector2(0, -16), Vector2(0, 16), Color(hz.r, hz.g, hz.b, 0.20), 9.0, false)
+		# grounded shadow + dark metal barrier frame
+		draw_rect(Rect2(-16.0, -16.0, 32.0, 32.0), Color(0.0, 0.0, 0.0, 0.34), true)
+		draw_rect(Rect2(-16.0, -16.0, 32.0, 32.0), Color(0.075, 0.086, 0.175, 0.98), true)
+		draw_rect(Rect2(-14.0, -14.0, 28.0, 28.0), Color(0.030, 0.038, 0.088, 0.96), true)
+		draw_line(Vector2(-13.0, -15.0), Vector2(13.0, -15.0), Color(0.78, 0.84, 1.0, 0.32), 1.2, false)
+		# warning stripes on the rails
 		for i in range(4):
-			var yy := -11.0 + float(i) * 7.4
-			draw_line(Vector2(-12.5, yy), Vector2(12.5, yy), Color(hz.r, hz.g, hz.b, 0.35 + 0.25 * pulse), 1.8, false)
-			draw_line(Vector2(-10.5, yy + 2.0), Vector2(10.5, yy + 2.0), Color(1, 1, 1, 0.18 + 0.12 * pulse), 1.0, false)
-		draw_rect(Rect2(-16, -16, 32, 32), Color(0.10, 0.12, 0.26), false, 2.4, false)
-		for em_v in [Vector2(-15, -15), Vector2(15, -15), Vector2(-15, 15), Vector2(15, 15)]:
-			var em: Vector2 = em_v
-			draw_rect(Rect2(em - Vector2(4, 4), Vector2(8, 8)), Color(0.11, 0.13, 0.28), true)
-			draw_rect(Rect2(em - Vector2(4, 4), Vector2(8, 8)), Color(edge_col.r, edge_col.g, edge_col.b, 0.85), false, 1.4, false)
-			draw_circle(em, 2.0, Color(hz.r, hz.g, hz.b, 0.9))
-			draw_circle(em, 0.9, Color(1, 1, 1, 0.85))
-		draw_circle(Vector2.ZERO, 6.0, Color(0.05, 0.06, 0.16, 0.9))
-		draw_circle(Vector2.ZERO, 4.0, Color(hz.r, hz.g, hz.b, 0.85))
-		draw_line(Vector2(-2.2, 0), Vector2(2.2, 0), Color(1, 1, 1, 0.9), 1.6, false)
-		draw_line(Vector2(0, -2.2), Vector2(0, 2.2), Color(1, 1, 1, 0.9), 1.6, false)
+			var wx: float = -13.2 + float(i) * 6.8
+			draw_line(Vector2(wx, -13.4), Vector2(wx + 2.4, -10.8), Color(1.0, 0.66, 0.26, 0.74), 1.3, false)
+			draw_line(Vector2(wx, 13.4), Vector2(wx + 2.4, 10.8), Color(1.0, 0.66, 0.26, 0.74), 1.3, false)
+		# corner clamps with bolts
+		for corner_v in [Vector2(-14.0, -14.0), Vector2(14.0, -14.0), Vector2(-14.0, 14.0), Vector2(14.0, 14.0)]:
+			var corner: Vector2 = corner_v
+			draw_rect(Rect2(corner - Vector2(2.8, 2.8), Vector2(5.6, 5.6)), Color(0.16, 0.19, 0.32, 0.99), true)
+			draw_circle(corner, 1.25, Color(0.62, 0.68, 0.84, 0.86))
+		# orange-red energy lattice behind the center emitter
+		if glow_on:
+			draw_rect(Rect2(-12.0, -10.5, 24.0, 21.0), Color(hz.r, hz.g, hz.b, 0.12 + 0.07 * pulse), true)
+			draw_line(Vector2(0.0, -12.0), Vector2(0.0, 12.0), Color(hz.r, hz.g, hz.b, 0.20), 9.0, false)
+		for i in range(4):
+			var yy := -9.6 + float(i) * 6.4
+			draw_line(Vector2(-11.0, yy), Vector2(11.0, yy), Color(hz.r, hz.g, hz.b, 0.46 + 0.30 * pulse), 1.9, false)
+			draw_line(Vector2(-9.0, yy + 1.7), Vector2(9.0, yy + 1.7), Color(1.0, 1.0, 1.0, 0.16 + 0.14 * pulse), 1.0, false)
+		# central emitter lock + cross
+		draw_circle(Vector2.ZERO, 6.6, Color(0.045, 0.055, 0.15, 0.96))
+		draw_arc(Vector2.ZERO, 6.2, 0.0, TAU, 18, Color(edge_col.r, edge_col.g, edge_col.b, 0.86), 1.6, false)
+		if glow_on:
+			draw_circle(Vector2.ZERO, 4.6, Color(hz.r, hz.g, hz.b, 0.22 + 0.10 * pulse))
+		draw_circle(Vector2.ZERO, 3.4, Color(hz.r, hz.g, hz.b, 0.92))
+		draw_line(Vector2(-2.2, 0.0), Vector2(2.2, 0.0), Color(1.0, 1.0, 1.0, 0.94), 1.6, false)
+		draw_line(Vector2(0.0, -2.2), Vector2(0.0, 2.2), Color(1.0, 1.0, 1.0, 0.94), 1.6, false)
 		if channel_requirement > 1:
 			var n: int = mini(channel_requirement, 4)
-			var span := float(n - 1) * 4.4
+			var span := float(n - 1) * 4.8
+			draw_rect(Rect2(-span * 0.5 - 5.0, 9.1, span + 10.0, 5.8), Color(0.025, 0.032, 0.08, 0.86), true)
 			for i in range(n):
-				var px := -span * 0.5 + float(i) * 4.4
+				var px := -span * 0.5 + float(i) * 4.8
 				var filled: bool = i < channel_progress
-				var col := Color(0.34, 0.92, 0.70, 0.95) if filled else Color(accent2.r, accent2.g, accent2.b, 0.30)
-				draw_circle(Vector2(px, 12.2), 1.35, col)
+				var col := Color(0.34, 0.92, 0.70, 0.95) if filled else Color(accent2.r, accent2.g, accent2.b, 0.34)
+				draw_circle(Vector2(px, 12.0), 1.55, col)
 
 	func _draw() -> void:
 		if palette.is_empty():
@@ -662,79 +679,276 @@ class Hazard:
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
-		var hz := UITheme.col(palette, "hazard")
-		var glow_on := GameState.fx_glow_enabled()
+		var hz: Color = UITheme.col(palette, "hazard")
+		var glow_on: bool = GameState.fx_glow_enabled()
 		if kind == "spikes":
-			draw_rect(Rect2(-16, 10, 32, 6), Color(0.08, 0.09, 0.20), true)
-			draw_rect(Rect2(-16, 10, 32, 2), Color(1, 1, 1, 0.12), true)
-			draw_line(Vector2(-15, 12), Vector2(15, 12), Color(hz.r, hz.g, hz.b, 0.85), 1.8, false)
-			draw_colored_polygon(PackedVector2Array([Vector2(-14, 13), Vector2(-8, -8), Vector2(-2, 13)]), Color(0.32, 0.35, 0.50))
-			draw_colored_polygon(PackedVector2Array([Vector2(-4, 13), Vector2(3, -12), Vector2(9, 13)]), Color(0.42, 0.46, 0.62))
-			draw_colored_polygon(PackedVector2Array([Vector2(7, 13), Vector2(14, -7), Vector2(17, 13)]), Color(0.27, 0.30, 0.44))
-			draw_line(Vector2(-8, -8), Vector2(-8, 12), Color(1, 1, 1, 0.40), 1.3, false)
-			draw_line(Vector2(3, -12), Vector2(3, 12), Color(1, 1, 1, 0.45), 1.4, false)
-			draw_line(Vector2(14, -7), Vector2(14, 12), Color(1, 1, 1, 0.32), 1.2, false)
-			draw_line(Vector2(-8, -8), Vector2(-5, -1), Color(hz.r, hz.g, hz.b, 0.9), 1.8, false)
-			draw_line(Vector2(3, -12), Vector2(6, -4), Color(hz.r, hz.g, hz.b, 0.9), 2.0, false)
-			draw_line(Vector2(14, -7), Vector2(16, -2), Color(hz.r, hz.g, hz.b, 0.9), 1.6, false)
+			_draw_spikes(hz, glow_on)
 		elif kind == "laser":
-			var laser_a := 0.55 + 0.25 * sin(_t * 8.0)
-			if glow_on:
-				draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.16), 12.0, false)
-			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.35), 7.0, false)
-			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, laser_a), 2.6, false)
-			draw_line(Vector2(-15, 0), Vector2(15, 0), Color(1, 1, 1, 0.75 * laser_a), 1.0, false)
-			for sx_v in [-16.0, 16.0]:
-				var sx: float = float(sx_v)
-				draw_circle(Vector2(sx, 0), 5.2, Color(0.04, 0.05, 0.14))
-				draw_circle(Vector2(sx, 0), 4.2, Color(0.55, 0.60, 0.80))
-				draw_circle(Vector2(sx, 0), 2.4, Color(hz.r, hz.g, hz.b, 0.9))
-				draw_circle(Vector2(sx, 0), 1.0, Color(1, 1, 1, 0.85))
+			_draw_laser(hz, glow_on)
 		elif kind == "acid":
-			var acid := Color("#7dff5a") if glow_on else hz
-			var aa := 0.65 + 0.25 * sin(_t * 3.6)
-			draw_rect(Rect2(-17, -17, 34, 34), Color(0.05, 0.12, 0.08, 0.82), true)
-			draw_rect(Rect2(-15, -13, 30, 26), Color(acid.r, acid.g, acid.b, 0.18 + 0.08 * aa), true)
-			for i in range(3):
-				var yy := 6.0 + float(i) * 4.0
-				var pts := PackedVector2Array()
-				for j in range(8):
-					var xx := -16.0 + float(j) * 4.4
-					pts.append(Vector2(xx, yy + sin(_t * 3.2 + float(j) * 0.9 + float(i)) * 2.2))
-				draw_polyline(pts, Color(acid.r, acid.g, acid.b, 0.72 - float(i) * 0.16), 1.8, false)
-			for i in range(3):
-				var bx := -9.0 + float(i) * 9.0
-				var by := -8.0 + sin(_t * 2.4 + float(i) * 1.7) * 4.0
-				draw_circle(Vector2(bx, by), 2.2 + 0.5 * sin(_t * 4.0 + float(i)), Color(acid.r, acid.g, acid.b, 0.68 * aa))
-			draw_rect(Rect2(-17, -17, 34, 34), Color(acid.r, acid.g, acid.b, 0.82), false, 2.0, false)
+			_draw_acid(glow_on)
 		elif kind == "swing":
-			var a2 := 0.55 + 0.25 * sin(_t * 7.0)
-			var sw := sin(_t * 3.4) * 0.75
-			draw_rect(Rect2(-17, -17, 34, 34), Color(0.10, 0.05, 0.16, 0.42), true)
-			draw_line(Vector2(0, -16), Vector2(0, -4), Color(0.72, 0.76, 0.92, 0.72), 2.2, false)
-			draw_circle(Vector2(0, -5), 3.0, Color(0.48, 0.52, 0.72))
-			var bl := Vector2(sin(sw), cos(sw))
-			var bp := bl * 8.0
-			if glow_on:
-				draw_line(Vector2(0, -4), bp, Color(hz.r, hz.g, hz.b, 0.28), 7.0, false)
-			draw_line(Vector2(0, -4), bp, Color(0.82, 0.86, 1.0, 0.92), 3.0, false)
-			draw_colored_polygon(PackedVector2Array([bp + bl * 8.0, bp + Vector2(-bl.y, bl.x) * 10.0 - bl * 4.0, bp - Vector2(-bl.y, bl.x) * 10.0 - bl * 4.0]), Color(0.80, 0.84, 0.98, 0.95))
-			draw_line(bp + bl * 8.0, bp, Color(hz.r, hz.g, hz.b, a2), 1.8, false)
-			draw_arc(Vector2(0, -4), 19.0, PI * 0.5 - 0.8, PI * 0.5 + 0.8, 16, Color(hz.r, hz.g, hz.b, 0.22), 1.4, false)
+			_draw_swing(hz, glow_on)
 		else:
-			var field_a := 0.55 + 0.25 * sin(_t * 8.0)
-			draw_rect(Rect2(-16, -11, 32, 22), Color(0.10, 0.05, 0.16, 0.35), true)
+			_draw_field(hz, glow_on)
+
+	func _blade(base_l: Vector2, base_r: Vector2, tip: Vector2, face_a: Color, face_b: Color, neon: Color, pulse: float, glow_on: bool, seq: int) -> void:
+		var ridge := Vector2(lerpf(base_l.x, base_r.x, 0.44), base_l.y)
+		if glow_on:
+			draw_circle(tip.lerp(Vector2(0.0, -4.0), 0.3), 7.0, Color(neon.r, neon.g, neon.b, 0.030 + 0.030 * pulse))
+		draw_colored_polygon(PackedVector2Array([base_l, tip, ridge]), face_a)
+		draw_colored_polygon(PackedVector2Array([ridge, tip, base_r]), face_b)
+		# bevel ridge and dark outline
+		draw_line(tip, ridge, Color(1.0, 1.0, 1.0, 0.46), 1.1, false)
+		draw_polyline(PackedVector2Array([base_l, tip, base_r]), Color(0.012, 0.016, 0.040, 0.88), 1.3, false)
+		# hot neon cutting edge on the outer facet
+		if glow_on:
+			draw_line(tip, base_r, Color(neon.r, neon.g, neon.b, 0.16 + 0.10 * pulse), 4.6, false)
+		draw_line(tip, base_r, Color(neon.r, neon.g, neon.b, 0.90), 1.7, false)
+		draw_line(tip.lerp(base_r, 0.14), tip.lerp(base_r, 0.70), Color(1.0, 0.84, 0.66, 0.76), 1.0, false)
+		# traveling glint along the ridge
+		var glint_t: float = fposmod(_t * 0.72 + float(seq) * 0.29, 1.0)
+		var glint_a: float = clampf(sin(glint_t * PI), 0.0, 1.0) * 0.70
+		if glint_a > 0.02:
+			var gp := base_l.lerp(tip, glint_t)
+			var gp2 := gp.lerp(ridge, 0.55)
+			draw_line(gp, gp + Vector2(0.0, 3.6), Color(1.0, 1.0, 1.0, glint_a), 1.3, false)
+			draw_line(gp2, gp2 + Vector2(1.2, 2.4), Color(1.0, 0.94, 0.80, glint_a * 0.75), 1.0, false)
+
+	func _draw_spikes(hz: Color, glow_on: bool) -> void:
+		var neon: Color = hz.lerp(Color("#ffb347"), 0.45)
+		var pulse: float = 0.55 + 0.45 * sin(_t * 4.4)
+		# grounded shadow + massive dark metal base plate
+		draw_rect(Rect2(-17.0, 7.0, 34.0, 11.0), Color(0.0, 0.0, 0.0, 0.36), true)
+		var base_pts := PackedVector2Array([
+			Vector2(-17.0, 5.0), Vector2(-14.0, 2.0), Vector2(14.0, 2.0), Vector2(17.0, 5.0),
+			Vector2(17.0, 15.0), Vector2(14.0, 18.0), Vector2(-14.0, 18.0), Vector2(-17.0, 15.0)
+		])
+		draw_colored_polygon(base_pts, Color(0.070, 0.082, 0.145, 0.99))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-14.0, 4.0), Vector2(14.0, 4.0), Vector2(16.0, 7.0), Vector2(-16.0, 7.0)
+		]), Color(0.19, 0.21, 0.31, 0.96))
+		draw_rect(Rect2(-13.5, 7.0, 27.0, 8.0), Color(0.035, 0.042, 0.085, 0.96), true)
+		# side clamps / bolts
+		for side_x in [-15.4, 15.4]:
+			var sx: float = float(side_x)
+			draw_rect(Rect2(sx - 2.0, 4.0, 4.0, 12.0), Color(0.20, 0.23, 0.34, 0.98), true)
+			draw_line(Vector2(sx - 1.2, 5.0), Vector2(sx - 1.2, 15.0), Color(0.72, 0.78, 0.92, 0.22), 1.0, false)
+		for bv in [Vector2(-15.0, 6.2), Vector2(-15.0, 13.8), Vector2(15.0, 6.2), Vector2(15.0, 13.8)]:
+			var bp: Vector2 = bv
+			draw_circle(bp, 1.5, Color(0.05, 0.06, 0.12, 0.95))
+			draw_circle(bp, 1.0, Color(0.56, 0.62, 0.78, 0.85))
+			draw_circle(bp + Vector2(-0.3, -0.3), 0.4, Color(1.0, 1.0, 1.0, 0.72))
+		# warning hazard chevrons on the front lip
+		for i in range(4):
+			var wx: float = -11.2 + float(i) * 6.4
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(wx, 13.0), Vector2(wx + 3.0, 13.0), Vector2(wx + 5.0, 17.0), Vector2(wx + 2.0, 17.0)
+			]), Color(1.0, 0.68, 0.26, 0.82))
 			if glow_on:
-				draw_rect(Rect2(-17, -12, 34, 24), Color(hz.r, hz.g, hz.b, 0.10 + 0.05 * field_a), true)
-			for i in range(4):
-				var yy := -10.0 + float(i) * 6.6
-				draw_line(Vector2(-15, yy), Vector2(15, yy), Color(hz.r, hz.g, hz.b, 0.16 + 0.08 * field_a), 1.4, false)
-			draw_rect(Rect2(-16, -11, 32, 22), Color(hz.r, hz.g, hz.b, field_a), false, 2.0, false)
-			draw_line(Vector2(-12, -7), Vector2(10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, false)
-			draw_line(Vector2(12, -7), Vector2(-10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, false)
-			for corner_v in [Vector2(-16, -11), Vector2(16, -11), Vector2(-16, 11), Vector2(16, 11)]:
-				var corner: Vector2 = corner_v
-				draw_circle(corner, 1.6, Color(1, 1, 1, 0.55))
+				draw_line(Vector2(wx + 1.0, 15.0), Vector2(wx + 2.4, 15.0), Color(neon.r, neon.g, neon.b, 0.28 + 0.14 * pulse), 2.0, false)
+		# glowing base rail under the blades
+		if glow_on:
+			draw_line(Vector2(-13.0, 10.8), Vector2(13.0, 10.8), Color(neon.r, neon.g, neon.b, 0.18 + 0.10 * pulse), 5.0, false)
+		draw_line(Vector2(-13.0, 10.8), Vector2(13.0, 10.8), Color(neon.r, neon.g, neon.b, 0.86), 1.8, false)
+		draw_line(Vector2(-16.0, 4.0), Vector2(-10.0, 4.0), Color(0.92, 0.96, 1.0, 0.34), 1.1, false)
+		draw_line(Vector2(10.0, 4.0), Vector2(16.0, 4.0), Color(0.92, 0.96, 1.0, 0.26), 1.1, false)
+		# blades: side pair, then the tall center blade on top
+		_blade(Vector2(-12.5, 10.0), Vector2(-5.0, 10.0), Vector2(-10.2, -6.2), Color(0.33, 0.37, 0.50, 0.99), Color(0.15, 0.17, 0.26, 0.99), neon, pulse, glow_on, 0)
+		_blade(Vector2(5.0, 10.0), Vector2(12.5, 10.0), Vector2(10.2, -6.2), Color(0.40, 0.44, 0.58, 0.99), Color(0.16, 0.18, 0.29, 0.99), neon, pulse, glow_on, 1)
+		_blade(Vector2(-6.2, 11.0), Vector2(6.2, 11.0), Vector2(1.2, -14.8), Color(0.49, 0.53, 0.68, 1.0), Color(0.20, 0.23, 0.35, 1.0), neon, pulse, glow_on, 2)
+		# blade sockets on the base
+		for sx2 in [-8.8, 9.0, 0.2]:
+			var sv: Vector2 = Vector2(float(sx2), 11.3)
+			draw_rect(Rect2(sv.x - 3.4, sv.y - 1.6, 6.8, 3.2), Color(0.045, 0.052, 0.10, 0.95), true)
+			draw_rect(Rect2(sv.x - 2.6, sv.y - 1.2, 5.2, 1.2), Color(0.58, 0.64, 0.80, 0.45), true)
+		# sparks and hot tip glints
+		for i in range(4):
+			var ph: float = fposmod(_t * (1.35 + float(i) * 0.19) + float(i) * 0.31, 1.0)
+			var spx: float = -8.0 + float(i) * 5.6 + sin(_t * 5.0 + float(i) * 1.7) * 2.6
+			var spy: float = -5.0 - ph * 10.0
+			var sa: float = (1.0 - ph) * 0.82
+			if glow_on:
+				draw_circle(Vector2(spx, spy), 1.35, Color(1.0, 0.70, 0.30, sa * 0.45))
+			draw_circle(Vector2(spx, spy), 0.85, Color(1.0, 0.90, 0.62, sa))
+		if glow_on:
+			var tip_glow: float = 0.35 + 0.25 * pulse
+			draw_circle(Vector2(1.2, -14.8), 2.6, Color(neon.r, neon.g, neon.b, tip_glow * 0.32))
+			draw_circle(Vector2(1.2, -14.8), 1.1, Color(1.0, 0.95, 0.86, tip_glow))
+
+	func _draw_laser(hz: Color, glow_on: bool) -> void:
+		var neon: Color = hz.lerp(Color("#ffb347"), 0.32)
+		var pulse: float = 0.55 + 0.45 * sin(_t * 8.0)
+		# housing shadow and metal rail
+		draw_rect(Rect2(-17.0, -7.5, 34.0, 15.0), Color(0.0, 0.0, 0.0, 0.35), true)
+		draw_rect(Rect2(-17.0, -7.5, 34.0, 15.0), Color(0.045, 0.052, 0.115, 0.95), true)
+		draw_rect(Rect2(-15.0, -9.0, 30.0, 2.0), Color(0.16, 0.18, 0.28, 0.90), true)
+		draw_rect(Rect2(-15.0, 7.0, 30.0, 2.0), Color(0.02, 0.024, 0.055, 0.94), true)
+		# caution ticks along housing
+		for i in range(5):
+			var tx: float = -12.0 + float(i) * 6.0
+			draw_line(Vector2(tx, -9.0), Vector2(tx + 2.6, -7.2), Color(1.0, 0.66, 0.26, 0.70), 1.0, false)
+		# emitter pods
+		for ex_v in [-15.0, 15.0]:
+			var ex: float = float(ex_v)
+			draw_rect(Rect2(ex - 3.6, -9.5, 7.2, 19.0), Color(0.12, 0.14, 0.23, 0.99), true)
+			draw_rect(Rect2(ex - 2.2, -7.4, 4.4, 14.8), Color(0.28, 0.31, 0.45, 0.95), true)
+			draw_line(Vector2(ex - 3.0, -8.0), Vector2(ex + 3.0, -8.0), Color(0.92, 0.96, 1.0, 0.30), 1.0, false)
+			draw_circle(Vector2(ex, 0.0), 3.1, Color(0.04, 0.05, 0.11, 1.0))
+			draw_circle(Vector2(ex, 0.0), 2.0, Color(neon.r, neon.g, neon.b, 0.88))
+			draw_circle(Vector2(ex, 0.0), 0.9, Color(1.0, 1.0, 1.0, 0.95))
+			for by in [-7.8, 7.8]:
+				draw_circle(Vector2(ex, float(by)), 1.0, Color(0.60, 0.66, 0.82, 0.75))
+		# neon beam layers
+		if glow_on:
+			draw_line(Vector2(-13.0, 0.0), Vector2(13.0, 0.0), Color(neon.r, neon.g, neon.b, 0.14 + 0.06 * pulse), 14.0, false)
+			draw_line(Vector2(-13.0, 0.0), Vector2(13.0, 0.0), Color(neon.r, neon.g, neon.b, 0.22 + 0.08 * pulse), 7.0, false)
+		draw_line(Vector2(-13.0, 0.0), Vector2(13.0, 0.0), Color(neon.r, neon.g, neon.b, 0.42), 4.2, false)
+		draw_line(Vector2(-13.0, 0.0), Vector2(13.0, 0.0), Color(neon.r, neon.g, neon.b, 0.70 + 0.28 * pulse), 2.6, false)
+		draw_line(Vector2(-12.5, 0.0), Vector2(12.5, 0.0), Color(1.0, 0.96, 0.90, 0.82), 1.0, false)
+		# traveling energy pulses and tick marks
+		var px: float = fposmod(_t * 34.0, 24.0) - 12.0
+		if glow_on:
+			draw_circle(Vector2(px, 0.0), 3.0, Color(neon.r, neon.g, neon.b, 0.40))
+		draw_circle(Vector2(px, 0.0), 1.4, Color(1.0, 0.98, 0.92, 0.92))
+		for dx in [-6.0, 0.0, 6.0]:
+			var cxp: float = float(dx)
+			draw_line(Vector2(cxp - 1.4, -3.4), Vector2(cxp + 1.4, 0.0), Color(1.0, 0.88, 0.66, 0.55), 1.0, false)
+			draw_line(Vector2(cxp + 1.4, 0.0), Vector2(cxp - 1.4, 3.4), Color(1.0, 0.88, 0.66, 0.55), 1.0, false)
+
+	func _draw_field(hz: Color, glow_on: bool) -> void:
+		var neon: Color = hz.lerp(Color("#ff7a59"), 0.35)
+		var pulse: float = 0.60 + 0.40 * sin(_t * 5.2)
+		# dark metal frame and glass energy core
+		draw_rect(Rect2(-16.0, -16.0, 32.0, 32.0), Color(0.0, 0.0, 0.0, 0.32), true)
+		draw_rect(Rect2(-17.0, -17.0, 34.0, 34.0), Color(0.072, 0.082, 0.16, 0.99), true)
+		draw_rect(Rect2(-15.0, -15.0, 30.0, 30.0), Color(0.020, 0.025, 0.065, 0.97), true)
+		draw_rect(Rect2(-13.5, -13.5, 27.0, 11.0), Color(0.22, 0.26, 0.44, 0.10), true)
+		if glow_on:
+			draw_rect(Rect2(-14.0, -14.0, 28.0, 28.0), Color(neon.r, neon.g, neon.b, 0.10 + 0.06 * pulse), true)
+			draw_circle(Vector2.ZERO, 15.0, Color(neon.r, neon.g, neon.b, 0.06 + 0.04 * pulse))
+		# scrolling energy lattice
+		for i in range(4):
+			var yy: float = -10.0 + float(i) * 6.6
+			draw_line(Vector2(-11.0, yy), Vector2(11.0, yy), Color(neon.r, neon.g, neon.b, 0.22 + 0.16 * pulse), 1.3, false)
+			draw_line(Vector2(-9.0, yy + 1.9), Vector2(9.0, yy + 1.9), Color(1.0, 1.0, 1.0, 0.08 + 0.07 * pulse), 1.0, false)
+		draw_line(Vector2(-10.0, -10.0), Vector2(10.0, 10.0), Color(neon.r, neon.g, neon.b, 0.52), 1.6, false)
+		draw_line(Vector2(10.0, -10.0), Vector2(-10.0, 10.0), Color(neon.r, neon.g, neon.b, 0.52), 1.6, false)
+		var sx: float = fposmod(_t * 16.0, 24.0) - 12.0
+		if glow_on:
+			draw_line(Vector2(sx, -12.5), Vector2(sx, 12.5), Color(neon.r, neon.g, neon.b, 0.18), 4.4, false)
+		draw_line(Vector2(sx, -12.5), Vector2(sx, 12.5), Color(1.0, 0.86, 0.70, 0.42), 1.1, false)
+		# frame border + corner clamps
+		draw_rect(Rect2(-17.0, -17.0, 34.0, 34.0), Color(0.36, 0.41, 0.58, 0.82), false, 1.8, false)
+		draw_line(Vector2(-15.0, -17.0), Vector2(15.0, -17.0), Color(0.72, 0.78, 0.94, 0.24), 1.2, false)
+		for corner_v in [Vector2(-14.5, -14.5), Vector2(14.5, -14.5), Vector2(-14.5, 14.5), Vector2(14.5, 14.5)]:
+			var corner: Vector2 = corner_v
+			draw_rect(Rect2(corner - Vector2(2.6, 2.6), Vector2(5.2, 5.2)), Color(0.20, 0.23, 0.36, 0.99), true)
+			draw_circle(corner, 1.5, Color(neon.r, neon.g, neon.b, 0.88))
+			draw_circle(corner + Vector2(-0.3, -0.3), 0.55, Color(1.0, 1.0, 1.0, 0.85))
+		# central warning diamond
+		var dc := Vector2(0.0, 0.0)
+		if glow_on:
+			draw_circle(dc, 9.2, Color(neon.r, neon.g, neon.b, 0.10 + 0.06 * pulse))
+		var diamond := PackedVector2Array([
+			dc + Vector2(0.0, -7.0), dc + Vector2(7.0, 0.0), dc + Vector2(0.0, 7.0), dc + Vector2(-7.0, 0.0)
+		])
+		draw_colored_polygon(diamond, Color(0.055, 0.058, 0.115, 0.92))
+		var outline := PackedVector2Array(diamond)
+		outline.append(diamond[0])
+		draw_polyline(outline, Color(neon.r, neon.g, neon.b, 0.88), 1.6, false)
+		draw_line(dc + Vector2(0.0, -3.2), dc + Vector2(0.0, 1.0), Color(1.0, 0.86, 0.62, 0.96), 1.6, false)
+		draw_circle(dc + Vector2(0.0, 3.4), 1.0, Color(1.0, 0.86, 0.62, 0.96))
+
+	func _draw_acid(glow_on: bool) -> void:
+		var acid: Color = Color("#8dff5a") if glow_on else Color("#5fc74a")
+		var pulse: float = 0.65 + 0.35 * sin(_t * 3.8)
+		# metal containment tray
+		draw_rect(Rect2(-17.0, -17.0, 34.0, 34.0), Color(0.0, 0.0, 0.0, 0.30), true)
+		draw_rect(Rect2(-17.0, -17.0, 34.0, 34.0), Color(0.065, 0.078, 0.125, 0.99), true)
+		draw_rect(Rect2(-15.0, -15.0, 30.0, 30.0), Color(0.035, 0.085, 0.062, 0.95), true)
+		draw_rect(Rect2(-15.0, -15.0, 30.0, 2.2), Color(0.20, 0.23, 0.33, 0.92), true)
+		draw_rect(Rect2(-15.0, 12.8, 30.0, 2.2), Color(0.035, 0.045, 0.085, 0.95), true)
+		if glow_on:
+			draw_rect(Rect2(-14.0, -13.0, 28.0, 26.0), Color(acid.r, acid.g, acid.b, 0.14 + 0.08 * pulse), true)
+		# acid liquid and moving waves
+		draw_rect(Rect2(-13.0, -11.0, 26.0, 22.0), Color(acid.r * 0.35, acid.g * 0.45, acid.b * 0.32, 0.68), true)
+		for i in range(3):
+			var yy: float = 5.0 + float(i) * 4.0
+			var pts := PackedVector2Array()
+			for j in range(8):
+				var xx: float = -12.0 + float(j) * 3.45
+				pts.append(Vector2(xx, yy + sin(_t * 3.2 + float(j) * 0.9 + float(i)) * 1.9))
+			draw_polyline(pts, Color(acid.r, acid.g, acid.b, 0.78 - float(i) * 0.16), 1.7, false)
+		# bubbles and toxic glow
+		for i in range(4):
+			var bx: float = -9.0 + float(i) * 6.0
+			var by: float = -8.0 + sin(_t * 2.4 + float(i) * 1.6) * 4.2
+			var br: float = 1.8 + 0.5 * sin(_t * 4.0 + float(i))
+			draw_circle(Vector2(bx, by), br, Color(acid.r, acid.g, acid.b, 0.72 * pulse))
+			draw_circle(Vector2(bx - 0.5, by - 0.5), br * 0.35, Color(1.0, 1.0, 0.86, 0.55))
+		# neon acid rim + corner bolts + tiny hazard tape
+		draw_rect(Rect2(-15.0, -15.0, 30.0, 30.0), Color(acid.r, acid.g, acid.b, 0.80), false, 1.8, false)
+		if glow_on:
+			draw_rect(Rect2(-14.0, -14.0, 28.0, 28.0), Color(acid.r, acid.g, acid.b, 0.10 + 0.06 * pulse), false, 3.0, false)
+		for corner_v in [Vector2(-15.0, -15.0), Vector2(15.0, -15.0), Vector2(-15.0, 15.0), Vector2(15.0, 15.0)]:
+			var corner: Vector2 = corner_v
+			draw_circle(corner, 2.1, Color(0.14, 0.16, 0.25, 1.0))
+			draw_circle(corner, 1.1, Color(0.66, 0.72, 0.86, 0.82))
+		for i in range(3):
+			var tx: float = -8.0 + float(i) * 8.0
+			draw_line(Vector2(tx, 13.6), Vector2(tx + 3.4, 15.4), Color(1.0, 0.70, 0.26, 0.80), 1.4, false)
+
+	func _draw_swing(hz: Color, glow_on: bool) -> void:
+		var neon: Color = hz.lerp(Color("#ffb347"), 0.35)
+		var pulse: float = 0.55 + 0.45 * sin(_t * 7.0)
+		var sw: float = sin(_t * 3.4) * 0.75
+		var bl := Vector2(sin(sw), cos(sw))
+		var pivot := Vector2(0.0, -12.0)
+		var arm_end := pivot + bl * 12.5
+		var blade_c := arm_end
+		# ceiling mount plate
+		draw_rect(Rect2(-16.0, -17.0, 32.0, 34.0), Color(0.10, 0.05, 0.16, 0.18), true)
+		draw_rect(Rect2(-10.0, -17.0, 20.0, 6.0), Color(0.15, 0.17, 0.27, 0.98), true)
+		draw_rect(Rect2(-8.0, -15.8, 16.0, 1.4), Color(0.78, 0.84, 0.96, 0.28), true)
+		for bx in [-7.0, 7.0]:
+			draw_circle(Vector2(float(bx), -14.0), 1.3, Color(0.62, 0.68, 0.84, 0.82))
+		# motion telegraph arc
+		draw_arc(pivot, 18.0, PI * 0.5 - 0.82, PI * 0.5 + 0.82, 18, Color(neon.r, neon.g, neon.b, 0.20), 1.4, false)
+		# chain rod
+		draw_line(pivot, arm_end, Color(0.025, 0.030, 0.07, 0.95), 4.4, false)
+		draw_line(pivot, arm_end, Color(0.52, 0.57, 0.72, 0.86), 2.2, false)
+		draw_line(pivot + Vector2(0.0, 1.5), arm_end + Vector2(0.0, 1.5), Color(0.80, 0.86, 1.0, 0.30), 1.1, false)
+		draw_circle(pivot, 3.4, Color(0.08, 0.10, 0.19, 1.0))
+		draw_circle(pivot, 2.0, Color(0.55, 0.60, 0.78, 0.92))
+		draw_circle(pivot, 0.8, Color(neon.r, neon.g, neon.b, 0.90))
+		# rotating saw blade
+		var rot: float = _t * 5.6
+		var teeth := 10
+		var saw := PackedVector2Array()
+		for i in range(teeth * 2):
+			var ang: float = rot + TAU * float(i) / float(teeth * 2)
+			var rad: float = 8.7 if i % 2 == 0 else 6.4
+			saw.append(blade_c + Vector2(cos(ang), sin(ang)) * rad)
+		if glow_on:
+			draw_circle(blade_c, 11.5, Color(neon.r, neon.g, neon.b, 0.09 + 0.05 * pulse))
+		draw_colored_polygon(saw, Color(0.24, 0.27, 0.39, 0.98))
+		var saw_outline := PackedVector2Array(saw)
+		saw_outline.append(saw[0])
+		draw_polyline(saw_outline, Color(neon.r, neon.g, neon.b, 0.88), 1.5, false)
+		draw_arc(blade_c, 5.1, 0.0, TAU, 20, Color(0.70, 0.76, 0.92, 0.68), 1.8, false)
+		draw_arc(blade_c, 3.4, 0.0, TAU, 16, Color(neon.r, neon.g, neon.b, 0.75), 1.3, false)
+		draw_circle(blade_c, 2.4, Color(0.06, 0.08, 0.15, 1.0))
+		draw_circle(blade_c, 1.2, Color(1.0, 0.88, 0.60, 0.90))
+		for i in range(3):
+			var ang2: float = rot * 1.7 + TAU * float(i) / 3.0
+			draw_line(blade_c + Vector2(cos(ang2), sin(ang2)) * 3.8, blade_c + Vector2(cos(ang2), sin(ang2)) * 5.8, Color(1.0, 1.0, 1.0, 0.28), 1.0, false)
+		# hot edge glints
+		for i in range(2):
+			var gp: Vector2 = blade_c + Vector2(cos(rot + float(i) * PI), sin(rot + float(i) * PI)) * 8.3
+			if glow_on:
+				draw_circle(gp, 2.2, Color(neon.r, neon.g, neon.b, 0.34 * pulse))
+			draw_circle(gp, 0.9, Color(1.0, 0.94, 0.76, 0.78))
 
 
 class Portal:
@@ -1649,20 +1863,39 @@ class BeamHazard:
 		elif kind == "turret":
 			col = Color("#ff4f7d")
 		var pulse := 0.62 + 0.38 * sin(_t * 9.0)
+		# dark metal conduit housing keeps the beam readable on any floor.
+		draw_line(-d * 16.0, d * 16.0, Color(0.012, 0.018, 0.055, 0.72), 10.5, false)
+		draw_line(-d * 15.0, d * 15.0, Color(0.10, 0.13, 0.28, 0.86), 7.0, false)
 		if glow_on:
-			draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.12 + 0.06 * pulse), 16.0, false)
-		draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.42), 8.0, false)
-		draw_line(-d * 18.0, d * 18.0, Color(col.r, col.g, col.b, 0.65 + 0.3 * pulse), 3.0, false)
-		draw_line(-d * 17.0, d * 17.0, Color(1, 1, 1, 0.72), 1.1, false)
+			draw_line(-d * 17.0, d * 17.0, Color(col.r, col.g, col.b, 0.16 + 0.08 * pulse), 16.0, false)
+			draw_line(-d * 16.0, d * 16.0, Color(col.r, col.g, col.b, 0.26 + 0.08 * pulse), 9.0, false)
+		draw_line(-d * 16.0, d * 16.0, Color(col.r, col.g, col.b, 0.62), 6.0, false)
+		draw_line(-d * 16.0, d * 16.0, Color(col.r, col.g, col.b, 0.72 + 0.26 * pulse), 3.0, false)
+		draw_line(-d * 15.5, d * 15.5, Color(1.0, 1.0, 1.0, 0.86), 1.15, false)
+		# travelling energy pulses give the live beam a clear telegraph.
+		for i in range(2):
+			var off := fposmod(_t * 38.0 + float(i) * 18.0, 36.0) - 18.0
+			var pp := d * off
+			draw_line(pp - perp * 4.0, pp + perp * 4.0, Color(col.r, col.g, col.b, 0.84), 2.0, false)
+		# bright clamp caps + inward chevrons mark each cell edge.
+		for sgn in [-1.0, 1.0]:
+			var sf: float = float(sgn)
+			var cap := d * sf * 15.4
+			draw_line(cap - perp * 5.6, cap + perp * 5.6, Color(col.r, col.g, col.b, 0.90), 2.0, false)
+			draw_circle(cap, 1.7, Color(1.0, 0.98, 0.96, 0.88))
+			var in_a := cap - d * sf * 4.2
+			var in_b := cap - d * sf * 1.6
+			draw_line(in_a - perp * 3.2, in_b, Color(col.r, col.g, col.b, 0.54), 1.4, false)
+			draw_line(in_a + perp * 3.2, in_b, Color(col.r, col.g, col.b, 0.54), 1.4, false)
 		# Small cross ticks make the beam cell readable on dark floors.
 		draw_line(-perp * 5.0, perp * 5.0, Color(col.r, col.g, col.b, 0.55), 1.4, false)
 		if kind == "orb":
 			for i in range(2):
-				var off := fposmod(_t * 42.0 + float(i) * 18.0, 36.0) - 18.0
-				var p := d * off
+				var orb_off := fposmod(_t * 42.0 + float(i) * 18.0, 36.0) - 18.0
+				var op := d * orb_off
 				if glow_on:
-					draw_circle(p, 5.0, Color(0.55, 0.95, 1.0, 0.18))
-				draw_circle(p, 2.6, Color(0.92, 1.0, 1.0, 0.95))
+					draw_circle(op, 5.0, Color(0.55, 0.95, 1.0, 0.18))
+				draw_circle(op, 2.6, Color(0.92, 1.0, 1.0, 0.95))
 
 
 class Turret:
