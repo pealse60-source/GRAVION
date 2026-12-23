@@ -153,6 +153,17 @@ func up_vector() -> Vector2:
 func tangent_right() -> Vector2:
 	return Vector2(current_vector.y, -current_vector.x)
 
+## Screen-anchored right tangent for the player's < / > movement buttons.
+## Floor/ceiling keep screen-left / screen-right; side walls walk along their
+## vertical surface in a fixed screen-down / screen-up direction instead of
+## mirroring when gravity flips between left and right walls. Never depends on
+## the sign of the current gravity vector, only on the surface orientation.
+func screen_tangent_right() -> Vector2:
+	var t := tangent_right()
+	if absf(t.x) >= absf(t.y):
+		return Vector2(1.0, 0.0)
+	return Vector2(0.0, 1.0)
+
 func visual_angle() -> float:
 	return atan2(-current_vector.x, current_vector.y)
 

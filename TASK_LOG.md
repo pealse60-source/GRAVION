@@ -2,6 +2,23 @@
 
 ## 2026-12-23
 
+### FIX_CONTROLS — экранно-привязанные стрелки движения
+- `scripts/gravity/gravity_controller.gd`: добавлен `screen_tangent_right()` — для
+  пола/потолка возвращает `Vector2(1, 0)` (вправо по экрану), для боковых стен — `Vector2(0, 1)`
+  (вниз по экрану) независимо от направления гравитации; `tangent_right()` оставлен для
+  потоков/слайдов/магнитов/ящиков/солвера.
+- `scripts/player/robot.gd`: ввод `<`/`>` переводится в локальный знак касательной через
+  `tangent_sign = sign(tangent · screen_tangent_right)`; движение, физика, слайды, потоки,
+  толкание ящиков и `facing` работают без изменений; `visual_angle`/`up_direction` по-прежнему
+  жёстко следуют гравитации. На потолке `>` теперь вправо (не влево), на стенах направление
+  вдоль стены одинаковое для левой и правой стен (без зеркалирования); свайпы не тронуты.
+- `scripts/ui/about.gd`, `README.md`: обновлено описание управления (RU/EN).
+- Проверки (однократный прогон): `python3 tools/validate_project.py` → **VALIDATION OK**
+  (22 GDScript, 13 class_names, 150 main + 7 bosses, 37 WAV); `python3 tools/verify_levels.py`
+  → **VERIFY: 175 levels checked, 0 failed**; `git diff --check` чисто. Godot через
+  proot/headless не запускался по запрету ТЗ.
+- Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`; выполнен git commit.
+
 ### Исправление Parse Error `room.gd:752` (после ночных задач)
 - `scripts/gameplay/room.gd:752`: `var moved := cell != push_crate.cell` заменено на
   `var moved: bool = cell != push_crate.cell` (`push_crate` без типа → выражение `Variant`,

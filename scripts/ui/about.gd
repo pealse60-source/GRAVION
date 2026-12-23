@@ -82,8 +82,8 @@ func _build() -> void:
 	hv.add_child(intro)
 
 	_add_card(GameState.txt("Управление", "Controls"), GameState.txt(
-		"• Стрелки ← / → на экране — движение вдоль текущей поверхности.\n• Свайп в одну из четырёх сторон — смена гравитации.\n• Клавиатура (для отладки): ← → — движение, 1/2/3/4 — гравитация, H — подсказка, R — перезапуск, Esc/P — пауза.",
-		"• On-screen ← / → arrows move along the current surface.\n• Swipe in any of four directions to change gravity.\n• Keyboard (debug): ← → — move, 1/2/3/4 — gravity, H — hint, R — restart, Esc/P — pause."), UITheme.ACCENT_CYAN)
+		"• Стрелки ← / → на экране — движение вдоль текущей поверхности: на полу и потолке влево/вправо по экрану, на боковых стенах — вдоль стены без инверсии.\n• Свайп в одну из четырёх сторон — смена гравитации.\n• Клавиатура (для отладки): ← → — движение, 1/2/3/4 — гравитация, H — подсказка, R — перезапуск, Esc/P — пауза.",
+		"• On-screen ← / → arrows move along the current surface: screen-left/right on floors and ceilings, fixed along side walls without inversion.\n• Swipe in any of four directions to change gravity.\n• Keyboard (debug): ← → — move, 1/2/3/4 — gravity, H — hint, R — restart, Esc/P — pause."), UITheme.ACCENT_CYAN)
 	_add_card(GameState.txt("Контент", "Content"), GameState.txt(
 		"• 5 миров по 30 уровней (150 основных), 7 боссов, 15 секретных комнат, 10 особых испытаний.\n• 20 коллекционных предметов в Архиве находок и 43 записи станции.\n• Автосохранение с резервной копией, настройки звука, графики, управления и языка.",
 		"• 5 worlds x 30 levels (150 main), 7 bosses, 15 secret rooms, 10 special trials.\n• 20 collectibles in the Archive and 43 station logs.\n• Autosave with backup, audio, graphics, control and language settings."), UITheme.ACCENT_VIOLET)

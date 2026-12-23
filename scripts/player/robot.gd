@@ -189,10 +189,16 @@ func _physics_process(delta: float) -> void:
 		return
 	var g := gravity.gravity_vector()
 	up_direction = -g
+	# Player controls are anchored to screen axes, not to the robot's local
+	# orientation. Convert < / > screen input into the local tangent sign used by
+	# movement, slides, flow/push and facing. Visual orientation still follows
+	# gravity exactly (visual_angle), so the robot keeps its pose on every surface.
+	var tangent := gravity.tangent_right()
+	var screen_tangent := gravity.screen_tangent_right()
+	var tangent_sign := 1.0 if tangent.dot(screen_tangent) >= 0.0 else -1.0
 	var want_axis := 0.0
 	if input_enabled and not gravity.transitioning and state != "win" and state != "hurt":
-		want_axis = clampf(move_axis, -1.0, 1.0)
-	var tangent := gravity.tangent_right()
+		want_axis = clampf(move_axis, -1.0, 1.0) * tangent_sign
 	if want_axis != 0.0 and not gravity.transitioning:
 		var new_facing := signf(want_axis)
 		if new_facing != facing:
