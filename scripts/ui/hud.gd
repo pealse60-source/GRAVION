@@ -70,7 +70,8 @@ var _boss_max_phases := 3
 var _boss_flash := 0.0
 var _boss_phase_flash := 0.0
 var _boss_defeated := false
-var _redraw_accum := 0.0
+var _ui_timer: Timer = null
+var _last_sig := ""
 
 func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityController, p_robot: Robot) -> void:
 	level_data = p_level
@@ -100,6 +101,15 @@ func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityControl
 	_layout()
 	if not get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.connect(_layout)
+	# HUD state is polled at most 10 times per second and redrawn only when a
+	# displayed value changes or a short-lived feedback animation is active.
+	_ui_timer = Timer.new()
+	_ui_timer.one_shot = false
+	_ui_timer.wait_time = 0.1
+	_ui_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ui_timer.timeout.connect(_on_ui_tick)
+	add_child(_ui_timer)
+	_ui_timer.start()
 
 func _make_hud_button(label: String, fs: int, accent: Color, accent2: Color) -> NeonButton:
 	var btn := NeonButton.new()
@@ -229,11 +239,36 @@ func _process(delta: float) -> void:
 	# A gravity shift (even one initiated by a boss) locks horizontal input for its transition.
 	if enabled and gravity_ctrl != null and gravity_ctrl.transitioning and (_left_active or _right_active):
 		_cancel_move_inputs()
-	# Redraw HUD at ~10 Hz instead of every rendered frame; event handlers still
-	# call queue_redraw() immediately for state changes.
-	_redraw_accum += delta
-	if _redraw_accum >= 0.1:
-		_redraw_accum = 0.0
+
+func _hud_signature() -> String:
+	var hp := -1
+	var mhp := -1
+	if robot != null and is_instance_valid(robot):
+		hp = robot.hp
+		mhp = robot.max_hp
+	var gdir := gravity_ctrl.direction if gravity_ctrl != null else 0
+	var trans := gravity_ctrl.transitioning if gravity_ctrl != null else false
+	var chg := 0
+	if gravity_ctrl != null:
+		chg = int(clampf(gravity_ctrl.charge_fraction(), 0.0, 1.0) * 20.0)
+	return "%d|%d|%d|%s|%d|%s|%s|%d|%d|%s|%s|%s|%d|%d|%d|%d|%d|%s|%s|%d" % [
+		hp, mhp, gdir, str(trans), chg, str(_minimap_open), toast_text,
+		collectibles_found, collectibles_total, str(hint_visible), trial_text,
+		str(_boss_visible), _boss_left, _boss_phase, _boss_total, _boss_max_phases,
+		int(elapsed), str(_boss_defeated),
+		str(GameState.settings.get("language", "ru")), int(GameState.settings.get("hud_scale", 1.05) * 100.0)]
+
+func _hud_animating() -> bool:
+	return _hp_flash > 0.0 or _hp_shake > 0.0 or _swipe_flash > 0.0 \
+		or _gravity_pulse > 0.0 or _boss_flash > 0.0 or _boss_phase_flash > 0.0 \
+		or toast_time > 0.0 or _hint_panel_time > 0.0 or _swipe_active
+
+func _on_ui_tick() -> void:
+	if not is_visible_in_tree():
+		return
+	var sig := _hud_signature()
+	if sig != _last_sig or _hud_animating():
+		_last_sig = sig
 		queue_redraw()
 
 func show_toast(text: String, duration := 2.2, kind := "info") -> void:

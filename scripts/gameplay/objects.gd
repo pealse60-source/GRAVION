@@ -196,7 +196,7 @@ class PressureButton:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -283,7 +283,7 @@ class Lever:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -377,7 +377,7 @@ class Door:
 			if c is CollisionShape2D:
 				c.set_deferred("disabled", true)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		if opened and _open_t < 1.0:
 			_open_t = minf(1.0, _open_t + delta * 4.0)
 			queue_redraw()
@@ -758,7 +758,7 @@ class Portal:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if _cooldown > 0.0:
 			_cooldown = maxf(0.0, _cooldown - delta)
@@ -842,7 +842,7 @@ class Collectible:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -923,7 +923,7 @@ class StoryPickup:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -979,7 +979,7 @@ class ExitPortal:
 		add_child(shape)
 		body_entered.connect(_on_body)
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1063,7 +1063,7 @@ class Bridge:
 			_shape.set_deferred("disabled", true)
 		queue_redraw()
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if active:
 			_active_t = minf(1.0, _active_t + delta * 3.2)
@@ -1210,7 +1210,7 @@ class FlowTile:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1276,7 +1276,7 @@ class PushCrate:
 		cell = p_cell
 		position = p_pos
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1339,7 +1339,7 @@ class CratePlate:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1382,7 +1382,7 @@ class ZoneTile:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1475,7 +1475,7 @@ class LaserEmitter:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1520,7 +1520,7 @@ class MirrorTile:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1555,7 +1555,7 @@ class ReceiverNode:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1676,7 +1676,7 @@ class Turret:
 	var palette: Dictionary = {}
 	var _t := 0.0
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		_t += delta
 		if GameState.should_redraw_fx(self, delta):
 			queue_redraw()
@@ -1742,7 +1742,7 @@ class WallSegment:
 			_shape.set_deferred("disabled", true)
 		queue_redraw()
 
-	func _process(delta: float) -> void:
+	func _physics_process(delta: float) -> void:
 		if opened and _open_t < 1.0:
 			_open_t = minf(1.0, _open_t + delta * 4.0)
 			queue_redraw()

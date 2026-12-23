@@ -57,7 +57,10 @@ var _cycle_index := 0
 var _stun_left := 0.0
 var _shield_flash := 0.0
 var _telegraph_flash := 0.0
-var _redraw_accum := 0.0
+var _anim_timer: Timer = null
+var _slow_accum := 0.0
+var _crate_cache: Array = []
+var _crate_cache_t := 0.0
 var _arena_flash := 0.0
 var _final_stage := false
 var _final_stage_timer := 0.0
@@ -114,6 +117,37 @@ var _portal_extra: Array = []
 # station ai
 var _gravity_pulse_timer := 3.6
 var _ai_shield_rot := 0.0
+
+func _ready() -> void:
+	if not GameState.settings_changed.is_connected(_on_settings_changed):
+		GameState.settings_changed.connect(_on_settings_changed)
+	# Timer-driven redraw (15 Hz busy / 10 Hz idle, stopped on Low). No
+	# queue_redraw() inside _physics_process.
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.1
+	_anim_timer.timeout.connect(_on_redraw_tick)
+	add_child(_anim_timer)
+	_anim_timer.start()
+
+func _on_settings_changed() -> void:
+	if _anim_timer == null:
+		return
+	if _anim_timer.is_stopped():
+		_anim_timer.start()
+	queue_redraw()
+
+func _on_redraw_tick() -> void:
+	if GameState.fx_ambient_enabled():
+		# Idle bosses don't need ambient repaints; event handlers redraw on state changes.
+		if active or not rings.is_empty() or _arena_flash > 0.0 or _telegraph_flash > 0.0 or _shield_flash > 0.0:
+			queue_redraw()
+		return
+	# Low quality: no ambient pulse, but gameplay-critical hazards/projectiles/rings
+	# still animate at ~7 Hz so telegraphs and damage zones never freeze on screen.
+	if not _hazards.is_empty() or not projectiles.is_empty() or not rings.is_empty() \
+			or _telegraph_flash > 0.0 or _shield_flash > 0.0 or _arena_flash > 0.0:
+		queue_redraw()
 
 func setup(level_data: Dictionary, p_room: Room, p_robot: Robot, p_gravity: GravityController, pal: Dictionary) -> void:
 	level = level_data
@@ -543,12 +577,14 @@ func _open_shields() -> void:
 	_cycle_index += 1
 	Audio.play_sfx("sfx_boss_shield", 0.85)
 	_add_ring(boss_pos, Color("#ffd166"), 34.0, 0.45, 2.2, 190.0)
+	queue_redraw()
 
 func _close_shields() -> void:
 	_vuln_left = 0.0
 	_cycle_timer = _cycle_for_phase()
 	_warn_played = false
 	Audio.play_sfx("sfx_boss_shield", 0.72)
+	queue_redraw()
 
 func _expose(seconds: float) -> void:
 	if is_defeated or not active:
@@ -557,6 +593,7 @@ func _expose(seconds: float) -> void:
 	_cycle_timer = 0.0
 	_warn_played = true
 	_attack_timer = maxf(_attack_timer, 0.55)
+	queue_redraw()
 
 func _update_cycle(delta: float) -> void:
 	if _final_stage:
@@ -603,19 +640,21 @@ func _trigger_pad(pad: Dictionary) -> void:
 	GameState.vibrate(20)
 	_stun_left = maxf(_stun_left, 0.35)
 	_expose(2.5)
+	queue_redraw()
 
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_time += delta
 	_phase_time += delta
-	# Smooth 60 Hz visual updates only while projectiles/hazards/telegraphs are
-	# live; idle pulsing rings run at ~28 Hz instead of every physics tick.
-	_redraw_accum += delta
-	var busy_fx := not projectiles.is_empty() or not _hazards.is_empty() \
-		or _telegraph_flash > 0.0 or _shield_flash > 0.0
-	if busy_fx or _redraw_accum >= 0.035:
-		_redraw_accum = 0.0
-		queue_redraw()
+	_crate_cache_t = maxf(0.0, _crate_cache_t - delta)
+	# Redraws are scheduled by _anim_timer (15 Hz while projectiles/hazards are
+	# live, 10 Hz idle, off on Low); only tune the timer period here.
+	if _anim_timer != null and not _anim_timer.is_stopped():
+		var busy_fx := not projectiles.is_empty() or not _hazards.is_empty() \
+			or _telegraph_flash > 0.0 or _shield_flash > 0.0
+		var want_wait := 0.15 if not GameState.fx_ambient_enabled() else (0.066 if busy_fx else 0.1)
+		if absf(_anim_timer.wait_time - want_wait) > 0.001:
+			_anim_timer.wait_time = want_wait
 	_update_rings(delta)
 	_update_hazards(delta)
 	_update_projectiles(delta)
@@ -632,7 +671,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_cycle(delta)
 	_update_pads(delta)
-	_try_collect_overlap()
+	# Core overlap check only every 50 ms (heavy loop over cores/positions).
+	_slow_accum += delta
+	if _slow_accum >= 0.05:
+		_slow_accum = 0.0
+		_try_collect_overlap()
 	_update_boss(delta)
 	_update_global_gravity(delta)
 
@@ -684,13 +727,19 @@ func _apply_robot_drift(accel: Vector2, delta: float) -> void:
 		robot.position += motion
 
 func _crate_nodes() -> Array:
-	var out: Array = []
-	if get_tree() == null:
-		return out
-	for n in get_tree().get_nodes_in_group("crate"):
-		if is_instance_valid(n) and n is Node2D:
-			out.append(n)
-	return out
+	# Group lookup is cached for 0.15 s; freed nodes are pruned lazily.
+	if _crate_cache_t > 0.0:
+		for i in range(_crate_cache.size() - 1, -1, -1):
+			if not is_instance_valid(_crate_cache[i]):
+				_crate_cache.remove_at(i)
+		return _crate_cache
+	_crate_cache.clear()
+	if get_tree() != null:
+		for n in get_tree().get_nodes_in_group("crate"):
+			if is_instance_valid(n) and n is Node2D:
+				_crate_cache.append(n)
+	_crate_cache_t = 0.15
+	return _crate_cache
 
 func _push_crates(toward: Vector2, strength: float, delta: float) -> void:
 	for n in _crate_nodes():
@@ -725,15 +774,19 @@ func _update_global_gravity(delta: float) -> void:
 
 func _spawn_circle(pos: Vector2, radius: float, warn: float, live: float, color: Color) -> void:
 	_hazards.append({"kind": "circle", "pos": pos, "radius": radius, "warn": warn, "total": warn, "live": live, "max_live": live, "hit": false, "color": color, "origin": pos})
+	queue_redraw()
 
 func _spawn_line(a: Vector2, b: Vector2, width: float, warn: float, live: float, color: Color) -> void:
 	_hazards.append({"kind": "line", "a": a, "b": b, "width": width, "warn": warn, "total": warn, "live": live, "max_live": live, "hit": false, "color": color, "origin": (a + b) * 0.5})
+	queue_redraw()
 
 func _spawn_shock(pos: Vector2, radius: float, warn: float, live: float, color: Color) -> void:
 	_hazards.append({"kind": "shock", "pos": pos, "radius": radius, "band": 16.0, "warn": warn, "total": warn, "live": live, "max_live": live, "hit": false, "color": color, "origin": pos})
+	queue_redraw()
 
 func _spawn_shrink(center: Vector2, half_w: float, half_h: float, warn: float, live: float, color: Color) -> void:
 	_hazards.append({"kind": "shrink", "center": center, "half_w": half_w, "half_h": half_h, "band": 14.0, "warn": warn, "total": warn, "live": live, "max_live": live, "hit": false, "color": color, "origin": center})
+	queue_redraw()
 
 func _point_seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab := b - a
@@ -778,6 +831,7 @@ func _update_hazards(delta: float) -> void:
 			h["warn"] = w
 			if w <= 0.0:
 				h["live"] = float(h["max_live"])
+				queue_redraw()
 		else:
 			var lv := float(h["live"]) - delta
 			h["live"] = lv
@@ -789,11 +843,13 @@ func _update_hazards(delta: float) -> void:
 					room.spawn_burst(robot.position, h["color"], 8)
 			if lv <= 0.0:
 				_hazards.remove_at(i)
+				queue_redraw()
 
 func _add_ring(pos: Vector2, tint: Color, start_r := 14.0, life := 0.45, width := 2.2, grow := 150.0) -> void:
-	while rings.size() >= 24:
+	while rings.size() >= 20:
 		rings.pop_front()
 	rings.append({"pos": pos, "r": start_r, "life": life, "max": life, "color": tint, "width": width, "grow": grow})
+	queue_redraw()
 
 func _update_rings(delta: float) -> void:
 	for i in range(rings.size() - 1, -1, -1):
@@ -802,9 +858,11 @@ func _update_rings(delta: float) -> void:
 		r["r"] = float(r["r"]) + delta * float(r.get("grow", 150.0))
 		if float(r["life"]) <= 0.0:
 			rings.remove_at(i)
+			queue_redraw()
 
 func _fire_orb(pos: Vector2, dir: Vector2, color: Color, speed_px := 170.0, homing := 0.0, radius := 7.0, life := 4.5) -> void:
 	projectiles.append({"pos": pos, "vel": dir.normalized() * speed_px, "homing": homing, "life": life, "color": color, "radius": radius, "max_life": life})
+	queue_redraw()
 
 func _update_projectiles(delta: float) -> void:
 	var alive: Array = []
@@ -833,6 +891,8 @@ func _update_projectiles(delta: float) -> void:
 			room.spawn_burst(pos, pp["color"], 8)
 			continue
 		alive.append(pp)
+	if alive.size() != projectiles.size():
+		queue_redraw()
 	projectiles = alive
 
 # ============================================================================

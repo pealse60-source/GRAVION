@@ -751,3 +751,36 @@
   (`GDScript files checked: 22, class_names: 13`, 150 main + 7 bosses, 37 WAV validated);
   `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**. Godot через
   proot/headless не запускался. Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`.
+
+### FIX_PERF_DEEP — глубокая оптимизация Android (сессия 2026-12-23)
+- Прочитаны `FIX_PERF_DEEP.md`, `PROJECT_STATUS.md`, `KNOWN_ISSUES.md`, `OPTIMIZATION_TASK.md`,
+  `room.gd`, `objects.gd`, `boss.gd`, `robot.gd`, `hud.gd`, `main_menu.gd`, `ui_backdrop.gd`,
+  `neon_*.gd`, `game_state.gd`, `settings.gd`, `level_manager.gd`, `project.godot`.
+- **Самое тяжёлое до правок:** ежкадровая перерисовка статики комнаты (`RoomArt._process` +
+  culling в `_draw`), тяжёлый `_draw` меню (PNG-слои + 7 облаков по 5 кругов + птицы/моты) на
+  20 Гц, безусловный `queue_redraw()` HUD 10 Гц, `queue_redraw()` в `_process` у 17 классов
+  `objects.gd` и UI-компонентов, перерисовка босса 60/28 Гц + частый `get_nodes_in_group("crate")`,
+  лимиты частиц 40/36, отсутствие реального отключения эффектов на Низком качестве.
+- **Изменено:**
+  - `room.gd`: `RoomArt` без `_process`/culling; статика запекается в `SubViewport` (`UPDATE_ONCE`)
+    и выводится `Sprite2D` (`_build_art`/`_bake_art`, перезапекание по `settings_changed`);
+    `Room._process` → `_update_fx` в `_physics_process`; `MAX_LIVE_PARTICLES` 40→20.
+  - `objects.gd`: все 17 `_process` перенесены в `_physics_process`; `queue_redraw()` остался
+    только в событиях/троттлинге `should_redraw_fx` (10 Гц, off на Низком).
+  - `boss.gd`: `queue_redraw()` убран из `_physics_process`; таймер перерисовки 15 Гц (боевые FX) /
+    10 Гц (покой) / 0.15 с только для опасностей на Низком; кольца ≤20; кэш ящиков 0.15 с;
+    проверка сбора ядер раз в 50 мс; event-redraw в спавне опасностей/снарядов/колец/фазах.
+  - `robot.gd`: `MAX_PARTICLES` 36→20 (пул сохранён).
+  - `hud.gd`: `Timer` 10 Гц + сигнатура отображаемых значений; `queue_redraw()` из `_process`
+    убран, перерисовка только при изменении/активной анимации.
+  - `main_menu.gd`: `MainMenu` и `GravionMenuButton` на `Timer` (15 Гц Высокое / 10 Гц Среднее /
+    статика Низкое); облака предрендерены в RGBA-текстуру; кэш темы; облака/птицы/моты/параллакс
+    только на Высоком.
+  - `neon_button.gd`, `neon_card.gd`, `neon_slider.gd`, `neon_toggle.gd`, `ui_backdrop.gd`:
+    `_process` заменён на `Timer`/события, `queue_redraw()` из `_process` убран.
+  - `game_state.gd`: `effective_fps_limit()` (Низкое ≤30, дефолт 60), `fx_extra_enabled()`,
+    `_apply_quality()` применяет FPS/VSync, вызов при загрузке/смене настроек; дефолт качества 1.
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK**; `python3
+  tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**; `gdparse` 22/22;
+  `git diff --check` чисто. Godot через proot/headless не запускался по запрету ТЗ. Обновлены
+  `PROJECT_STATUS.md`, `KNOWN_ISSUES.md`, `TASK_LOG.md`; `night.log` в коммит не включён.

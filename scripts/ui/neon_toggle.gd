@@ -12,6 +12,7 @@ var _hovered := false
 var _hover := 0.0
 var _last_fire_ms := -100000
 var _sb: StyleBoxFlat = null
+var _anim_timer: Timer = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -22,30 +23,61 @@ func _ready() -> void:
 		mouse_entered.connect(_on_enter)
 	if not mouse_exited.is_connected(_on_exit):
 		mouse_exited.connect(_on_exit)
+	if not focus_entered.is_connected(_on_focus):
+		focus_entered.connect(_on_focus)
+	if not focus_exited.is_connected(_on_focus):
+		focus_exited.connect(_on_focus)
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.05
+	_anim_timer.timeout.connect(_on_anim_tick)
+	add_child(_anim_timer)
 
 func _on_enter() -> void:
 	_hovered = true
 	Audio.play_sfx("sfx_ui_hover", 0.95)
+	_start_anim()
+	queue_redraw()
 
 func _on_exit() -> void:
 	_hovered = false
+	_start_anim()
+	queue_redraw()
+
+func _on_focus() -> void:
+	_start_anim()
+	queue_redraw()
 
 func set_pressed_silent(on: bool) -> void:
 	button_pressed = on
 	_anim = 1.0 if on else 0.0
 	queue_redraw()
 
-func _process(delta: float) -> void:
+func _want_anim() -> bool:
+	return absf(_anim - (1.0 if button_pressed else 0.0)) > 0.0004 \
+		or absf(_hover - (1.0 if (_hovered or has_focus()) else 0.0)) > 0.0004
+
+func _start_anim() -> void:
+	if _anim_timer != null and _want_anim() and _anim_timer.is_stopped():
+		_anim_timer.start()
+
+func _on_anim_tick() -> void:
+	if _anim_timer == null:
+		return
+	var dt := _anim_timer.wait_time
 	var prev_anim := _anim
 	var prev_hover := _hover
-	_anim = move_toward(_anim, 1.0 if button_pressed else 0.0, delta * 9.0)
-	_hover = move_toward(_hover, 1.0 if (_hovered or has_focus()) else 0.0, delta * 9.0)
+	_anim = move_toward(_anim, 1.0 if button_pressed else 0.0, dt * 9.0)
+	_hover = move_toward(_hover, 1.0 if (_hovered or has_focus()) else 0.0, dt * 9.0)
 	if absf(_anim - prev_anim) > 0.0004 or absf(_hover - prev_hover) > 0.0004:
 		queue_redraw()
+	if not _want_anim():
+		_anim_timer.stop()
 
 func _toggle() -> void:
 	Audio.play_sfx("sfx_ui_press", 1.0)
 	button_pressed = not button_pressed
+	_start_anim()
 	queue_redraw()
 	toggled.emit(button_pressed)
 

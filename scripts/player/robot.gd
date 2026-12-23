@@ -25,7 +25,7 @@ const HEAD_Y := -9.5
 const VISUAL_SCALE := 1.10
 const VISUAL_LIFT := -0.8
 const GRAVITY_FX_TIME := 0.26
-const MAX_PARTICLES := 36
+const MAX_PARTICLES := 20
 const GRAVITY_KICK_TIME := 0.24
 const DAMAGE_FLASH_TIME := 0.24
 

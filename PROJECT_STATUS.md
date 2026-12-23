@@ -896,3 +896,38 @@ Godot 4 CLI и Android export templates в Termux отсутствуют; реа
   чисто. Godot через proot/headless не запускался по запрету ТЗ; рантайм новых механик
   остаётся на проверку в Godot 4.2+/4.8. Изменений игрового кода не потребовалось; обновлены
   документы, коммит без несвязанного `night.log`.
+
+## FIX_PERF_DEEP — глубокая оптимизация Android (сессия 2026-12-23)
+- **Самое тяжёлое до правок:** ежкадровое перерисовывание статики комнаты (`RoomArt._process` +
+  culling-циклы в `_draw`), тяжёлый `_draw` меню (PNG-слои, облака из 5 кругов ×7, птицы/моты) на
+  20 Гц, безусловный `queue_redraw()` HUD каждые 0.1 с, `queue_redraw()` в `_process` у 17 классов
+  `objects.gd` и UI-компонентов (`NeonButton/Card/Slider/Toggle`, `GravionMenuButton`,
+  `UIBackdrop`), перерисовка босса на 60/28 Гц с частым `get_nodes_in_group("crate")`, лимиты
+  частиц 40/36 и отсутствие реального отключения эффектов на Низком качестве.
+- **Запекание комнаты:** `RoomArt` больше не имеет `_process` и culling-циклов; вся статика
+  (фон, сетка, все стеновые панели) рисуется один раз в `SubViewport` (`UPDATE_ONCE`) и выводится
+  одним `Sprite2D` (`_build_art`/`_bake_art`); перезапекание только по `settings_changed`.
+  `Room._process` удалён, FX/частицы обновляются в `_physics_process` (`_update_fx`).
+- **Без `queue_redraw()` в `_process`:** `room.gd`, `main_menu.gd`, `hud.gd`, `boss.gd`,
+  `objects.gd`, `ui_backdrop.gd`, `neon_button.gd`, `neon_card.gd`, `neon_slider.gd`,
+  `neon_toggle.gd` — анимации переведены на `Timer`/события; `objects.gd` — все 17 `_process`
+  перенесены в `_physics_process`; `boss.gd` — таймер 15 Гц (боевые FX) / 10 Гц (покой) /
+  0.15 с только для опасностей на Низком, кольца ≤20, кэш ящиков 0.15 с, проверка сбора ядер
+  раз в 50 мс, event-redraw в спавне/фазовых событиях.
+- **HUD:** опрос состояния 10 Гц по `Timer`, перерисовка только при изменении сигнатуры
+  (HP, гравитация/заряд, коллекции, таймер, босс, тосты, язык/масштаб) или активной короткой
+  анимации; `queue_redraw()` из `_process` убран.
+- **Меню:** `MainMenu` и `GravionMenuButton` — `Timer` (Высокое ~15 Гц, Среднее 10 Гц, Низкое —
+  статичный кадр без таймера); облака предрендерены в одну RGBA-текстуру (`_cloud_puff_texture`),
+  кэш темы по миру; облака/птицы/моты и параллакс только на Высоком качестве.
+- **Частицы/качество/FPS:** `MAX_LIVE_PARTICLES` 40→20, `MAX_PARTICLES` робота 36→20 (пулы
+  сохранены); `GameState`: `fx_extra_enabled()` (Высокое), `effective_fps_limit()` — Низкое
+  принудительно ≤30 FPS, Среднее/Высокое — пользовательский лимит (дефолт 60), VSync отключён
+  на Низком; `_apply_quality()` применяет FPS/VSync и вызывается при загрузке/смене настроек;
+  дефолт качества на мобиле — Среднее (1). Массового `antialiased=true` в
+  `draw_line/draw_arc/draw_polyline` нет (проверено статически).
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK** (22 GDScript, 13
+  class_names, 150 main + 7 bosses, 37 WAV); `python3 tools/verify_levels.py` → **VERIFY: 175
+  levels checked, 0 failed**; `gdparse` всех 22 скриптов — OK; `git diff --check` чисто.
+  Godot через proot/headless не запускался по запрету ТЗ; рантайм-проверка FPS/качества на
+  Android остаётся на первый запуск.

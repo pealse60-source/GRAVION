@@ -232,44 +232,59 @@ func reset_progress() -> void:
 
 func reset_settings() -> void:
 	settings = DEFAULT_SETTINGS.duplicate(true)
+	_apply_quality()
+	_apply_fps_limit()
+	_apply_vsync()
+	Audio.apply_settings()
 	save_game()
 	settings_changed.emit()
 	language_changed.emit()
-	_apply_fps_limit()
-	_apply_vsync()
-	_apply_quality()
-	Audio.apply_settings()
 
 func set_setting(key: String, value) -> void:
 	settings[key] = value
+	if key == "quality" or key == "particles" or key == "glow":
+		_apply_quality()
+	if key == "quality" or key == "fps_limit":
+		_apply_fps_limit()
+	if key == "quality" or key == "vsync":
+		_apply_vsync()
+	Audio.apply_settings()
+	save_game()
 	settings_changed.emit()
 	if key == "language":
 		language_changed.emit()
-	if key == "fps_limit":
-		_apply_fps_limit()
-	elif key == "vsync":
-		_apply_vsync()
-	elif key == "quality":
-		_apply_quality()
-	Audio.apply_settings()
-	save_game()
+
+func effective_fps_limit() -> int:
+	# Low quality is hard-capped at 30 fps; Medium/High honour the user limit
+	# (default 60). 0 means uncapped on Medium/High only.
+	var lim := int(settings.get("fps_limit", 60))
+	if quality_level() <= 0:
+		if lim <= 0 or lim > 30:
+			return 30
+		return lim
+	return lim if lim > 0 else 0
 
 func _apply_fps_limit() -> void:
-	var lim := int(settings.get("fps_limit", 60))
-	Engine.max_fps = lim if lim > 0 else 0
+	Engine.max_fps = effective_fps_limit()
 
 func _apply_vsync() -> void:
 	# Android/Mali benefits from an explicit 60 fps cap instead of forcing vsync.
+	# Low quality keeps vsync off so the 30 fps cap is not fighting an extra sync.
+	var vsync_on := bool(settings.get("vsync", false)) and quality_level() >= 1
 	DisplayServer.window_set_vsync_mode(
-		DisplayServer.VSYNC_ENABLED if bool(settings.get("vsync", false)) else DisplayServer.VSYNC_DISABLED)
+		DisplayServer.VSYNC_ENABLED if vsync_on else DisplayServer.VSYNC_DISABLED)
 
 func _apply_quality() -> void:
-	# Quality only drives lightweight effect switches; 2D MSAA stays off on GLES3.
+	# Quality drives real runtime switches: particles/glow/parallax/ambient and
+	# antialias are gated by quality_level() in fx_* helpers; MSAA/screen-space AA
+	# stay disabled on GLES3. Low also caps FPS at 30 and turns vsync off.
 	var vp := get_viewport()
 	if vp != null:
 		vp.msaa_2d = Viewport.MSAA_DISABLED
 		vp.msaa_3d = Viewport.MSAA_DISABLED
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	_apply_fps_limit()
+	_apply_vsync()
 
 func quality_level() -> int:
 	return clampi(int(settings.get("quality", 1)), 0, 2)
@@ -289,6 +304,11 @@ func fx_parallax_enabled() -> bool:
 
 func fx_antialias_enabled() -> bool:
 	# Large procedural shapes only; mass line/polyline AA is always disabled.
+	return quality_level() >= 2
+
+func fx_extra_enabled() -> bool:
+	# Extra ambient/visual layers (menu clouds/birds/motes, backdrop stars/beam)
+	# are High-quality only; Medium keeps gameplay effects, Low keeps static art.
 	return quality_level() >= 2
 
 func should_redraw_fx(node: CanvasItem, delta: float, interval := 0.1) -> bool:
@@ -374,6 +394,9 @@ func load_game() -> void:
 		for k in DEFAULT_SETTINGS.keys():
 			if st.has(k):
 				settings[k] = st[k]
+	settings["quality"] = clampi(int(settings.get("quality", 1)), 0, 2)
+	if typeof(settings.get("fps_limit")) != TYPE_INT and typeof(settings.get("fps_limit")) != TYPE_FLOAT:
+		settings["fps_limit"] = 60
 	var pr = loaded.get("progress", {})
 	if pr is Dictionary:
 		var base := _default_progress()
@@ -382,7 +405,7 @@ func load_game() -> void:
 				base[k] = pr[k]
 		progress = base
 		_sanitize_progress()
-	_apply_fps_limit()
+	_apply_quality()
 
 func _try_load(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):

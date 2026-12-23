@@ -16,52 +16,23 @@ const DIR_VECTORS := {
 	"left": Vector2(-1, 0), "right": Vector2(1, 0),
 }
 const DIR_INDICES := {"down": 0, "up": 1, "left": 2, "right": 3}
-const MAX_LIVE_PARTICLES := 40
+const MAX_LIVE_PARTICLES := 20
 const MAX_ACTIVE_BURSTS := 4
 const MAX_GRAVITY_FX := 4
 
-## Static room artwork (background + detailed wall tiles) lives on its own canvas item,
-## so animated objects/bursts don't force re-recording hundreds of tile primitives each frame.
+## Static room artwork (background + detailed wall tiles) is drawn ONCE into a baked
+## SubViewport texture (see Room._build_art) and displayed through a single Sprite2D.
+## This painter is not animated and has no _process: Room._draw only renders dynamic
+## gameplay layers, so hundreds of wall primitives are never re-recorded per frame.
 class RoomArt:
 	extends Node2D
 	var art_palette: Dictionary = {}
 	var art_grid: Array = []
 	var stars: Array = []
 	var world := 1
-	var _last_view := Rect2()
-	var _has_view := false
 	const TILE := 36.0
 	const COLS := 32
 	const ROWS := 18
-	const CULL_MARGIN_TILES := 2
-
-	func _ready() -> void:
-		if not GameState.settings_changed.is_connected(_on_settings_changed):
-			GameState.settings_changed.connect(_on_settings_changed)
-
-	func _on_settings_changed() -> void:
-		queue_redraw()
-
-	func _view_rect_local() -> Rect2:
-		var vp := get_viewport()
-		if vp == null:
-			return Rect2(0.0, 0.0, COLS * TILE, ROWS * TILE)
-		var inv := get_global_transform_with_canvas().affine_inverse()
-		var vr := vp.get_visible_rect()
-		var p0: Vector2 = inv * vr.position
-		var p1: Vector2 = inv * vr.end
-		return Rect2(Vector2(minf(p0.x, p1.x), minf(p0.y, p1.y)),
-			Vector2(absf(p1.x - p0.x), absf(p1.y - p0.y)))
-
-	func _process(_delta: float) -> void:
-		# Only re-record artwork when the camera view actually moves (culled tiles).
-		var vr := _view_rect_local()
-		if not _has_view or vr.position.distance_to(_last_view.position) > 0.75 \
-				or absf(vr.size.x - _last_view.size.x) > 0.75 \
-				or absf(vr.size.y - _last_view.size.y) > 0.75:
-			_last_view = vr
-			_has_view = true
-			queue_redraw()
 
 	func _cell(cx: int, cy: int) -> String:
 		if cy < 0 or cy >= art_grid.size():
@@ -85,40 +56,20 @@ class RoomArt:
 
 		_draw_backdrop(room_size, bg, bg2, wall, edge_col, accent, accent2, glow_on)
 
-		var view := _view_rect_local()
-		if not _has_view:
-			_last_view = view
-			_has_view = true
-		var margin := CULL_MARGIN_TILES * TILE
-		var vx0 := view.position.x - margin
-		var vy0 := view.position.y - margin
-		var vx1 := view.end.x + margin
-		var vy1 := view.end.y + margin
-		var tx0 := clampi(int(floor(vx0 / TILE)), 0, COLS - 1)
-		var tx1 := clampi(int(floor(vx1 / TILE)), 0, COLS - 1)
-		var ty0 := clampi(int(floor(vy0 / TILE)), 0, ROWS - 1)
-		var ty1 := clampi(int(floor(vy1 / TILE)), 0, ROWS - 1)
-
 		# --- subtle world art_grid over the backdrop, under the walls ---
 		for x in range(0, COLS + 1, 4):
-			if x * TILE < vx0 or x * TILE > vx1:
-				continue
-			draw_line(Vector2(x * TILE, maxf(0.0, vy0)), Vector2(x * TILE, minf(room_size.y, vy1)), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
+			draw_line(Vector2(x * TILE, 0.0), Vector2(x * TILE, room_size.y), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
 		for y in range(0, ROWS + 1, 4):
-			if y * TILE < vy0 or y * TILE > vy1:
-				continue
-			draw_line(Vector2(maxf(0.0, vx0), y * TILE), Vector2(minf(room_size.x, vx1), y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
-		for x in range(maxi(1, tx0), mini(COLS, tx1 + 1)):
-			draw_line(Vector2(x * TILE, maxf(0.0, vy0)), Vector2(x * TILE, minf(room_size.y, vy1)), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
-		for y in range(maxi(1, ty0), mini(ROWS, ty1 + 1)):
-			draw_line(Vector2(maxf(0.0, vx0), y * TILE), Vector2(minf(room_size.x, vx1), y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
+			draw_line(Vector2(0.0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
+		for x in range(1, COLS):
+			draw_line(Vector2(x * TILE, 0.0), Vector2(x * TILE, room_size.y), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
+		for y in range(1, ROWS):
+			draw_line(Vector2(0.0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
 
-		# --- detailed wall panels (only tiles intersecting the camera view + 2 tiles) ---
-		var max_y: int = mini(art_grid.size() - 1, ty1)
-		for y in range(ty0, max_y + 1):
+		# --- detailed wall panels (baked once into the room texture) ---
+		for y in range(art_grid.size()):
 			var row: String = art_grid[y]
-			var max_x: int = mini(row.length() - 1, tx1)
-			for x in range(tx0, max_x + 1):
+			for x in range(row.length()):
 				if row[x] != "#":
 					continue
 				_draw_wall_tile(x, y, x * TILE, y * TILE, wall, edge_col, accent, accent2, glow_on)
@@ -519,6 +470,8 @@ var _shift_flash := 0.0
 var _time := 0.0
 var _stars: Array = []
 var _art: Node2D = null
+var _art_viewport: SubViewport = null
+var _art_sprite: Sprite2D = null
 var channel_requirements: Dictionary = {}
 var channel_progress: Dictionary = {}
 var channel_active: Dictionary = {}
@@ -581,6 +534,9 @@ func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 func _clear() -> void:
 	for c in get_children():
 		c.queue_free()
+	_art = null
+	_art_viewport = null
+	_art_sprite = null
 	doors.clear()
 	barriers.clear()
 	bridges.clear()
@@ -632,15 +588,43 @@ func _clear() -> void:
 	_doors_opened_emitted = false
 
 func _build_art() -> void:
+	# Bake the complete static room (backdrop, grid, every wall panel) once into a
+	# SubViewport render target and show it as one Sprite2D. The viewport is switched
+	# to UPDATE_ONCE after the first frame; re-baked only on quality/settings changes.
+	var room_px := Vector2i(int(COLS * TILE), int(ROWS * TILE))
+	var vp := SubViewport.new()
+	vp.name = "ArtViewport"
+	vp.size = room_px
+	vp.transparent_bg = false
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	_art_viewport = vp
 	var art := RoomArt.new()
 	art.name = "RoomArt"
 	art.art_palette = palette
 	art.art_grid = grid
 	art.stars = _stars
 	art.world = clampi(int(level.get("world", 1)), 1, 5)
-	art.z_index = -1
-	add_child(art)
+	vp.add_child(art)
 	_art = art
+	var sprite := Sprite2D.new()
+	sprite.name = "RoomArtSprite"
+	sprite.texture = vp.get_texture()
+	sprite.centered = false
+	sprite.position = Vector2.ZERO
+	sprite.z_index = -1
+	add_child(sprite)
+	_art_sprite = sprite
+	# Guarantee the first bake happens after the painter has entered the tree.
+	call_deferred("_bake_art")
+
+func _bake_art() -> void:
+	if _art != null and is_instance_valid(_art):
+		_art.queue_redraw()
+	if _art_viewport != null and is_instance_valid(_art_viewport):
+		_art_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _make_stars() -> void:
 	_stars.clear()
@@ -902,6 +886,7 @@ func try_push_crate(robot_node, push_dir: Vector2, gvec: Vector2) -> bool:
 	return true
 
 func _physics_process(delta: float) -> void:
+	_update_fx(delta)
 	if _magnet_sfx_cd > 0.0:
 		_magnet_sfx_cd = maxf(0.0, _magnet_sfx_cd - delta)
 	if robot == null or not is_instance_valid(robot):
@@ -1817,9 +1802,9 @@ func _ready() -> void:
 		GameState.settings_changed.connect(_on_settings_changed)
 
 func _on_settings_changed() -> void:
-	# Re-record dynamic layer and all object visuals immediately after a
-	# quality/glow/particle change (frozen low-quality nodes would otherwise
-	# keep their previous glow until a gameplay event).
+	# Re-bake the static room texture and redraw all dynamic/object visuals
+	# immediately after a quality/glow/particle change.
+	_bake_art()
 	queue_redraw()
 	for c in get_children():
 		if c is CanvasItem:
@@ -1836,7 +1821,8 @@ func _view_rect_local() -> Rect2:
 	return Rect2(Vector2(minf(p0.x, p1.x), minf(p0.y, p1.y)),
 		Vector2(absf(p1.x - p0.x), absf(p1.y - p0.y)))
 
-func _process(delta: float) -> void:
+func _update_fx(delta: float) -> void:
+	# Runs from _physics_process only: no _process, no per-frame redraw calls.
 	_time += delta
 	if _shift_flash > 0.0:
 		_shift_flash = maxf(0.0, _shift_flash - delta)

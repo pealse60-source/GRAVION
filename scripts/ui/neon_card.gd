@@ -14,7 +14,7 @@ var _hover := 0.0
 var _hovered := false
 var _held := false
 var _t := 0.0
-var _redraw_accum := 0.0
+var _anim_timer: Timer = null
 var _tag_sb: StyleBoxFlat = null
 
 func _ready() -> void:
@@ -40,15 +40,24 @@ func _ready() -> void:
 	if not focus_exited.is_connected(_on_focus):
 		focus_exited.connect(_on_focus)
 	disabled = locked
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.083
+	_anim_timer.timeout.connect(_on_anim_tick)
+	add_child(_anim_timer)
+	_start_anim()
 
 func _on_enter() -> void:
 	_hovered = true
 	if not disabled:
 		Audio.play_sfx("sfx_ui_hover", 0.95)
+	_start_anim()
+	queue_redraw()
 
 func _on_exit() -> void:
 	_hovered = false
 	_held = false
+	_start_anim()
 	queue_redraw()
 
 func _on_down() -> void:
@@ -62,21 +71,33 @@ func _on_up() -> void:
 	queue_redraw()
 
 func _on_focus() -> void:
+	_start_anim()
 	queue_redraw()
 
-func _process(delta: float) -> void:
-	_t += delta
+func _want_anim() -> bool:
+	var target := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
+	if absf(_hover - target) > 0.0004:
+		return true
+	return boss and not disabled and GameState.fx_ambient_enabled()
+
+func _start_anim() -> void:
+	if _anim_timer != null and _want_anim() and _anim_timer.is_stopped():
+		_anim_timer.start()
+
+func _on_anim_tick() -> void:
+	if _anim_timer == null:
+		return
+	var dt := _anim_timer.wait_time
+	_t += dt
 	var active := (_hovered or has_focus()) and not disabled
+	var target := 1.0 if active else 0.0
 	var prev := _hover
-	_hover = move_toward(_hover, 1.0 if active else 0.0, delta * 9.0)
-	if absf(_hover - prev) > 0.0004:
+	_hover = move_toward(_hover, target, dt * 9.0)
+	var pulse_on := boss and not disabled and GameState.fx_ambient_enabled()
+	if absf(_hover - prev) > 0.0004 or (pulse_on and absf(_hover - target) <= 0.0004):
 		queue_redraw()
-	elif boss and not disabled:
-		# Boss cards only need a slow pulse (~8 Hz), not per-frame redraws.
-		_redraw_accum += delta
-		if _redraw_accum >= 0.125:
-			_redraw_accum = 0.0
-			queue_redraw()
+	if not _want_anim():
+		_anim_timer.stop()
 
 func _round_pts(r: Rect2, rad: float) -> PackedVector2Array:
 	var rr := maxf(0.0, minf(rad, minf(r.size.x, r.size.y) * 0.5))

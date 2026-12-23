@@ -10,7 +10,7 @@ var accent := Color("#7b5cff")
 var accent2 := Color("#39d5ff")
 var dim_alpha := 0.82
 var _t := 0.0
-var _redraw_accum := 0.0
+var _anim_timer: Timer = null
 var _base: Control = null
 
 class BackdropBase:
@@ -95,7 +95,14 @@ func _ready() -> void:
 		resized.connect(_on_resized)
 	if not GameState.settings_changed.is_connected(_on_settings_changed):
 		GameState.settings_changed.connect(_on_settings_changed)
-	set_process(true)
+	# Timer-driven 10 Hz ambient overlay instead of queue_redraw() in _process().
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.1
+	_anim_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_anim_timer.timeout.connect(_on_anim_tick)
+	add_child(_anim_timer)
+	_apply_ambient_mode()
 
 func _on_resized() -> void:
 	if _base != null and is_instance_valid(_base):
@@ -105,16 +112,24 @@ func _on_resized() -> void:
 func _on_settings_changed() -> void:
 	if _base != null and is_instance_valid(_base):
 		_base.queue_redraw()
+	_apply_ambient_mode()
 	queue_redraw()
 
-func _process(delta: float) -> void:
-	_t += delta
-	if not GameState.fx_ambient_enabled():
+func _apply_ambient_mode() -> void:
+	if _anim_timer == null:
 		return
-	_redraw_accum += delta
-	if _redraw_accum >= 0.1:
-		_redraw_accum = 0.0
-		queue_redraw()
+	if GameState.fx_ambient_enabled():
+		if _anim_timer.is_stopped():
+			_anim_timer.start()
+	else:
+		_anim_timer.stop()
+
+func _on_anim_tick() -> void:
+	if not GameState.fx_ambient_enabled():
+		_apply_ambient_mode()
+		return
+	_t += _anim_timer.wait_time
+	queue_redraw()
 
 func _star(seed_i: int, salt: float) -> Vector2:
 	var sx := fposmod(sin(float(seed_i) * 127.1 + salt) * 43758.5453, 1.0)

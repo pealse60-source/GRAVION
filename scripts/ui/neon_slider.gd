@@ -17,6 +17,7 @@ var _t := 0.0
 var _touch_index := -99
 var _base_sb: StyleBoxFlat = null
 var _fill_sb: StyleBoxFlat = null
+var _anim_timer: Timer = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -26,13 +27,30 @@ func _ready() -> void:
 		mouse_entered.connect(_on_enter)
 	if not mouse_exited.is_connected(_on_exit):
 		mouse_exited.connect(_on_exit)
+	if not focus_entered.is_connected(_on_focus):
+		focus_entered.connect(_on_focus)
+	if not focus_exited.is_connected(_on_focus):
+		focus_exited.connect(_on_focus)
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.066
+	_anim_timer.timeout.connect(_on_anim_tick)
+	add_child(_anim_timer)
 
 func _on_enter() -> void:
 	_hovered = true
 	Audio.play_sfx("sfx_ui_hover", 0.9)
+	_start_anim()
+	queue_redraw()
 
 func _on_exit() -> void:
 	_hovered = false
+	_start_anim()
+	queue_redraw()
+
+func _on_focus() -> void:
+	_start_anim()
+	queue_redraw()
 
 func set_value_silent(v: float) -> void:
 	var nv := clampf(v, min_value, max_value)
@@ -40,12 +58,25 @@ func set_value_silent(v: float) -> void:
 		value = nv
 		queue_redraw()
 
-func _process(delta: float) -> void:
-	_t += delta
+func _want_anim() -> bool:
+	var target := 1.0 if (_hovered or _dragging or has_focus()) else 0.0
+	return absf(_hover - target) > 0.0004
+
+func _start_anim() -> void:
+	if _anim_timer != null and _want_anim() and _anim_timer.is_stopped():
+		_anim_timer.start()
+
+func _on_anim_tick() -> void:
+	if _anim_timer == null:
+		return
+	var dt := _anim_timer.wait_time
+	_t += dt
 	var prev := _hover
-	_hover = move_toward(_hover, 1.0 if (_hovered or _dragging or has_focus()) else 0.0, delta * 9.0)
+	_hover = move_toward(_hover, 1.0 if (_hovered or _dragging or has_focus()) else 0.0, dt * 9.0)
 	if absf(_hover - prev) > 0.0004:
 		queue_redraw()
+	if not _want_anim():
+		_anim_timer.stop()
 
 func _ratio() -> float:
 	if absf(max_value - min_value) < 0.00001:
@@ -79,8 +110,10 @@ func _gui_input(event: InputEvent) -> void:
 				Audio.play_sfx("sfx_ui_press", 0.92)
 				_set_from_x(mb.position.x)
 				grab_focus()
+				_start_anim()
 			else:
 				_dragging = false
+				_start_anim()
 			accept_event()
 	elif event is InputEventMouseMotion:
 		if _dragging:
@@ -93,9 +126,11 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging = true
 			Audio.play_sfx("sfx_ui_press", 0.92)
 			_set_from_x(_local_x(st.position))
+			_start_anim()
 		elif st.index == _touch_index or _touch_index == -99:
 			_touch_index = -99
 			_dragging = false
+			_start_anim()
 		accept_event()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag

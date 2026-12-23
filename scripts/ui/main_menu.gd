@@ -33,7 +33,7 @@ class GravionMenuButton:
 	var t := 0.0
 	var hover := 0.0
 	var held := false
-	var _redraw_accum := 0.0
+	var _anim_timer: Timer = null
 	var _hovered := false
 
 	func _ready() -> void:
@@ -52,25 +52,68 @@ class GravionMenuButton:
 		button_up.connect(_on_button_up_evt)
 		if not resized.is_connected(_on_resized):
 			resized.connect(_on_resized)
+		if not focus_entered.is_connected(_on_focus_evt):
+			focus_entered.connect(_on_focus_evt)
+		if not focus_exited.is_connected(_on_focus_evt):
+			focus_exited.connect(_on_focus_evt)
+		_anim_timer = Timer.new()
+		_anim_timer.one_shot = false
+		_anim_timer.wait_time = 0.066
+		_anim_timer.timeout.connect(_on_anim_tick)
+		add_child(_anim_timer)
+		_ensure_anim()
+
+	func _want_anim() -> bool:
+		var target := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
+		if absf(hover - target) > 0.0004:
+			return true
+		return primary and not disabled and GameState.fx_extra_enabled()
+
+	func _ensure_anim() -> void:
+		if _anim_timer != null and _want_anim() and _anim_timer.is_stopped():
+			_anim_timer.start()
+
+	func _on_focus_evt() -> void:
+		_ensure_anim()
+		queue_redraw()
+
+	func _on_anim_tick() -> void:
+		if _anim_timer == null:
+			return
+		var dt := _anim_timer.wait_time
+		t += dt
+		var active := (_hovered or has_focus()) and not disabled
+		var target := 1.0 if active else 0.0
+		var prev := hover
+		hover = move_toward(hover, target, dt * 13.0)
+		var pulse_on := primary and not disabled and GameState.fx_extra_enabled()
+		if absf(hover - prev) > 0.0004 or (pulse_on and absf(hover - target) <= 0.0004):
+			queue_redraw()
+		if not _want_anim():
+			_anim_timer.stop()
 
 	func _on_mouse_entered() -> void:
 		_hovered = true
 		if not disabled:
 			Audio.play_sfx("sfx_ui_hover", 1.0)
+		_ensure_anim()
 
 	func _on_mouse_exited() -> void:
 		_hovered = false
 		held = false
+		_ensure_anim()
 		queue_redraw()
 
 	func _on_button_down_evt() -> void:
 		held = true
 		if not disabled:
 			Audio.play_sfx("sfx_ui_press", 1.0)
+		_ensure_anim()
 		queue_redraw()
 
 	func _on_button_up_evt() -> void:
 		held = false
+		_ensure_anim()
 		queue_redraw()
 
 	func set_label(txt: String) -> void:
@@ -80,20 +123,6 @@ class GravionMenuButton:
 	func _on_resized() -> void:
 		pivot_offset = size * 0.5
 		queue_redraw()
-
-	func _process(delta: float) -> void:
-		t += delta
-		var want := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
-		var prev := hover
-		hover = move_toward(hover, want, delta * 13.0)
-		if absf(hover - prev) > 0.0004:
-			queue_redraw()
-		elif primary and not disabled:
-			# Idle pulse on the primary button only, throttled to ~15 Hz.
-			_redraw_accum += delta
-			if _redraw_accum >= 0.066:
-				_redraw_accum = 0.0
-				queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
@@ -219,9 +248,12 @@ var _glance_left := 0.0
 var _parallax := Vector2.ZERO
 var _parallax_target := Vector2.ZERO
 var _mouse_seen := false
-var _redraw_accum := 0.0
+var _anim_timer: Timer = null
 var _veil_tex: GradientTexture2D = null
 var _veil_world := -1
+var _cloud_tex: ImageTexture = null
+var _theme_cache: Dictionary = {}
+var _theme_world := -1
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -244,6 +276,8 @@ func _ready() -> void:
 		GameState.settings_changed.connect(_on_settings_changed)
 	_blink_timer = randf_range(3.0, 6.0)
 	_glance_timer = randf_range(6.5, 11.0)
+	_setup_anim_timer()
+	_apply_anim_mode(true)
 	call_deferred("_play_intro")
 
 func _on_settings_changed() -> void:
@@ -252,6 +286,72 @@ func _on_settings_changed() -> void:
 		_parallax = Vector2.ZERO
 	_veil_tex = null
 	_veil_world = -1
+	_theme_cache.clear()
+	_apply_anim_mode(true)
+
+func _setup_anim_timer() -> void:
+	if _anim_timer != null:
+		return
+	_anim_timer = Timer.new()
+	_anim_timer.one_shot = false
+	_anim_timer.wait_time = 0.066
+	_anim_timer.timeout.connect(_on_anim_tick)
+	add_child(_anim_timer)
+
+func _apply_anim_mode(force_redraw := false) -> void:
+	if _anim_timer == null:
+		return
+	if not GameState.fx_ambient_enabled():
+		# Low quality: static prepared backdrop/logo, redrawn only on events.
+		# Advance past the intro reveal once so the wordmark is visible.
+		if _t < 0.5:
+			_t = 0.5
+			force_redraw = true
+		_blink_left = 0.0
+		_glance_left = 0.0
+		_parallax = Vector2.ZERO
+		_parallax_target = Vector2.ZERO
+		_anim_timer.stop()
+	else:
+		# High runs extra layers at ~15 Hz; Medium keeps the robot/parallax at
+		# ~10 Hz without clouds/birds/motes; Low is frozen above.
+		_anim_timer.wait_time = 0.066 if GameState.fx_extra_enabled() else 0.1
+		if _anim_timer.is_stopped():
+			_anim_timer.start()
+	if force_redraw:
+		queue_redraw()
+
+func _on_anim_tick() -> void:
+	if _anim_timer == null or not GameState.fx_ambient_enabled():
+		_apply_anim_mode(true)
+		return
+	var delta := _anim_timer.wait_time
+	_t += delta
+	if GameState.fx_parallax_enabled():
+		if not _mouse_seen:
+			_parallax_target = Vector2(sin(_t * 0.224) * 0.30, sin(_t * 0.154) * 0.16)
+		_parallax = _parallax.lerp(_parallax_target, clampf(delta * 3.4, 0.0, 1.0))
+	else:
+		_parallax = Vector2.ZERO
+	# Periodic blink (every 3-6 s) and occasional glance toward the menu column.
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_timer = randf_range(3.0, 6.0)
+		_blink_left = 0.15
+	if _blink_left > 0.0:
+		_blink_left = maxf(0.0, _blink_left - delta)
+	_glance_timer -= delta
+	if _glance_timer <= 0.0:
+		_glance_timer = randf_range(6.5, 11.5)
+		_glance_left = randf_range(0.8, 1.35)
+	if _glance_left > 0.0:
+		_glance_left = maxf(0.0, _glance_left - delta)
+	var look_target := 0.0
+	if _button_hover >= 0 or _button_held >= 0:
+		look_target = 1.0
+	elif _glance_left > 0.0:
+		look_target = 0.62
+	_look = move_toward(_look, look_target, delta * 4.6)
 	queue_redraw()
 
 func _veil_texture(veil: Color) -> GradientTexture2D:
@@ -281,6 +381,8 @@ func _veil_texture(veil: Color) -> GradientTexture2D:
 func _theme() -> Dictionary:
 	# White typography like the reference; the veil, cloud drift, birds, particles and
 	# accent marker follow the current world's distinct palette.
+	if _theme_world == _world and not _theme_cache.is_empty():
+		return _theme_cache
 	var th := {
 		"veil": Color("#06142e"), "accent": Color("#8fd2ff"), "accent2": Color("#d8f3ff"),
 		"ink": Color("#ffffff"), "ink_soft": Color("#dcecff"), "footer": Color("#c6dcf7"),
@@ -332,6 +434,8 @@ func _theme() -> Dictionary:
 			th["bird"] = Color(0.86, 0.9, 1.0, 0.46)
 			th["particle"] = Color("#e6e1ff")
 			th["robot_tint"] = Color(0.82, 0.88, 1.0)
+	_theme_world = _world
+	_theme_cache = th
 	return th
 
 func _build_ui() -> void:
@@ -587,60 +691,43 @@ func _on_intro_closed() -> void:
 	if main != null:
 		main.show_gameplay(1)
 
-func _process(delta: float) -> void:
-	if not GameState.fx_ambient_enabled():
-		# Low quality: static prepared backdrop/logo, redrawn only on events.
-		# Advance past the intro reveal once so the wordmark is visible.
-		if _t < 0.5:
-			_t = 0.5
-			queue_redraw()
-		_blink_left = 0.0
-		_glance_left = 0.0
-		_parallax = Vector2.ZERO
-		return
-	_t += delta
-	if GameState.fx_parallax_enabled():
-		if not _mouse_seen:
-			_parallax_target = Vector2(sin(_t * 0.224) * 0.30, sin(_t * 0.154) * 0.16)
-		_parallax = _parallax.lerp(_parallax_target, clampf(delta * 3.4, 0.0, 1.0))
-	else:
-		_parallax = Vector2.ZERO
-	# Periodic blink (every 3-6 s) and occasional glance toward the menu column.
-	_blink_timer -= delta
-	if _blink_timer <= 0.0:
-		_blink_timer = randf_range(3.0, 6.0)
-		_blink_left = 0.15
-	if _blink_left > 0.0:
-		_blink_left = maxf(0.0, _blink_left - delta)
-	_glance_timer -= delta
-	if _glance_timer <= 0.0:
-		_glance_timer = randf_range(6.5, 11.5)
-		_glance_left = randf_range(0.8, 1.35)
-	if _glance_left > 0.0:
-		_glance_left = maxf(0.0, _glance_left - delta)
-	var look_target := 0.0
-	if _button_hover >= 0 or _button_held >= 0:
-		look_target = 1.0
-	elif _glance_left > 0.0:
-		look_target = 0.62
-	_look = move_toward(_look, look_target, delta * 4.6)
-	# Menu backdrop/robot animation runs at 20 Hz (High) / ~12 Hz (Medium),
-	# never at full display refresh.
-	_redraw_accum += delta
-	var interval := 0.05 if GameState.quality_level() >= 2 else 0.085
-	if _redraw_accum >= interval:
-		_redraw_accum = 0.0
-		queue_redraw()
+func _cloud_puff_texture() -> ImageTexture:
+	if _cloud_tex != null:
+		return _cloud_tex
+	# Pre-render the 5-circle cloud puff once into a small RGBA texture so each
+	# cloud becomes a single textured quad instead of five antialiased circles.
+	var w := 64
+	var h := 48
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var puffs := [
+		Vector3(-0.62, 0.10, 0.34 * 0.72),
+		Vector3(0.50, 0.14, 0.30 * 0.72),
+		Vector3(-0.26, -0.10, 0.42 * 0.88),
+		Vector3(0.24, -0.16, 0.48),
+		Vector3(0.70, 0.04, 0.30 * 0.90),
+	]
+	for py in range(h):
+		var ny := ((float(py) + 0.5) / float(h)) * 1.7 - 0.85
+		for px in range(w):
+			var nx := ((float(px) + 0.5) / float(w)) * 2.4 - 1.2
+			var cov := 0.0
+			for pf in puffs:
+				var dx := nx - float(pf.x)
+				var dy := ny - float(pf.y)
+				var d := sqrt(dx * dx + dy * dy)
+				var c := clampf((float(pf.z) - d) / 0.035, 0.0, 1.0) * (0.72 + 0.28 * float(pf.z))
+				cov = cov + c * (1.0 - cov)
+			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, clampf(cov, 0.0, 1.0)))
+	_cloud_tex = ImageTexture.create_from_image(img)
+	return _cloud_tex
 
 func _draw_cloud_puff(c: Vector2, s: float, col: Color, a: float) -> void:
-	draw_circle(c + Vector2(-s * 0.62, s * 0.10), s * 0.34, Color(col.r, col.g, col.b, a * 0.72))
-	draw_circle(c + Vector2(s * 0.50, s * 0.14), s * 0.30, Color(col.r, col.g, col.b, a * 0.72))
-	draw_circle(c + Vector2(-s * 0.26, -s * 0.10), s * 0.42, Color(col.r, col.g, col.b, a * 0.88))
-	draw_circle(c + Vector2(s * 0.24, -s * 0.16), s * 0.48, Color(col.r, col.g, col.b, a))
-	draw_circle(c + Vector2(s * 0.70, s * 0.04), s * 0.30, Color(col.r, col.g, col.b, a * 0.90))
+	draw_texture_rect(_cloud_puff_texture(),
+		Rect2(c - Vector2(s * 1.2, s * 0.85), Vector2(s * 2.4, s * 1.7)),
+		false, Color(col.r, col.g, col.b, a))
 
 func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
-	if not GameState.fx_ambient_enabled():
+	if not GameState.fx_extra_enabled():
 		return
 	var col: Color = th["cloud"]
 	var base_a: float = float(th["cloud_a"])
@@ -660,7 +747,7 @@ func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
 		_draw_cloud_puff(Vector2(cx, cy), cs, col, base_a * depth)
 
 func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
-	if not GameState.fx_ambient_enabled():
+	if not GameState.fx_extra_enabled():
 		return
 	var q := GameState.quality_level()
 	var bird_col: Color = th["bird"]
