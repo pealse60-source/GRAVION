@@ -207,7 +207,7 @@ def check_levels():
                 err(f"level {lid}: grid must be 32x18")
             if not lvl.get("solution"):
                 err(f"level {lid}: missing solution")
-            allowed = set("#.PEDBX^LVTtRYHFlrud")
+            allowed = set("#.PEDBX^LVTtRYHFlrudGSMNcKAW")
             bad_chars = sorted({ch for row in grid for ch in row if ch not in allowed})
             if bad_chars:
                 err(f"level {lid}: unknown grid chars {bad_chars}")
@@ -238,6 +238,24 @@ def check_levels():
             for p in lvl.get("platforms", []):
                 if "x" not in p or "to_x" not in p:
                     err(f"level {lid}: malformed platform")
+                if p.get("kind", "platform") not in ("platform", "elevator", "temporary"):
+                    err(f"level {lid}: unknown platform kind {p.get('kind')}")
+            channels = lvl.get("channels")
+            if isinstance(channels, dict):
+                for bucket in ("buttons", "doors", "barriers", "bridges", "portals", "requirements"):
+                    if bucket in channels and not isinstance(channels[bucket], dict):
+                        err(f"level {lid}: channels.{bucket} must be dict")
+            elif any(ch in "BRKDYH" for row in grid for ch in row):
+                err(f"level {lid}: channels map required for channel mechanics")
+            for field in ("gravity_zones", "magnetic_fields"):
+                val = lvl.get(field)
+                if val is not None and not isinstance(val, dict):
+                    err(f"level {lid}: {field} must be a dict")
+            push_c = sum(row.count("c") for row in grid)
+            if push_c > 1:
+                err(f"level {lid}: at most one push crate c allowed")
+            if push_c and not any("K" in row for row in grid):
+                err(f"level {lid}: push crate c requires crate-only plate K")
     if total_main != 150:
         err(f"main levels expected 150, got {total_main}")
     if sorted(bosses) != [20, 40, 60, 80, 100, 120, 150]:
@@ -273,15 +291,41 @@ def check_levels():
 def check_audio():
     with open(os.path.join(ROOT, "scripts/autoload/audio_manager.gd"), encoding="utf-8") as f:
         src = f.read()
-    names = set(re.findall(r'"([a-z_]+)"', src))
     audio_dir = os.path.join(ROOT, "assets/audio")
     wavs = {fn[:-4] for fn in os.listdir(audio_dir) if fn.endswith(".wav")}
-    required = {"music_menu", "music_explore", "music_puzzle", "music_danger", "music_boss", "music_secret", "music_final",
-                "sfx_move", "sfx_gravity", "sfx_hit", "sfx_win", "sfx_lose", "sfx_button", "sfx_collect", "sfx_door", "sfx_robot", "sfx_pickup", "sfx_alert"}
+    music_start = src.index("const MUSIC_MAP")
+    sfx_start = src.index("const SFX_FILES")
+    music_block = src[music_start:sfx_start]
+    sfx_end = src.index("]", sfx_start)
+    sfx_block = src[sfx_start:sfx_end]
+    required = set(re.findall(r'"(music_[a-z_]+)"', music_block))
+    required |= set(re.findall(r'"(sfx_[a-z_]+)"', sfx_block))
     missing = required - wavs
     if missing:
         err(f"missing audio files: {sorted(missing)}")
-    print(f"Audio files: {len(wavs)}")
+    # Validate every required WAV header and sample range (no clipping/silence).
+    import math
+    import struct
+    import wave
+    for name in sorted(required & wavs):
+        path = os.path.join(audio_dir, name + ".wav")
+        try:
+            with wave.open(path, "rb") as w:
+                ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+                raw = w.readframes(n)
+            if ch != 1 or sw != 2 or sr != 22050 or n <= 0:
+                err(f"audio {name}.wav: bad format {ch}ch/{sw * 8}bit/{sr}Hz/{n}f")
+                continue
+            vals = struct.unpack("<%dh" % (len(raw) // 2), raw)
+            peak = max(abs(v) for v in vals) / 32767.0
+            rms = math.sqrt(sum(v * v for v in vals) / len(vals)) / 32767.0
+            if peak >= 0.999:
+                err(f"audio {name}.wav: clipping peak {peak:.3f}")
+            if rms < 0.01:
+                err(f"audio {name}.wav: near-silent rms {rms:.4f}")
+        except Exception as e:
+            err(f"audio {name}.wav: invalid WAV ({e})")
+    print(f"Audio files: {len(wavs)} (validated {len(required & wavs)})")
 
 
 def main():

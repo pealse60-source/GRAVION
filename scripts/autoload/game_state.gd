@@ -34,6 +34,7 @@ func _ready() -> void:
 	progress = _default_progress()
 	load_game()
 	_apply_fps_limit()
+	_apply_quality()
 	Audio.apply_settings()
 
 func _default_progress() -> Dictionary:
@@ -232,6 +233,7 @@ func reset_settings() -> void:
 	settings_changed.emit()
 	language_changed.emit()
 	_apply_fps_limit()
+	_apply_quality()
 	Audio.apply_settings()
 
 func set_setting(key: String, value) -> void:
@@ -241,12 +243,29 @@ func set_setting(key: String, value) -> void:
 		language_changed.emit()
 	if key == "fps_limit":
 		_apply_fps_limit()
+	elif key == "quality":
+		_apply_quality()
 	Audio.apply_settings()
 	save_game()
 
 func _apply_fps_limit() -> void:
 	var lim := int(settings.get("fps_limit", 60))
 	Engine.max_fps = lim if lim > 0 else 0
+
+func _apply_quality() -> void:
+	# Quality controls only cheap, reversible render settings; gameplay code
+	# already respects the separate particles/glow toggles.
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var q := int(settings.get("quality", 2))
+	match q:
+		0:
+			vp.msaa_2d = Viewport.MSAA_DISABLED
+		1, 2:
+			vp.msaa_2d = Viewport.MSAA_2X
+		_:
+			vp.msaa_2d = Viewport.MSAA_2X
 
 func get_level(id) -> Dictionary:
 	if typeof(id) == TYPE_INT:

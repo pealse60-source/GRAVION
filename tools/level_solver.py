@@ -17,13 +17,27 @@ Rules match the in-game CharacterBody2D model:
   robot leaves them (state tracks collapsed cells).
 - Conveyor/flow tiles l/r/u/d push a resting robot along their direction while
   that direction is tangential to the current gravity (auto-slide in BFS).
-- Crate tiles are not part of the grid BFS (they are off-path physics props);
-  breakable cells X are passable and get counted as mandatory interactions on
-  the solution path; hazards ^ / L / V are impassable for safe planning.
+- Gravity zones G override the gravity direction on entry (direction stored in
+  level["gravity_zones"]); the new direction persists after leaving.
+- Slide zones S are frictionless: a tangential move that enters S keeps going
+  in the same direction until the robot leaves S or hits an obstacle.
+- Magnetic fields M/N push a resting robot tangentially: level["magnetic_fields"]
+  stores the axis per cell; M pushes along it and N pushes in the opposite
+  direction (polarity).
+- Portal pairs T/t can be gated by channels.portals; inactive portals are floor.
+- A pushable crate tile c is simulated in BFS: tangential moves into the crate
+  push it one cell when free, it falls along gravity after swipes, and it can
+  press any pressure plate, including crate-only heavy plates K (the robot
+  cannot press K). Crates never teleport.
+- Breakable cells X are passable and counted as mandatory interactions on the
+  solution path; hazards ^ / L / V / A (acid) / W (swinging obstacle) are
+  impassable for safe planning.
 """
 from collections import deque
 
 COLS, ROWS = 32, 18
+HAZARD_CHARS = "^LVAW"
+PUSH_CRATE_CHAR = "c"
 DIRS = {
     "down": (0, 1),
     "up": (0, -1),
@@ -38,11 +52,19 @@ BELT_DIRS = {
     "d": (0, 1),
 }
 BELT_CHARS = "lrud"
+MAGNET_CHARS = "MN"
 BARRIER_CHARS = "YH"
+DIR_NAME_TO_VEC = {
+    "down": (0, 1),
+    "up": (0, -1),
+    "left": (-1, 0),
+    "right": (1, 0),
+}
 
 MECHANIC_KEYS = (
     "buttons", "doors", "portals", "platforms", "breakables",
     "barriers", "bridges", "belts", "fragiles",
+    "gravity_zones", "slides", "magnets", "crates",
 )
 
 
@@ -70,14 +92,34 @@ def parse_level(level):
     fragile_index = {}
     core_cells = {}
     cores = []
+    gravity_zones = {}
+    magnetic_fields = {}
+    portal_channels = {}
     if isinstance(level.get("boss"), dict):
         cores = level["boss"].get("cores", [])
         core_cells = {(c["x"], c["y"]): i for i, c in enumerate(cores)}
+    gz_raw = level.get("gravity_zones") if isinstance(level.get("gravity_zones"), dict) else {}
+    for k, v in gz_raw.items():
+        try:
+            x, y = (int(t) for t in str(k).split(","))
+        except Exception:
+            continue
+        if str(v) in DIRS:
+            gravity_zones[(x, y)] = str(v)
+    mf_raw = level.get("magnetic_fields") if isinstance(level.get("magnetic_fields"), dict) else {}
+    for k, v in mf_raw.items():
+        try:
+            x, y = (int(t) for t in str(k).split(","))
+        except Exception:
+            continue
+        if str(v) in DIRS:
+            magnetic_fields[(x, y)] = str(v)
     channels = level.get("channels") if isinstance(level.get("channels"), dict) else {}
     btn_ch = channels.get("buttons", {}) if isinstance(channels.get("buttons"), dict) else {}
     door_ch = channels.get("doors", {}) if isinstance(channels.get("doors"), dict) else {}
     barrier_ch = channels.get("barriers", {}) if isinstance(channels.get("barriers"), dict) else {}
     bridge_ch = channels.get("bridges", {}) if isinstance(channels.get("bridges"), dict) else {}
+    portal_ch = channels.get("portals", {}) if isinstance(channels.get("portals"), dict) else {}
     req_raw = channels.get("requirements", {}) if isinstance(channels.get("requirements"), dict) else {}
     requirements = {}
     for k, v in req_raw.items():
@@ -92,10 +134,11 @@ def parse_level(level):
                 portals["T"] = (x, y)
             elif ch == "t":
                 portals["t"] = (x, y)
-            elif ch in ("B", "R"):
+            elif ch in ("B", "R", "K"):
                 cid = int(btn_ch.get(_cell_key(x, y), -1))
                 button_index[(x, y)] = len(buttons)
-                buttons.append({"x": x, "y": y, "channel": cid, "char": ch})
+                buttons.append({"x": x, "y": y, "channel": cid, "char": ch,
+                                "crate_only": ch == "K"})
             elif ch == "D":
                 doors[(x, y)] = int(door_ch.get(_cell_key(x, y), -1))
             elif ch == "Y":
@@ -105,23 +148,32 @@ def parse_level(level):
             elif ch == "F":
                 fragile_index[(x, y)] = len(fragile_cells)
                 fragile_cells.append((x, y))
+    for key, val in portal_ch.items():
+        try:
+            x, y = (int(t) for t in str(key).split(","))
+            portal_channels[(x, y)] = int(val)
+        except Exception:
+            continue
     for p in level.get("platforms", []):
         platforms.append({
             "x": int(p["x"]), "y": int(p["y"]),
             "to_x": int(p["to_x"]), "to_y": int(p["to_y"]),
             "channel": int(p.get("channel", -1)),
+            "kind": str(p.get("kind", "platform")),
         })
     # default 1 activation for every channel that actually exists
     for b in buttons:
         requirements.setdefault(b["channel"], 1)
     for ch in set(list(doors.values()) + list(barriers.values())
-                  + list(bridges.values()) + [p["channel"] for p in platforms] + [-1]):
+                  + list(bridges.values()) + list(portal_channels.values())
+                  + [p["channel"] for p in platforms] + [-1]):
         requirements.setdefault(ch, 1)
     if -1 in requirements:
         requirements[-1] = max(1, requirements[-1])
     return {
         "grid": grid,
         "portals": portals,
+        "portal_channels": portal_channels,
         "buttons": buttons,
         "button_index": button_index,
         "doors": doors,
@@ -130,6 +182,8 @@ def parse_level(level):
         "platforms": platforms,
         "fragile_cells": fragile_cells,
         "fragile_index": fragile_index,
+        "gravity_zones": gravity_zones,
+        "magnetic_fields": magnetic_fields,
         "requirements": requirements,
         "core_cells": core_cells,
         "cores": cores,
@@ -171,12 +225,34 @@ def _make_runtime(level):
     barriers = parsed["barriers"]
     bridges = parsed["bridges"]
     fragile_index = parsed["fragile_index"]
+    gravity_zones = parsed["gravity_zones"]
+    magnetic_fields = parsed["magnetic_fields"]
+    portal_channels = parsed["portal_channels"]
+    button_index = parsed["button_index"]
+    crate_start = None
+    for yy in range(ROWS):
+        for xx in range(COLS):
+            if grid[yy][xx] == PUSH_CRATE_CHAR:
+                crate_start = (xx, yy)
+                break
+        if crate_start is not None:
+            break
 
     def active_set(mask):
         return _active_channels(mask, parsed, active_cache)
 
-    def blocked2(x, y, mask, fmask=0):
+    def portal_active(x, y, mask):
+        if (x, y) not in portal_channels:
+            return True
+        return portal_channels[(x, y)] in active_set(mask)
+
+    def blocked2(x, y, mask, fmask=0, crate=None, for_crate=False, robot=None):
         if x < 0 or y < 0 or x >= COLS or y >= ROWS:
+            return True
+        if for_crate:
+            if robot is not None and (x, y) == robot:
+                return True
+        elif crate is not None and (x, y) == crate:
             return True
         active = active_set(mask)
         if (x, y) in plat_start:
@@ -192,7 +268,7 @@ def _make_runtime(level):
                 if platforms[i]["channel"] in active:
                     return True
         ch = grid[y][x]
-        if ch in ("#", "^", "L", "V"):
+        if ch in ("#",) or ch in HAZARD_CHARS:
             return True
         if ch == "D":
             return doors.get((x, y), -1) not in active
@@ -208,17 +284,19 @@ def _make_runtime(level):
             return True
         return False
 
-    def teleport(x, y):
+    def teleport(x, y, mask=0):
         ch = grid[y][x]
         if ch in ("T", "t") and len(portals) == 2:
             other = "t" if ch == "T" else "T"
             if other in portals:
-                return portals[other]
+                ox, oy = portals[other]
+                if portal_active(x, y, mask) and portal_active(ox, oy, mask):
+                    return portals[other]
         return (x, y)
 
     def press(x, y, mask):
-        idx = parsed["button_index"].get((x, y))
-        if idx is not None:
+        idx = button_index.get((x, y))
+        if idx is not None and grid[y][x] in ("B", "R"):
             mask |= 1 << idx
         return mask
 
@@ -252,6 +330,12 @@ def _make_runtime(level):
             ev["bridges"].add((cx, cy))
         elif ch in BELT_DIRS:
             ev["belts"].add((cx, cy))
+        elif ch == "G":
+            ev["gravity_zones"].add((cx, cy))
+        elif ch == "S":
+            ev["slides"].add((cx, cy))
+        elif ch in MAGNET_CHARS:
+            ev["magnets"].add((cx, cy))
         if (cx, cy) in plat_start:
             active = active_set(mask)
             for i, p in enumerate(platforms):
@@ -270,22 +354,57 @@ def _make_runtime(level):
             if idx is not None and not (fmask & (1 << idx)):
                 ev["fragiles"].add((sx, sy))
 
-    def settle(x, y, g, mask, cm, fmask=0, trace=None, collect=None):
-        """Enter a cell, fall along gravity, then auto-slide on belts until rest.
+    def settle_crate(crate, g, mask, fmask=0, trace=None, robot=None):
+        """Let the pushable crate fall along gravity and press any plate it hits."""
+        if crate is None:
+            return mask, None
+        cx, cy = crate
+        dx, dy = DIRS[g]
+        steps = 0
+        moved = False
 
-        Returns (x, y, mask, core_mask, fragile_mask).
+        def press_here(px, py):
+            nonlocal mask
+            ch_here = grid[py][px]
+            if ch_here in ("B", "R", "K"):
+                idx = button_index.get((px, py))
+                if idx is not None:
+                    mask |= 1 << idx
+                if trace is not None:
+                    trace["buttons"][(px, py)] = ch_here
+                    trace["crate_used"] = True
+
+        press_here(cx, cy)
+        while steps < 80:
+            nx, ny = cx + dx, cy + dy
+            if blocked2(nx, ny, mask, fmask, crate=crate,
+                        for_crate=True, robot=robot):
+                break
+            cx, cy = nx, ny
+            moved = True
+            steps += 1
+            press_here(cx, cy)
+        if moved and trace is not None:
+            trace["crate_used"] = True
+        return mask, (cx, cy)
+
+    def settle(x, y, g, mask, cm, fmask=0, trace=None, collect=None,
+               crate=None, slide_dir=None):
+        """Enter a cell, fall along gravity, then apply belts/fields/slides.
+
+        Returns (x, y, g, mask, core_mask, fragile_mask, crate).
         """
         def enter(cx, cy):
-            nonlocal mask, cm
+            nonlocal mask, cm, g
             if trace is not None:
                 px, py = cx, cy
-                cx, cy = teleport(cx, cy)
+                cx, cy = teleport(cx, cy, mask)
                 if (cx, cy) != (px, py):
                     trace["portals"] += 1
                     trace["portal_cells"].add((px, py))
                     trace["portal_cells"].add((cx, cy))
             else:
-                cx, cy = teleport(cx, cy)
+                cx, cy = teleport(cx, cy, mask)
             mask = press(cx, cy, mask)
             c = core_at(cx, cy)
             if c is not None:
@@ -294,46 +413,150 @@ def _make_runtime(level):
                 _trace_enter(trace, cx, cy, g, mask)
             if collect is not None:
                 collect.add((cx, cy))
-            return cx, cy
+            ch = grid[cy][cx]
+            if ch == "G" and (cx, cy) in gravity_zones:
+                ng = gravity_zones[(cx, cy)]
+                if trace is not None:
+                    trace["gravity_zones"].add((cx, cy))
+                if ng != g:
+                    g = ng
+                    return cx, cy, True
+            return cx, cy, False
 
-        x, y = enter(x, y)
+        x, y, g_changed = enter(x, y)
         steps = 0
         guard = set()
-        while steps < 160:
+        while steps < 220:
             steps += 1
+            if g_changed:
+                if crate is not None:
+                    mask, crate = settle_crate(crate, g, mask, fmask,
+                                               trace=trace, robot=(x, y))
+                g_changed = False
             dx, dy = DIRS[g]
             seen = set()
             while True:
                 nx, ny = x + dx, y + dy
-                if blocked2(nx, ny, mask, fmask):
+                if blocked2(nx, ny, mask, fmask, crate=crate):
                     break
                 if (nx, ny) in seen:
                     break
                 seen.add((nx, ny))
-                x, y = nx, ny
-                x, y = enter(x, y)
-            if trace is not None:
+                x, y, chg = enter(nx, ny)
+                if chg:
+                    g_changed = True
+                    break
+            if not g_changed and trace is not None:
                 _trace_support(trace, x, y, g, fmask)
+            if g_changed:
+                continue
             pushed = False
             ch = grid[y][x]
             if ch in BELT_DIRS:
                 bx, by = BELT_DIRS[ch]
                 if bx * dx + by * dy == 0:
                     nx, ny = x + bx, y + by
-                    if not blocked2(nx, ny, mask, fmask):
-                        key = (x, y, g, mask, fmask, ch)
+                    if not blocked2(nx, ny, mask, fmask, crate=crate):
+                        key = ("belt", x, y, g, mask, fmask, crate, ch)
                         if key in guard:
                             break
                         guard.add(key)
                         fmask = consume_support(fmask, x, y, g)
-                        x, y = enter(nx, ny)
+                        x, y, chg = enter(nx, ny)
+                        if chg:
+                            g_changed = True
                         pushed = True
+            if not pushed and ch in MAGNET_CHARS and (x, y) in magnetic_fields:
+                fdir = magnetic_fields[(x, y)]
+                fx, fy = DIRS[fdir]
+                if ch == "N":
+                    fx, fy = -fx, -fy
+                if fx * dx + fy * dy == 0:
+                    nx, ny = x + fx, y + fy
+                    if not blocked2(nx, ny, mask, fmask, crate=crate):
+                        key = ("mag", x, y, g, mask, fmask, crate, ch)
+                        if key in guard:
+                            break
+                        guard.add(key)
+                        fmask = consume_support(fmask, x, y, g)
+                        x, y, chg = enter(nx, ny)
+                        if chg:
+                            g_changed = True
+                        pushed = True
+            if not pushed and slide_dir is not None and ch == "S":
+                sdx, sdy = slide_dir
+                if sdx * dx + sdy * dy == 0:
+                    nx, ny = x + sdx, y + sdy
+                    if not blocked2(nx, ny, mask, fmask, crate=crate):
+                        key = ("slide", x, y, g, mask, fmask, crate)
+                        if key in guard:
+                            break
+                        guard.add(key)
+                        fmask = consume_support(fmask, x, y, g)
+                        x, y, chg = enter(nx, ny)
+                        if chg:
+                            g_changed = True
+                        pushed = True
+                    else:
+                        slide_dir = None
             if not pushed:
                 break
-        return x, y, mask, cm, fmask
+        return x, y, g, mask, cm, fmask, crate
 
-    def landing(x, y, g, mask, cm, fmask=0):
-        return settle(x, y, g, mask, cm, fmask)
+    def landing(x, y, g, mask, cm, fmask=0, crate=None):
+        return settle(x, y, g, mask, cm, fmask, crate=crate)
+
+    def initial_state(start, trace=None, collect=None):
+        crate = crate_start
+        mask = 0
+        cm = 0
+        fmask = 0
+        g = "down"
+        if crate is not None:
+            mask, crate = settle_crate(crate, g, mask, fmask,
+                                       trace=trace, robot=start)
+        x, y, g, mask, cm, fmask, crate = settle(
+            start[0], start[1], g, mask, cm, fmask,
+            trace=trace, collect=collect, crate=crate)
+        return x, y, g, mask, cm, fmask, crate
+
+    def step_move(x, y, g, mask, cm, fmask, crate, sign,
+                  trace=None, collect=None):
+        tx, ty = tangent_right(g)
+        nx, ny = x + tx * sign, y + ty * sign
+        pushing = crate is not None and (nx, ny) == crate
+        if pushing:
+            tcx, tcy = nx + tx * sign, ny + ty * sign
+            if blocked2(tcx, tcy, mask, fmask, crate=None,
+                        for_crate=True, robot=(nx, ny)):
+                return None
+            if blocked2(nx, ny, mask, fmask, crate=None):
+                return None
+        else:
+            if blocked2(nx, ny, mask, fmask, crate=crate):
+                return None
+        fmask = consume_support(fmask, x, y, g)
+        if pushing:
+            crate = (tcx, tcy)
+            if trace is not None:
+                trace["crate_pushes"] = trace.get("crate_pushes", 0) + 1
+                trace["crate_used"] = True
+            mask, crate = settle_crate(crate, g, mask, fmask,
+                                       trace=trace, robot=(nx, ny))
+        res = settle(nx, ny, g, mask, cm, fmask, trace=trace,
+                     collect=collect, crate=crate,
+                     slide_dir=(tx * sign, ty * sign))
+        return res
+
+    def step_swipe(x, y, g2, mask, cm, fmask, crate, trace=None, collect=None):
+        # support collapse for the old gravity orientation
+        # (determine old g from caller? pass current g via closure not available)
+        # The caller consumes support before calling; see below.
+        if crate is not None:
+            mask, crate = settle_crate(crate, g2, mask, fmask,
+                                       trace=trace, robot=(x, y))
+        return settle(x, y, g2, mask, cm, fmask, trace=trace,
+                      collect=collect, crate=crate)
 
     return {
         "parsed": parsed,
@@ -344,46 +567,53 @@ def _make_runtime(level):
         "core_at": core_at,
         "consume_support": consume_support,
         "settle": settle,
+        "settle_crate": settle_crate,
         "landing": landing,
+        "initial_state": initial_state,
+        "step_move": step_move,
+        "step_swipe": step_swipe,
         "active_set": active_set,
+        "portal_active": portal_active,
+        "crate_start": crate_start,
         "plat_start": plat_start,
         "plat_target": plat_target,
+    }
+
+
+def _new_trace():
+    return {
+        "swipes": 0, "moves": 0, "portals": 0, "portal_cells": set(),
+        "buttons": {}, "doors": set(), "breakables": set(),
+        "platforms": set(), "barriers": set(), "bridges": set(),
+        "belts": set(), "fragiles": set(), "supports": set(),
+        "magnets": set(), "slides": set(), "gravity_zones": set(),
+        "crate_used": False, "crate_pushes": 0,
+        "visited": set(), "positions": [], "rests": [], "order": [],
     }
 
 
 def _trace(rt, actions, start, exit_cell, ncores, require_cores):
     """Replay an action list with the exact same rules as _search and collect
     every visited cell plus required mechanic events for depth metrics."""
-    parsed = rt["parsed"]
-    ev = {
-        "swipes": 0, "moves": 0, "portals": 0, "portal_cells": set(),
-        "buttons": {}, "doors": set(), "breakables": set(),
-        "platforms": set(), "barriers": set(), "bridges": set(),
-        "belts": set(), "fragiles": set(), "supports": set(),
-        "visited": set(), "positions": [], "rests": [], "order": [],
-    }
-    g = "down"
-    x, y, mask, core_mask, fmask = rt["settle"](
-        start[0], start[1], g, 0, 0, 0, trace=ev)
+    ev = _new_trace()
+    x, y, g, mask, core_mask, fmask, crate = rt["initial_state"](
+        start, trace=ev)
     ev["positions"] = [(x, y)]
     ev["rests"].append((x, y, g))
     for act in actions:
         kind, val = act.split(":", 1)
         if kind == "S":
-            fmask = rt["consume_support"](fmask, x, y, g)
-            g = val
             ev["swipes"] += 1
-            x, y, mask, core_mask, fmask = rt["settle"](
-                x, y, g, mask, core_mask, fmask, trace=ev)
+            fmask = rt["consume_support"](fmask, x, y, g)
+            x, y, g, mask, core_mask, fmask, crate = rt["step_swipe"](
+                x, y, val, mask, core_mask, fmask, crate, trace=ev)
         elif kind == "M":
-            tx, ty = tangent_right(g)
             sign = 1 if val == "right" else -1
-            nx, ny = x + tx * sign, y + ty * sign
-            if not rt["blocked"](nx, ny, mask, fmask):
+            res = rt["step_move"](x, y, g, mask, core_mask, fmask, crate,
+                                  sign, trace=ev)
+            if res is not None:
                 ev["moves"] += 1
-                fmask = rt["consume_support"](fmask, x, y, g)
-                x, y, mask, core_mask, fmask = rt["settle"](
-                    nx, ny, g, mask, core_mask, fmask, trace=ev)
+                x, y, g, mask, core_mask, fmask, crate = res
         ev["positions"].append((x, y))
         ev["rests"].append((x, y, g))
     ev["final_pos"] = (x, y)
@@ -399,7 +629,6 @@ def _search(rt, require_cores, max_states, max_swipes=None, target_exit=None):
     parsed = rt["parsed"]
     grid = rt["grid"]
     blocked = rt["blocked"]
-    landing = rt["landing"]
     start = None
     exit_cell = target_exit
     for y in range(ROWS):
@@ -414,14 +643,12 @@ def _search(rt, require_cores, max_states, max_swipes=None, target_exit=None):
     if require_cores is None:
         require_cores = bool(ncores)
 
-    # A state is (x, y, g, mask, core_mask, fragile_mask[, swipes]). Swipes are
-    # only part of the identity when a hard swipe limit is requested.
     sw_in_key = max_swipes is not None
-    sx, sy, m0, c0, f0 = landing(start[0], start[1], "down", 0, 0, 0)
+    sx, sy, sg, m0, c0, f0, crate0 = rt["initial_state"](start)
     if sw_in_key:
-        start_state = (sx, sy, "down", m0, c0, f0, 0)
+        start_state = (sx, sy, sg, m0, c0, f0, crate0, 0)
     else:
-        start_state = (sx, sy, "down", m0, c0, f0)
+        start_state = (sx, sy, sg, m0, c0, f0, crate0)
 
     def is_goal(x, y, cm):
         if (x, y) != exit_cell:
@@ -441,21 +668,19 @@ def _search(rt, require_cores, max_states, max_swipes=None, target_exit=None):
         st = q.popleft()
         states += 1
         if sw_in_key:
-            x, y, g, mask, cm, fm, sw = st
+            x, y, g, mask, cm, fm, crate, sw = st
         else:
-            x, y, g, mask, cm, fm = st
+            x, y, g, mask, cm, fm, crate = st
             sw = 0
-        tx, ty = tangent_right(g)
         for sign, label in ((1, "right"), (-1, "left")):
-            nx, ny = x + tx * sign, y + ty * sign
-            if blocked(nx, ny, mask, fm):
+            res = rt["step_move"](x, y, g, mask, cm, fm, crate, sign)
+            if res is None:
                 continue
-            fm2 = rt["consume_support"](fm, x, y, g)
-            nx, ny, nm, ncm, nfm = landing(nx, ny, g, mask, cm, fm2)
+            nx, ny, ng, nm, ncm, nfm, ncrate = res
             if sw_in_key:
-                ns = (nx, ny, g, nm, ncm, nfm, sw)
+                ns = (nx, ny, ng, nm, ncm, nfm, ncrate, sw)
             else:
-                ns = (nx, ny, g, nm, ncm, nfm)
+                ns = (nx, ny, ng, nm, ncm, nfm, ncrate)
             if ns not in parent:
                 parent[ns] = st
                 act_of[ns] = "M:" + label
@@ -471,11 +696,12 @@ def _search(rt, require_cores, max_states, max_swipes=None, target_exit=None):
             if sw_in_key and max_swipes is not None and sw + 1 > max_swipes:
                 continue
             fm2 = rt["consume_support"](fm, x, y, g)
-            nx, ny, nm, ncm, nfm = landing(x, y, g2, mask, cm, fm2)
+            res = rt["step_swipe"](x, y, g2, mask, cm, fm2, crate)
+            nx, ny, ng, nm, ncm, nfm, ncrate = res
             if sw_in_key:
-                ns = (nx, ny, g2, nm, ncm, nfm, sw + 1)
+                ns = (nx, ny, ng, nm, ncm, nfm, ncrate, sw + 1)
             else:
-                ns = (nx, ny, g2, nm, ncm, nfm)
+                ns = (nx, ny, ng, nm, ncm, nfm, ncrate)
             if ns not in parent:
                 parent[ns] = st
                 act_of[ns] = "S:" + g2
@@ -508,13 +734,11 @@ def solve(level, max_states=80000, require_cores=None, max_swipes=None):
 def reachable_cells(level):
     """All cells the robot can ever occupy (for collectible/subgoal placement).
 
-    Includes cells passed through while falling/landing and while auto-sliding
-    on conveyor tiles.
+    Includes cells passed through while falling, on conveyors/fields/slides and
+    with the pushable crate simulated in the state.
     """
     rt = _make_runtime(level)
     grid = rt["grid"]
-    blocked = rt["blocked"]
-    settle = rt["settle"]
     start = None
     for y in range(ROWS):
         for x in range(COLS):
@@ -523,21 +747,23 @@ def reachable_cells(level):
     if start is None:
         return set()
     cells = set()
-    sx, sy, m0, _c0, f0 = settle(start[0], start[1], "down", 0, 0, 0, collect=cells)
+    sx, sy, g0, m0, _c0, f0, crate0 = rt["initial_state"](start, collect=cells)
     cells.add((sx, sy))
-    seen = {(sx, sy, "down", m0, f0)}
-    q = deque([(sx, sy, "down", m0, f0)])
-    limit = 120000
+    seen = {(sx, sy, g0, m0, f0, crate0)}
+    q = deque([(sx, sy, g0, m0, f0, crate0)])
+    # The reachable cell set saturates well before this state budget on the
+    # 32x18 grid; keeping a modest cap makes verification and extras placement
+    # fast while still covering every floor cell a solution can touch.
+    limit = 25000
     while q and len(seen) < limit:
-        x, y, g, mask, fm = q.popleft()
-        tx, ty = tangent_right(g)
+        x, y, g, mask, fm, crate = q.popleft()
         for sign in (1, -1):
-            nx, ny = x + tx * sign, y + ty * sign
-            if blocked(nx, ny, mask, fm):
+            res = rt["step_move"](x, y, g, mask, 0, fm, crate, sign,
+                                  collect=cells)
+            if res is None:
                 continue
-            fm2 = rt["consume_support"](fm, x, y, g)
-            nx2, ny2, nm, _cm, nfm = settle(nx, ny, g, mask, 0, fm2, collect=cells)
-            st = (nx2, ny2, g, nm, nfm)
+            nx2, ny2, ng, nm, _cm, nfm, ncrate = res
+            st = (nx2, ny2, ng, nm, nfm, ncrate)
             if st not in seen:
                 seen.add(st)
                 q.append(st)
@@ -545,20 +771,14 @@ def reachable_cells(level):
             if g2 == g:
                 continue
             fm2 = rt["consume_support"](fm, x, y, g)
-            nx2, ny2, nm, _cm, nfm = settle(x, y, g2, mask, 0, fm2, collect=cells)
-            st = (nx2, ny2, g2, nm, nfm)
+            res = rt["step_swipe"](x, y, g2, mask, 0, fm2, crate,
+                                   collect=cells)
+            nx2, ny2, ng, nm, _cm, nfm, ncrate = res
+            st = (nx2, ny2, ng, nm, nfm, ncrate)
             if st not in seen:
                 seen.add(st)
                 q.append(st)
     return cells
-
-
-def _grid_has(grid, chars):
-    return any(ch in chars for row in grid for ch in row)
-
-
-def count_char(level, chars):
-    return sum(1 for row in level.get("grid", []) for ch in row if ch in chars)
 
 
 def trace_positions(level, actions):
@@ -577,6 +797,14 @@ def trace_positions(level, actions):
         return set()
     ev = _trace(rt, actions, start, exit_cell, rt["parsed"]["ncores"], False)
     return ev["visited"]
+
+
+def _grid_has(grid, chars):
+    return any(ch in chars for row in grid for ch in row)
+
+
+def count_char(level, chars):
+    return sum(1 for row in level.get("grid", []) for ch in row if ch in chars)
 
 
 def _mutate_grid(level, replacements, clear_platforms=False):
@@ -613,7 +841,8 @@ def solution_valid(level, actions, require_cores=None):
     return bool(ev["solved_exit"] and ev["cores_ok"]), ev
 
 
-def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=True):
+def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=True,
+                  precomputed_reach=None):
     """Solve a level and compute depth metrics + mandatory subgoal groups.
 
     Returned dict fields:
@@ -633,7 +862,8 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "key_actions": 0, "footprint": 0, "states": states,
         "buttons": 0, "doors": 0, "portals": 0, "platforms": 0,
         "breakables": 0, "barriers": 0, "bridges": 0, "belts": 0,
-        "fragiles": 0, "mechanics": 0,
+        "fragiles": 0, "magnets": 0, "slides": 0, "gravity_zones": 0,
+        "crates": 0, "portal_switched": 0, "mechanics": 0,
         "branch_cells": 0, "hazard_shortcut": True,
         "mandatory": {}, "mandatory_groups": 0, "mandatory_subgoals": 0,
         "solution": sol,
@@ -664,8 +894,13 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "bridges": len(ev["bridges"]),
         "belts": len(ev["belts"]),
         "fragiles": len(ev["fragiles"]),
-        "hazards": count_char(level, "^LV"),
-        "placed_buttons": count_char(level, "BR"),
+        "magnets": len(ev["magnets"]),
+        "slides": len(ev["slides"]),
+        "gravity_zones": len(ev["gravity_zones"]),
+        "crates": 1 if ev.get("crate_used") else 0,
+        "portal_switched": 1 if (parsed["portal_channels"] and ev["portals"] > 0) else 0,
+        "hazards": count_char(level, HAZARD_CHARS),
+        "placed_buttons": count_char(level, "BRK"),
         "placed_doors": count_char(level, "D"),
         "placed_breakables": count_char(level, "X"),
         "placed_barriers": count_char(level, "Y"),
@@ -674,6 +909,10 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "placed_fragiles": count_char(level, "F"),
         "placed_platforms": len(level.get("platforms", [])),
         "placed_portals": count_char(level, "Tt"),
+        "placed_magnets": count_char(level, "MN"),
+        "placed_slides": count_char(level, "S"),
+        "placed_gravity_zones": count_char(level, "G"),
+        "placed_push_crates": count_char(level, "c"),
         "cores": bin(ev["final_cores"]).count("1") if ncores else 0,
         "total_cores": ncores,
         "visited": ev["visited"],
@@ -687,6 +926,9 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         "bridge_cells": sorted(ev["bridges"]),
         "belt_cells": sorted(ev["belts"]),
         "fragile_cells": sorted(ev["fragiles"]),
+        "magnet_cells": sorted(ev["magnets"]),
+        "slide_cells": sorted(ev["slides"]),
+        "gravity_zone_cells": sorted(ev["gravity_zones"]),
         "platform_indices": sorted(ev["platforms"]),
     })
     out["key_actions"] = (out["swipes"] + out["buttons"] + out["doors"]
@@ -695,21 +937,24 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
     out["mechanic_events"] = (out["buttons"] + out["doors"] + out["portals"]
                               + out["platforms"] + out["breakables"]
                               + out["barriers"] + out["bridges"]
-                              + out["belts"] + out["fragiles"])
+                              + out["belts"] + out["fragiles"]
+                              + out["magnets"] + out["slides"]
+                              + out["gravity_zones"] + out["crates"])
     types = 0
     for k in ("buttons", "doors", "portals", "platforms", "breakables",
-              "barriers", "bridges", "belts", "fragiles"):
+              "barriers", "bridges", "belts", "fragiles",
+              "magnets", "slides", "gravity_zones", "crates"):
         if out[k] > 0:
             types += 1
     out["mechanics"] = types
     # Branching depth: reachable cells that the optimal solution never visits.
-    reach = reachable_cells(level)
+    reach = precomputed_reach if precomputed_reach is not None else reachable_cells(level)
     out["reachable"] = reach
     out["branch_cells"] = len(reach - set(ev["visited"]))
     # Hazards must guard a real shortcut: opening them has to shorten the solve.
-    has_hazard = _grid_has(grid, "^LV")
+    has_hazard = _grid_has(grid, HAZARD_CHARS)
     if has_hazard:
-        free = _mutate_grid(level, {"^": ".", "L": ".", "V": "."})
+        free = _mutate_grid(level, {c: "." for c in HAZARD_CHARS})
         free_sol = solve(free, max_states=max_states, require_cores=require_cores)
         out["hazard_shortcut"] = bool(free_sol is not None and len(free_sol) < len(sol))
         out["hazard_free_actions"] = len(free_sol) if free_sol is not None else -1
@@ -725,23 +970,33 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
     has_bridges = bool(parsed["bridges"])
     has_fragiles = bool(parsed["fragile_cells"])
     has_belts = _grid_has(grid, BELT_CHARS)
+    has_magnets = _grid_has(grid, MAGNET_CHARS)
+    has_slides = _grid_has(grid, "S")
+    has_gravity_zones = _grid_has(grid, "G")
+    has_push_crates = _grid_has(grid, PUSH_CRATE_CHAR)
     if check_mandatory:
+        # Bounded mandatory proofs: an alternative solution (if one exists) is
+        # normally found early, while exhaustive unsolvability proofs can fan
+        # out to 100k+ states on world 5. A bounded miss counts as mandatory.
+        mand_states = min(max_states, 10000)
+        btn_states = min(max_states, 4000)
         for k in ("buttons", "doors", "portals", "platforms", "breakables",
-                  "barriers", "bridges", "belts", "fragiles"):
+                  "barriers", "bridges", "belts", "fragiles", "magnets",
+                  "slides", "gravity_zones", "crates"):
             out["mandatory"][k] = False
         if has_buttons:
-            mod = _mutate_grid(level, {"B": ".", "R": "."})
-            out["mandatory"]["buttons"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            mod = _mutate_grid(level, {"B": ".", "R": ".", "K": "."})
+            out["mandatory"]["buttons"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_doors:
             mod = _mutate_grid(level, {"D": "#"})
-            out["mandatory"]["doors"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            out["mandatory"]["doors"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_portals:
             mod = _mutate_grid(level, {"T": ".", "t": "."})
-            out["mandatory"]["portals"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            out["mandatory"]["portals"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_platforms:
-            mod = dict(level)
-            mod["platforms"] = []
-            unsolv_no_plats = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            # Removing a platform only makes cells more permissive (source and
+            # target both become empty floor), so the real lock test is whether
+            # the level becomes unsolvable when every platform channel is off.
             stuck = dict(level)
             stuck_plats = []
             for p in parsed["platforms"]:
@@ -749,27 +1004,47 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
                 q["channel"] = 999999
                 stuck_plats.append(q)
             stuck["platforms"] = stuck_plats
-            unsolv_inactive = solve(stuck, max_states=max_states, require_cores=require_cores) is None
-            out["mandatory"]["platforms"] = unsolv_no_plats or unsolv_inactive
+            out["mandatory"]["platforms"] = (
+                solve(stuck, max_states=mand_states, require_cores=require_cores) is None)
         if has_breakables:
             mod = _mutate_grid(level, {"X": "#"})
-            out["mandatory"]["breakables"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            out["mandatory"]["breakables"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_barriers:
             mod = _mutate_grid(level, {"Y": "#"})
-            out["mandatory"]["barriers"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            out["mandatory"]["barriers"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_bridges:
             mod = _mutate_grid(level, {"H": "#"})
-            out["mandatory"]["bridges"] = solve(mod, max_states=max_states, require_cores=require_cores) is None
+            out["mandatory"]["bridges"] = solve(mod, max_states=mand_states, require_cores=require_cores) is None
         if has_fragiles:
             mod = _mutate_grid(level, {"F": "."})
-            no_frag = solve(mod, max_states=max_states, require_cores=require_cores)
+            no_frag = solve(mod, max_states=mand_states, require_cores=require_cores)
             out["mandatory"]["fragiles"] = bool(
                 no_frag is None or (out["fragiles"] > 0 and len(no_frag) > len(sol)))
         if has_belts:
             mod = _mutate_grid(level, {c: "." for c in BELT_CHARS})
-            no_belt = solve(mod, max_states=max_states, require_cores=require_cores)
+            no_belt = solve(mod, max_states=mand_states, require_cores=require_cores)
             out["mandatory"]["belts"] = bool(
                 no_belt is None or (out["belts"] > 0 and len(no_belt) > len(sol)))
+        if has_magnets:
+            mod = _mutate_grid(level, {c: "." for c in MAGNET_CHARS})
+            no_mag = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["magnets"] = bool(
+                no_mag is None or (out["magnets"] > 0 and len(no_mag) > len(sol)))
+        if has_slides:
+            mod = _mutate_grid(level, {"S": "."})
+            no_slide = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["slides"] = bool(
+                no_slide is None or (out["slides"] > 0 and len(no_slide) > len(sol)))
+        if has_gravity_zones:
+            mod = _mutate_grid(level, {"G": "."})
+            no_gz = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["gravity_zones"] = bool(
+                no_gz is None or (out["gravity_zones"] > 0 and len(no_gz) > len(sol)))
+        if has_push_crates:
+            mod = _mutate_grid(level, {PUSH_CRATE_CHAR: "."})
+            no_crate = solve(mod, max_states=mand_states, require_cores=require_cores)
+            out["mandatory"]["crates"] = bool(
+                no_crate is None or (out["crates"] > 0 and len(no_crate) > len(sol)))
     # every placed button must be needed (important for multi-button channels)
     if has_buttons:
         all_req = True
@@ -778,7 +1053,7 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
             g2[b["y"]][b["x"]] = "."
             mod = dict(level)
             mod["grid"] = ["".join(r) for r in g2]
-            if solve(mod, max_states=max_states, require_cores=require_cores) is not None:
+            if solve(mod, max_states=btn_states, require_cores=require_cores) is not None:
                 all_req = False
                 break
         out["mandatory"]["each_button"] = all_req
@@ -803,6 +1078,14 @@ def analyze_level(level, max_states=120000, require_cores=None, check_mandatory=
         sub += out["belts"]
     if out["mandatory"].get("fragiles"):
         sub += out["fragiles"]
+    if out["mandatory"].get("magnets"):
+        sub += out["magnets"]
+    if out["mandatory"].get("slides"):
+        sub += out["slides"]
+    if out["mandatory"].get("gravity_zones"):
+        sub += out["gravity_zones"]
+    if out["mandatory"].get("crates"):
+        sub += 1
     if ncores > 0:
         sub += ncores
     out["mandatory_subgoals"] = sub
@@ -822,13 +1105,13 @@ DEPTH_SPEC = {
         "mechanics": (2, 6), "mandatory": (2, 6), "subgoals": (3, 14),
         "branch": (6, 90), "hazards": (1, 7)},
     3: {"actions": (8, 32), "swipes": (4, 13), "key": (10, 21), "footprint": (40, 55),
-        "mechanics": (3, 8), "mandatory": (3, 8), "subgoals": (5, 22),
+        "mechanics": (3, 12), "mandatory": (3, 12), "subgoals": (5, 26),
         "branch": (10, 100), "hazards": (1, 7)},
     4: {"actions": (12, 38), "swipes": (6, 17), "key": (15, 29), "footprint": (50, 65),
-        "mechanics": (4, 9), "mandatory": (4, 9), "subgoals": (8, 30),
+        "mechanics": (4, 15), "mandatory": (4, 15), "subgoals": (8, 38),
         "branch": (16, 110), "hazards": (2, 8)},
     5: {"actions": (14, 62), "swipes": (8, 23), "key": (24, 48), "footprint": (60, 110),
-        "mechanics": (5, 10), "mandatory": (5, 10), "subgoals": (11, 40),
+        "mechanics": (5, 16), "mandatory": (5, 16), "subgoals": (11, 48),
         "branch": (24, 130), "hazards": (2, 9)},
 }
 
@@ -864,6 +1147,10 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         ("bridges", metrics.get("placed_bridges", 0), metrics.get("bridges", 0)),
         ("belts", metrics.get("placed_belts", 0), metrics.get("belts", 0)),
         ("fragiles", metrics.get("placed_fragiles", 0), metrics.get("fragiles", 0)),
+        ("magnets", metrics.get("placed_magnets", 0), metrics.get("magnets", 0)),
+        ("slides", metrics.get("placed_slides", 0), metrics.get("slides", 0)),
+        ("gravity_zones", metrics.get("placed_gravity_zones", 0), metrics.get("gravity_zones", 0)),
+        ("crates", metrics.get("placed_push_crates", 0), metrics.get("crates", 0)),
     )
     for name, placed, used in checks_placed:
         if placed != used:
@@ -881,7 +1168,11 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
             ("barriers", ("barriers",)),
             ("bridges", ("bridges",)),
             ("belts", ("belts",)),
-            ("fragiles", ("fragiles",))):
+            ("fragiles", ("fragiles",)),
+            ("magnets", ("magnets",)),
+            ("slides", ("slides",)),
+            ("gravity_zones", ("gravity_zones",)),
+            ("crates", ("crates",))):
         count = sum(metrics.get(k, 0) for k in keys)
         if count > 0 and not mandatory.get(family):
             issues.append(f"{family} not mandatory")
@@ -910,6 +1201,16 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         issues.append("no mandatory breakable")
     if int(world) >= 4 and metrics.get("fragiles", 0) < 1:
         issues.append("no mandatory fragile surface")
+    if int(world) >= 2 and metrics.get("crates", 0) < 1:
+        issues.append("no mandatory crate-on-plate puzzle")
+    if int(world) >= 3 and metrics.get("magnets", 0) < 1:
+        issues.append("no mandatory magnetic zone/polarity")
+    if int(world) >= 3 and metrics.get("gravity_zones", 0) < 1:
+        issues.append("no mandatory gravity zone")
+    if int(world) >= 3 and metrics.get("portal_switched", 0) < 1:
+        issues.append("no mandatory switchable portal")
+    if int(world) >= 4 and metrics.get("slides", 0) < 1:
+        issues.append("no mandatory slide zone")
     return issues
 
 

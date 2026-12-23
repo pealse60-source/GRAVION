@@ -27,6 +27,7 @@ func _ready() -> void:
 
 func _on_enter() -> void:
 	_hovered = true
+	Audio.play_sfx("sfx_ui_hover", 0.9)
 
 func _on_exit() -> void:
 	_hovered = false
@@ -67,6 +68,7 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_dragging = true
+				Audio.play_sfx("sfx_ui_press", 0.92)
 				_set_from_x(mb.position.x)
 				grab_focus()
 			else:
@@ -81,6 +83,7 @@ func _gui_input(event: InputEvent) -> void:
 		if st.pressed:
 			_touch_index = st.index
 			_dragging = true
+			Audio.play_sfx("sfx_ui_press", 0.92)
 			_set_from_x(_local_x(st.position))
 		elif st.index == _touch_index or _touch_index == -99:
 			_touch_index = -99

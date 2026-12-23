@@ -24,7 +24,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from level_solver import (solve, analyze_level, depth_issues, solution_valid, reachable_cells,
                           count_char, _make_runtime, _search, _trace, _mutate_grid,
-                          COLS, ROWS, DEPTH_SPEC, BELT_CHARS, BELT_DIRS, DIRS)  # noqa: E402
+                          COLS, ROWS, DEPTH_SPEC, BELT_CHARS, BELT_DIRS, DIRS,
+                          MAGNET_CHARS, HAZARD_CHARS, PUSH_CRATE_CHAR)  # noqa: E402
 
 WORLD_INFO = [
     {
@@ -274,7 +275,7 @@ def cells_of_grid(level, chars):
 
 
 def used_cells(level):
-    used = set(cells_of_grid(level, "PEDBX^LVTtBRYHFlrud"))
+    used = set(cells_of_grid(level, "PEDBX^LVTtBRYHFSlrudGMNcKAW"))
     for p in level.get("platforms", []):
         used.add((int(p["x"]), int(p["y"])))
         used.add((int(p["to_x"]), int(p["to_y"])))
@@ -419,7 +420,7 @@ def physical_component(level, start_cell, blocked=None, through_portals=False, b
         for x in range(COLS):
             if g[y][x] in "Tt":
                 portals[g[y][x]] = (x, y)
-    blocked_chars = "#^LV" + ("DY" if block_doors else "")
+    blocked_chars = "#" + HAZARD_CHARS + ("DY" if block_doors else "")
     seen = {start_cell}
     q = deque([start_cell])
     while q:
@@ -561,19 +562,26 @@ def metrics_from(ev, sol):
     bridges = len(ev.get("bridges", ()))
     belts = len(ev.get("belts", ()))
     fragiles = len(ev.get("fragiles", ()))
+    magnets = len(ev.get("magnets", ()))
+    slides = len(ev.get("slides", ()))
+    gzs = len(ev.get("gravity_zones", ()))
+    crates = 1 if ev.get("crate_used") else 0
     swipes = ev["swipes"]
     moves = ev["moves"]
     mech = sum(1 for v in (btns, doors, portals, plats, breaks,
-                           barriers, bridges, belts, fragiles) if v > 0)
+                           barriers, bridges, belts, fragiles,
+                           magnets, slides, gzs, crates) if v > 0)
     return {
         "solvable": True, "actions": len(sol), "moves": moves, "swipes": swipes,
         "key_actions": swipes + btns + doors + portals + plats + breaks + barriers,
         "footprint": len(ev["visited"]), "buttons": btns, "doors": doors,
         "portals": portals, "platforms": plats, "breakables": breaks,
         "barriers": barriers, "bridges": bridges, "belts": belts,
-        "fragiles": fragiles, "mechanics": mech, "visited": ev["visited"],
-        "order": ev["order"], "rests": ev.get("rests", []),
-        "supports": ev.get("supports", set()), "solution": sol,
+        "fragiles": fragiles, "magnets": magnets, "slides": slides,
+        "gravity_zones": gzs, "crates": crates, "mechanics": mech,
+        "visited": ev["visited"], "order": ev["order"],
+        "rests": ev.get("rests", []), "supports": ev.get("supports", set()),
+        "solution": sol,
     }
 
 
@@ -600,7 +608,8 @@ def target_ok(m, target):
     return target_reason(m, target) is None
 
 
-def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max_dist=None):
+def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max_dist=None,
+                 platform_kind="platform"):
     sol, ev, base_m = light_solve(level, require_cores=require_cores)
     if sol is None:
         return False
@@ -609,11 +618,13 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
     cand = [c for c in corridor_cells
             if c in route_set and level["grid"][c[1]][c[0]] == "." and c not in used]
     if not cand:
+        if os.environ.get("PROTO_GATE_DEBUG"): print("GATE fail nocand", kind, flush=True)
         return False
     rng.shuffle(cand)
     gate = None
     before_reach = None
     P = (level["player_start"]["x"], level["player_start"]["y"])
+    if os.environ.get("PROTO_GATE_DEBUG"): print("GATE try", kind, "cand", len(cand), "corr", len(corridor_cells), flush=True)
     for gcell in cand[:4]:
         mod = copy.deepcopy(level)
         set_cell(mod, gcell[0], gcell[1], "#")
@@ -634,6 +645,18 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
                    and c != (level["exit"]["x"], level["exit"]["y"])]
     off = [c for c in floor_reach if c not in route_set]
     on = [c for c in floor_reach if c in route_set]
+    # Prefer cells with solid support behind gravity so buttons/plates are
+    # walked onto (and crate puzzles have a supported floor lane).
+    sup_off = [c for c in off if c[1] + 1 < ROWS and level["grid"][c[1] + 1][c[0]] == "#"]
+    sup_on = [c for c in on if c[1] + 1 < ROWS and level["grid"][c[1] + 1][c[0]] == "#"]
+    if len(sup_off) >= req:
+        off = sup_off
+    elif sup_off:
+        off = sup_off + [c for c in off if c not in sup_off]
+    if len(sup_on) >= req:
+        on = sup_on
+    elif sup_on:
+        on = sup_on + [c for c in on if c not in sup_on]
     if max_dist is not None and off:
         near = [c for c in off
                 if min(abs(c[0] - r[0]) + abs(c[1] - r[1]) for r in route_set) <= max_dist]
@@ -648,6 +671,7 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
     else:
         button_cells = on[:req]
     if len(button_cells) < req:
+        if os.environ.get("PROTO_GATE_DEBUG"): print("GATE fail buttons_short", kind, gate, req, len(floor_reach), len(off), len(on), flush=True)
         return False
     trial = copy.deepcopy(level)
     channels = trial.setdefault("channels", {"buttons": {}, "doors": {}, "requirements": {}})
@@ -679,17 +703,24 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
             set_cell(trial, gx, gy, "H")
             channels["bridges"][cell_key(gx, gy)] = ch
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        gdbg = bool(os.environ.get("PROTO_GATE_DEBUG"))
         if sol2 is None:
+            if gdbg: print("GATE fail unsolv", kind, gate, button_cells, flush=True)
             return False
         if m2["buttons"] != len(channels["buttons"]):
+            if gdbg: print("GATE fail buttons", kind, gate, button_cells, m2["buttons"], len(channels["buttons"]), flush=True)
             return False
         if m2["doors"] != len(channels["doors"]):
+            if gdbg: print("GATE fail doors", kind, gate, m2["doors"], len(channels["doors"]), flush=True)
             return False
         if m2.get("barriers", 0) != len(channels.get("barriers", {})):
+            if gdbg: print("GATE fail barriers", kind, gate, m2.get("barriers", 0), len(channels.get("barriers", {})), flush=True)
             return False
         if m2.get("bridges", 0) != len(channels.get("bridges", {})):
+            if gdbg: print("GATE fail bridges", kind, gate, m2.get("bridges", 0), len(channels.get("bridges", {})), flush=True)
             return False
         if m2["platforms"] != len(trial.get("platforms", [])):
+            if gdbg: print("GATE fail platforms", kind, gate, m2["platforms"], len(trial.get("platforms", [])), flush=True)
             return False
         level.clear()
         level.update(trial)
@@ -718,17 +749,12 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
     for (tx, ty) in target_pool[:2]:
         t2 = copy.deepcopy(trial)
         t2.setdefault("platforms", []).append({
-            "x": gx, "y": gy, "to_x": tx, "to_y": ty, "channel": ch})
+            "x": gx, "y": gy, "to_x": tx, "to_y": ty, "channel": ch,
+            "kind": platform_kind})
         sol2, ev2, m2 = light_solve(t2, require_cores=require_cores)
         if sol2 is None:
             continue
-        if m2["buttons"] != len(t2["channels"]["buttons"]):
-            continue
-        if m2["doors"] != len(t2["channels"]["doors"]):
-            continue
-        if m2["platforms"] != len(t2.get("platforms", [])):
-            continue
-        if m2.get("barriers", 0) != len(t2.get("channels", {}).get("barriers", {})):
+        if not _counts_ok(t2, m2):
             continue
         level.clear()
         level.update(t2)
@@ -736,7 +762,8 @@ def try_add_gate(level, rng, kind, req, corridor_cells, require_cores=False, max
     return False
 
 
-def try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False):
+def try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False,
+                       platform_kind="platform"):
     """One channel opens both a door and a platform (two mechanics, one lock)."""
     sol, ev, base_m = light_solve(level, require_cores=require_cores)
     if sol is None:
@@ -762,6 +789,12 @@ def try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False):
                    and c != (level["exit"]["x"], level["exit"]["y"])]
     off = [c for c in floor_reach if c not in route_set]
     on = [c for c in floor_reach if c in route_set]
+    sup_off = [c for c in off if c[1] + 1 < ROWS and level["grid"][c[1] + 1][c[0]] == "#"]
+    sup_on = [c for c in on if c[1] + 1 < ROWS and level["grid"][c[1] + 1][c[0]] == "#"]
+    if sup_off:
+        off = sup_off + [c for c in off if c not in sup_off]
+    if sup_on:
+        on = sup_on + [c for c in on if c not in sup_on]
     rng.shuffle(off)
     rng.shuffle(on)
     button_cells = off[:req] + on[:max(0, req - len(off))]
@@ -811,15 +844,12 @@ def try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False):
     for (tx, ty) in target_pool[:2]:
         t2 = copy.deepcopy(trial)
         t2.setdefault("platforms", []).append({
-            "x": gate2[0], "y": gate2[1], "to_x": tx, "to_y": ty, "channel": ch})
+            "x": gate2[0], "y": gate2[1], "to_x": tx, "to_y": ty, "channel": ch,
+            "kind": platform_kind})
         sol2, ev2, m2 = light_solve(t2, require_cores=require_cores)
         if sol2 is None:
             continue
-        if m2["buttons"] != len(t2["channels"]["buttons"]):
-            continue
-        if m2["doors"] != len(t2["channels"]["doors"]):
-            continue
-        if m2["platforms"] != len(t2.get("platforms", [])):
+        if not _counts_ok(t2, m2):
             continue
         level.clear()
         level.update(t2)
@@ -870,6 +900,14 @@ def _counts_ok(trial, m2):
         return False
     if count_char(trial, "Tt") == 2 and m2.get("portals", 0) < 1:
         return False
+    if m2.get("magnets", 0) != count_char(trial, "MN"):
+        return False
+    if m2.get("slides", 0) != count_char(trial, "S"):
+        return False
+    if m2.get("gravity_zones", 0) != count_char(trial, "G"):
+        return False
+    if m2.get("crates", 0) != (1 if count_char(trial, PUSH_CRATE_CHAR) else 0):
+        return False
     return True
 
 
@@ -879,9 +917,12 @@ def try_add_bridge(level, rng, req, corridor_cells, require_cores=False):
                         require_cores=require_cores)
 
 
-def try_add_fragile(level, rng, require_cores=False):
+def try_add_fragile(level, rng, require_cores=False, base=None):
     """Replace a wall support on the route with a collapsing fragile tile F."""
-    sol, ev, _base_m = light_solve(level, require_cores=require_cores)
+    if base is not None:
+        sol, ev, _base_m = base
+    else:
+        sol, ev, _base_m = light_solve(level, require_cores=require_cores)
     if sol is None:
         return False
     used = used_cells(level)
@@ -898,7 +939,7 @@ def try_add_fragile(level, rng, require_cores=False):
             continue
         cand.append((cx, cy, sx, sy))
     rng.shuffle(cand)
-    for (_cx, _cy, sx, sy) in cand[:24]:
+    for (_cx, _cy, sx, sy) in cand[:10]:
         trial = copy.deepcopy(level)
         set_cell(trial, sx, sy, "F")
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
@@ -914,38 +955,436 @@ def try_add_fragile(level, rng, require_cores=False):
     return False
 
 
-def try_add_belt(level, rng, require_cores=False):
+def _route_move_candidates(ev, sol):
+    """Rest cells first reached before a tangential move, with the move vector."""
+    rests = ev.get("rests", [])
+    out = []
+    seen = set()
+    for i, act in enumerate(sol):
+        if i >= len(rests):
+            break
+        x, y, g = rests[i]
+        if act.startswith("M:") and (x, y) not in seen:
+            label = act[2:]
+            sgn = 1 if label == "right" else -1
+            tx, ty = level_tangent_right(g)
+            out.append((x, y, g, tx * sgn, ty * sgn))
+        seen.add((x, y))
+    return out
+
+
+def try_add_belt(level, rng, require_cores=False, base=None):
     """Place a conveyor/flow tile on the route so it is used and saves actions."""
-    sol, ev, _base_m = light_solve(level, require_cores=require_cores)
+    if base is not None:
+        sol, ev, _base_m = base
+    else:
+        sol, ev, _base_m = light_solve(level, require_cores=require_cores)
     if sol is None:
         return False
     used = used_cells(level)
     P = (level["player_start"]["x"], level["player_start"]["y"])
     E = (level["exit"]["x"], level["exit"]["y"])
-    cand = []
-    seen = set()
-    for (x, y, g) in ev.get("rests", []):
-        if (x, y) in seen:
-            continue
-        seen.add((x, y))
+    vec_to_char = {v: k for k, v in BELT_DIRS.items()}
+    cands = []
+    for (x, y, _g, wx, wy) in _route_move_candidates(ev, sol):
         if level["grid"][y][x] != "." or (x, y) in used or (x, y) in (P, E):
             continue
-        cand.append((x, y, g))
-    rng.shuffle(cand)
-    for (x, y, g) in cand[:24]:
-        gx, gy = DIRS[g]
-        for ch in BELT_CHARS:
-            bx, by = BELT_DIRS[ch]
-            if bx * gx + by * gy != 0:
+        ch = vec_to_char.get((wx, wy))
+        if ch is not None:
+            cands.append((x, y, ch))
+    rng.shuffle(cands)
+    for (x, y, ch) in cands[:12]:
+        trial = copy.deepcopy(level)
+        set_cell(trial, x, y, ch)
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("belts", 0) != 1:
+            continue
+        if len(sol2) >= len(sol):
+            continue
+        level.clear()
+        level.update(trial)
+        return True
+    return False
+
+
+def _ensure_channels(trial):
+    channels = trial.setdefault("channels", {"buttons": {}, "doors": {}, "requirements": {}})
+    for key in ("buttons", "doors", "barriers", "bridges", "portals", "requirements"):
+        channels.setdefault(key, {})
+    return channels
+
+
+def _next_channel(trial):
+    channels = _ensure_channels(trial)
+    ids = []
+    for bucket in ("buttons", "doors", "barriers", "bridges", "portals"):
+        for v in channels.get(bucket, {}).values():
+            try:
+                ids.append(int(v))
+            except Exception:
+                pass
+    for k in channels.get("requirements", {}).keys():
+        try:
+            ids.append(int(k))
+        except Exception:
+            pass
+    for p in trial.get("platforms", []):
+        try:
+            ids.append(int(p.get("channel", -1)))
+        except Exception:
+            pass
+    return (max(ids) + 1) if ids else 0
+
+
+def _portal_cell_pair(grid):
+    cells = {"T": None, "t": None}
+    for y in range(ROWS):
+        for x in range(COLS):
+            if grid[y][x] in cells:
+                cells[grid[y][x]] = (x, y)
+    if cells["T"] is not None and cells["t"] is not None:
+        return cells["T"], cells["t"]
+    return None
+
+
+def try_add_switchable_portal(level, rng, corridor_cells, require_cores=False, base=None):
+    """Gate the mandatory portal pair behind a channel/lever."""
+    pair = _portal_cell_pair(level["grid"])
+    if pair is None:
+        return False
+    channels0 = level.get("channels", {})
+    if isinstance(channels0, dict) and channels0.get("portals"):
+        return False
+    if base is not None:
+        sol, ev, _m = base
+    else:
+        sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None or ev.get("portals", 0) < 1:
+        return False
+    used = used_cells(level)
+    route_set = set(ev["visited"])
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    compA = physical_component(level, P, through_portals=False, block_doors=True)
+    order = list(dict.fromkeys(ev["order"]))
+    off = [c for c in compA if c not in route_set and level["grid"][c[1]][c[0]] == "."
+           and c not in used and c not in (P, E)]
+    on = [c for c in order if c in compA and level["grid"][c[1]][c[0]] == "."
+          and c not in used and c not in (P, E)]
+    rng.shuffle(off)
+    candidates = off[:12] + on[:12]
+    for cell in candidates:
+        trial = copy.deepcopy(level)
+        channels = _ensure_channels(trial)
+        ch = _next_channel(trial)
+        T, tc = pair
+        channels["portals"][cell_key(T[0], T[1])] = ch
+        channels["portals"][cell_key(tc[0], tc[1])] = ch
+        channels["buttons"][cell_key(cell[0], cell[1])] = ch
+        channels["requirements"][str(ch)] = 1
+        set_cell(trial, cell[0], cell[1], "R" if rng.random() < 0.65 else "B")
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or ev2.get("portals", 0) < 1 or not _counts_ok(trial, m2):
+            continue
+        if m2.get("portals", 0) < 1:
+            continue
+        level.clear()
+        level.update(trial)
+        return True
+    return False
+
+
+def try_add_magnet(level, rng, require_cores=False, base=None):
+    """Place a magnetic attract/repel field cell on the route so it saves a move."""
+    if base is not None:
+        sol, ev, _m = base
+    else:
+        sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    cands = []
+    for (x, y, _g, wx, wy) in _route_move_candidates(ev, sol):
+        if level["grid"][y][x] != "." or (x, y) in used or (x, y) in (P, E):
+            continue
+        cands.append((x, y, wx, wy))
+    rng.shuffle(cands)
+    names = {v: k for k, v in DIRS.items()}
+    for (x, y, wx, wy) in cands[:12]:
+        ch = "M" if rng.random() < 0.5 else "N"
+        field_vec = (wx, wy) if ch == "M" else (-wx, -wy)
+        fdir = names.get(field_vec)
+        if fdir is None:
+            continue
+        trial = copy.deepcopy(level)
+        set_cell(trial, x, y, ch)
+        mf = dict(trial.get("magnetic_fields", {}) or {})
+        mf[cell_key(x, y)] = fdir
+        trial["magnetic_fields"] = mf
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("magnets", 0) != 1:
+            continue
+        if len(sol2) >= len(sol):
+            continue
+        level.clear()
+        level.update(trial)
+        return True
+    return False
+
+
+def level_tangent_right(gname):
+    dx, dy = DIRS[gname]
+    return (dy, -dx)
+
+
+def try_add_gravity_zone(level, rng, require_cores=False, base=None):
+    """Place a gravity-override zone on a rest cell before a swipe so the
+    zone replaces that swipe and is mandatory."""
+    if base is not None:
+        sol, ev, _m = base
+    else:
+        sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    rests = ev.get("rests", [])
+    cands = []
+    seen = set()
+    for i, act in enumerate(sol):
+        if i >= len(rests):
+            break
+        x, y, _g = rests[i]
+        if act.startswith("S:"):
+            d = act[2:]
+            if d in DIRS and (x, y) not in seen:
+                if level["grid"][y][x] == "." and (x, y) not in used and (x, y) not in (P, E):
+                    cands.append((x, y, d))
+        seen.add((x, y))
+    rng.shuffle(cands)
+    for (x, y, d) in cands[:12]:
+        trial = copy.deepcopy(level)
+        set_cell(trial, x, y, "G")
+        gz = dict(trial.get("gravity_zones", {}) or {})
+        gz[cell_key(x, y)] = d
+        trial["gravity_zones"] = gz
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("gravity_zones", 0) != 1:
+            continue
+        if len(sol2) >= len(sol):
+            continue
+        level.clear()
+        level.update(trial)
+        return True
+    return False
+
+
+def try_add_slide(level, rng, require_cores=False, base=None):
+    """Place a frictionless slide zone on the destination cell of a move so the
+    robot continues for free along the same axis."""
+    if base is not None:
+        sol, ev, _m = base
+    else:
+        sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    rests = ev.get("rests", [])
+    cands = []
+    for i in range(len(sol) - 1):
+        act, act2 = sol[i], sol[i + 1]
+        if not (act.startswith("M:") and act2.startswith("M:")):
+            continue
+        if act[2:] != act2[2:] or i >= len(rests):
+            continue
+        x, y, g = rests[i]
+        sgn = 1 if act[2:] == "right" else -1
+        tx, ty = level_tangent_right(g)
+        tx2, ty2 = x + tx * sgn, y + ty * sgn
+        if not (0 <= tx2 < COLS and 0 <= ty2 < ROWS):
+            continue
+        if level["grid"][ty2][tx2] != "." or (tx2, ty2) in used or (tx2, ty2) in (P, E):
+            continue
+        cands.append((tx2, ty2))
+    rng.shuffle(cands)
+    dbg = bool(os.environ.get("PROTO_SLIDE_DEBUG"))
+    for (x, y) in cands[:12]:
+        trial = copy.deepcopy(level)
+        set_cell(trial, x, y, "S")
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("slides", 0) != 1:
+            if dbg: print("SLIDE fail", x,y,"sol",None if sol2 is None else len(sol2),"slides",None if m2 is None else m2.get("slides"),"counts",None if m2 is None else _counts_ok(trial,m2),"base",len(sol),flush=True)
+            continue
+        if len(sol2) >= len(sol):
+            if dbg: print("SLIDE not shorter",x,y,len(sol2),len(sol),flush=True)
+            continue
+        if dbg: print("SLIDE ok",x,y,len(sol2),len(sol),flush=True)
+        level.clear()
+        level.update(trial)
+        return True
+    if dbg: print("SLIDE fail none",len(cands),flush=True)
+    return False
+
+
+def try_add_crate_puzzle(level, rng, require_cores=False, crate_kind="normal",
+                         base=None):
+    """Convert one existing channel button into a crate-only pressure plate K
+    and place a pushable crate c next to it: push crate -> K -> existing lock.
+
+    Keeps the channel graph identical (same button count/channel/door) so depth
+    bands stay balanced while the crate interaction is mandatory.
+    """
+    if base is not None:
+        sol, ev, _m = base
+    else:
+        sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    route_set = set(ev["visited"])
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    channels0 = level.get("channels", {}) if isinstance(level.get("channels"), dict) else {}
+    btn_ch = channels0.get("buttons", {}) if isinstance(channels0.get("buttons"), dict) else {}
+    grid = level["grid"]
+    button_cells = [(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in ("B", "R")]
+    rng.shuffle(button_cells)
+    cands = []
+    for (kx, ky) in button_cells:
+        if cell_key(kx, ky) not in btn_ch:
+            continue
+        # K must sit on a solid floor lane so a pushed crate can rest on it.
+        if ky + 1 >= ROWS or grid[ky + 1][kx] != "#":
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            cx, cy = kx + dx, ky + dy
+            sx, sy = kx + dx * 2, ky + dy * 2
+            if not (1 <= cx < COLS - 1 and 1 <= sy < ROWS - 1):
                 continue
+            if not (1 <= sx < COLS - 1 and 1 <= cy < ROWS - 1):
+                continue
+            if grid[cy][cx] != "." or grid[sy][sx] != ".":
+                continue
+            if (cx, cy) in used or (sx, sy) in used:
+                continue
+            if (cx, cy) in (P, E) or (sx, sy) in (P, E):
+                continue
+            # Crate settles down along initial gravity, so both its start and
+            # the crate-only plate need solid floor support underneath.
+            if grid[cy + 1][cx] != "#" or grid[sy + 1][sx] != "#":
+                continue
+            off_c = (cx, cy) not in route_set and (sx, sy) not in route_set
+            cands.append((0 if off_c else 1, kx, ky, cx, cy))
+    # Keep off-route candidates first but shuffle inside groups.
+    off = [c for c in cands if c[0] == 0]
+    on = [c for c in cands if c[0] == 1]
+    rng.shuffle(off)
+    rng.shuffle(on)
+    ordered = off[:5] + on[:3]
+    dbg = bool(os.environ.get("PROTO_CRATE_DEBUG"))
+    for _rank, kx, ky, cx, cy in ordered:
+        trial = copy.deepcopy(level)
+        ch_map = trial.setdefault("channels", {})
+        ch_map.setdefault("buttons", {})
+        ch = int(btn_ch[cell_key(kx, ky)])
+        set_cell(trial, kx, ky, "K")
+        set_cell(trial, cx, cy, PUSH_CRATE_CHAR)
+        trial["push_crate_kind"] = crate_kind
+        sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
+        if sol2 is None or m2.get("crates", 0) != 1:
+            if dbg: print("CRATE fail sol/crates", kx,ky,cx,cy,sol2 is None, None if m2 is None else m2.get("crates"), flush=True)
+            continue
+        if not _counts_ok(trial, m2):
+            if dbg: print("CRATE fail counts", kx,ky,cx,cy,{k:m2.get(k) for k in ('buttons','doors','barriers','bridges','platforms','breakables','belts','fragiles','magnets','slides','gravity_zones','crates')}, len(trial.get('channels',{}).get('buttons',{})), flush=True)
+            continue
+        if (kx, ky) not in ev2.get("buttons", {}):
+            if dbg: print("CRATE fail K not pressed", kx,ky,cx,cy, sol2, flush=True)
+            continue
+        if dbg: print("CRATE ok", kx,ky,cx,cy, sol2, flush=True)
+        level.clear()
+        level.update(trial)
+        return True
+    if dbg: print("CRATE fail none ordered", len(ordered), len(cands), flush=True)
+    return False
+
+
+def try_add_crate_gate(level, rng, corridor_cells, require_cores=False,
+                       crate_kind="normal"):
+    """Add a crate->heavy plate->door lock: push a crate one cell off-route
+    onto a crate-only pressure plate K to open a new corridor door D."""
+    sol, ev, _m = light_solve(level, require_cores=require_cores)
+    if sol is None:
+        return False
+    used = used_cells(level)
+    route_set = set(ev["visited"])
+    P = (level["player_start"]["x"], level["player_start"]["y"])
+    E = (level["exit"]["x"], level["exit"]["y"])
+    order = list(dict.fromkeys(ev["order"]))
+    order_idx = {c: i for i, c in enumerate(order)}
+    gates = [c for c in corridor_cells
+             if c in route_set and level["grid"][c[1]][c[0]] == "." and c not in used
+             and c not in (P, E)]
+    rng.shuffle(gates)
+    gates = gates[:6]
+    if not gates:
+        return False
+    triples = []
+    for c in order:
+        if c not in route_set or level["grid"][c[1]][c[0]] != "." or c in used or c in (P, E):
+            continue
+        cx, cy = c
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            stand = (cx - dx, cy - dy)
+            plate = (cx + dx, cy + dy)
+            if stand not in route_set:
+                continue
+            if not (0 <= stand[0] < COLS and 0 <= stand[1] < ROWS):
+                continue
+            if not (0 <= plate[0] < COLS and 0 <= plate[1] < ROWS):
+                continue
+            if level["grid"][stand[1]][stand[0]] != ".":
+                continue
+            if level["grid"][plate[1]][plate[0]] != ".":
+                continue
+            if plate in used or plate in route_set or plate in (P, E):
+                continue
+            if order_idx.get(stand, 999999) > order_idx.get(c, 999999):
+                continue
+            triples.append((c, stand, plate))
+    rng.shuffle(triples)
+    attempts = 0
+    for (c, stand, plate) in triples[:36]:
+        c_order = order_idx.get(c, 0)
+        for gate in gates:
+            if gate in (c, stand, plate):
+                continue
+            if order_idx.get(gate, 999999) <= c_order:
+                continue
+            attempts += 1
+            if attempts > 48:
+                return False
             trial = copy.deepcopy(level)
-            set_cell(trial, x, y, ch)
+            channels = _ensure_channels(trial)
+            ch = _next_channel(trial)
+            set_cell(trial, c[0], c[1], PUSH_CRATE_CHAR)
+            set_cell(trial, plate[0], plate[1], "K")
+            channels["buttons"][cell_key(plate[0], plate[1])] = ch
+            set_cell(trial, gate[0], gate[1], "D")
+            channels["doors"][cell_key(gate[0], gate[1])] = ch
+            channels["requirements"][str(ch)] = 1
+            trial["push_crate_kind"] = crate_kind
             sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
-            if sol2 is None or not _counts_ok(trial, m2):
+            if sol2 is None or not _counts_ok(trial, m2) or m2.get("crates", 0) != 1:
                 continue
-            no_belt = _mutate_grid(trial, {c: "." for c in BELT_CHARS})
-            sol_nb = solve(no_belt, max_states=30000, require_cores=require_cores)
-            if sol_nb is not None and len(sol_nb) <= len(sol2):
+            if (plate[0], plate[1]) not in ev2.get("buttons", {}):
+                continue
+            no_crate = _mutate_grid(trial, {PUSH_CRATE_CHAR: "."})
+            if solve(no_crate, max_states=50000, require_cores=require_cores) is not None:
                 continue
             level.clear()
             level.update(trial)
@@ -953,46 +1392,86 @@ def try_add_belt(level, rng, require_cores=False):
     return False
 
 
-def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32):
+def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32,
+                         hazard_chars="^LV"):
+    """Wall off real shortcuts with hazards: open a straight 2-4 tile tunnel
+    between two route cells and let the solver confirm that opening it makes
+    the optimal solution strictly shorter. The hazard cells then block that
+    shortcut, so placing hazards is mandatory rather than decorative."""
     sol, ev, m = light_solve(level, require_cores=require_cores)
     if sol is None:
         return False, 0
     base_actions = len(sol)
     route_cells = list(dict.fromkeys(ev["order"]))
     g = grid_lists(level)
+    hchars = hazard_chars if hazard_chars else "^LV"
     pair_cands = []
+
+    def add_wall_tunnel(i, j, mids):
+        if not mids or len(mids) > 7 or len(set(mids)) != len(mids):
+            return
+        if any(not (1 <= x < COLS - 1 and 1 <= y < ROWS - 1) for x, y in mids):
+            return
+        if any(g[y][x] != "#" for x, y in mids):
+            return
+        saving = (j - i) - (len(mids) + 1)
+        if saving > 0:
+            pair_cands.append((saving, i, j, mids))
+
     for i in range(len(route_cells)):
         a = route_cells[i]
         for j in range(i + 2, len(route_cells)):
             b = route_cells[j]
-            if a[0] == b[0] and 2 <= abs(a[1] - b[1]) <= 4:
-                x = a[0]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            man = abs(dx) + abs(dy)
+            if dx == 0 and 2 <= man <= 4:
                 ylo, yhi = sorted((a[1], b[1]))
-                mids = [(x, y) for y in range(ylo + 1, yhi)]
-            elif a[1] == b[1] and 2 <= abs(a[0] - b[0]) <= 4:
-                y = a[1]
+                add_wall_tunnel(i, j, [(a[0], y) for y in range(ylo + 1, yhi)])
+                continue
+            if dy == 0 and 2 <= man <= 4:
                 xlo, xhi = sorted((a[0], b[0]))
-                mids = [(x, y) for x in range(xlo + 1, xhi)]
-            else:
+                add_wall_tunnel(i, j, [(x, a[1]) for x in range(xlo + 1, xhi)])
                 continue
-            if not mids or any(g[y][x] != "#" for x, y in mids):
+            # L-shaped wall tunnels between nearby non-aligned route cells:
+            # both legs are opened for the shortcut test, then filled with
+            # hazards, so the hazards guard a genuinely shorter route.
+            if dx == 0 or dy == 0 or man > 8:
                 continue
-            saving = (j - i) - (len(mids) + 1)
-            if saving > 0:
-                pair_cands.append((saving, i, j, mids))
+            for corner in ((b[0], a[1]), (a[0], b[1])):
+                if corner in (a, b):
+                    continue
+                mids = []
+                x0, y0 = a
+                x1, y1 = corner
+                if x0 != x1:
+                    step = 1 if x1 > x0 else -1
+                    mids.extend((x, y0) for x in range(x0 + step, x1 + step, step))
+                if y0 != y1:
+                    step = 1 if y1 > y0 else -1
+                    mids.extend((x1, y) for y in range(y0 + step, y1 + step, step))
+                x0, y0 = corner
+                x1, y1 = b
+                if x0 != x1:
+                    step = 1 if x1 > x0 else -1
+                    mids.extend((x, y0) for x in range(x0 + step, x1, step))
+                if y0 != y1:
+                    step = 1 if y1 > y0 else -1
+                    mids.extend((x1, y) for y in range(y0 + step, y1, step))
+                add_wall_tunnel(i, j, mids)
     pair_cands.sort(key=lambda t: (-t[0], t[1], t[2]))
-    # Keep some variety across levels while preserving the best shortcuts.
     if pair_cands:
         top = pair_cands[:max(4, max_rounds // 2)]
         paired = [c for c in pair_cands if c not in top]
         rng.shuffle(paired)
         pair_cands = top + paired
     haz_added = 0
-    hchars = "^LV"
+    placed = set()
     tested = 0
     for saving, i, j, mids in pair_cands:
         if haz_added >= need_min or tested >= max_rounds:
             break
+        if any(c in placed for c in mids):
+            continue
         gg2 = grid_lists(level)
         for (x, y) in mids:
             gg2[y][x] = "."
@@ -1002,10 +1481,19 @@ def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32):
         tested += 1
         if sol_open is not None and len(sol_open) < base_actions:
             for k, (x, y) in enumerate(mids):
-                g[y][x] = hchars[(haz_added + k) % 3]
-            haz_added += len(mids)
+                g[y][x] = hchars[(haz_added + k) % len(hchars)]
+                placed.add((x, y))
+            haz_added = len(placed)
+    hdbg = bool(os.environ.get("PROTO_HAZ_DEBUG"))
     if haz_added < need_min:
+        if hdbg:
+            print("HAZ fail need", need_min, "added", haz_added,
+                  "pairs", len(pair_cands), "tested", tested,
+                  "base", base_actions, flush=True)
         return False, haz_added
+    if hdbg:
+        print("HAZ ok added", haz_added, "pairs", len(pair_cands),
+              "tested", tested, "base", base_actions, flush=True)
     set_grid(level, g)
     return True, haz_added
 
@@ -1015,26 +1503,38 @@ def _world_config(world, tier):
         return {"n_main": 2, "n_side": 0, "doors": [(1,)], "combo": [], "platforms": 0,
                 "barriers": [], "bridges": 0, "fragiles": 0, "belts": 0,
                 "portal": False, "breaks": 0, "haz_min": 0, "w": (4, 6), "h": (3, 4),
-                "crate_n": 2, "kinds": ["normal"]}
+                "crate_n": 2, "kinds": ["normal"], "crate_gate": 1 if tier >= 16 else 0,
+                "magnets": 0, "gravity_zones": 0, "slides": 0,
+                "switch_portal": False, "hchars": "^",
+                "push_kind": "normal"}
     if world == 2:
         return {"n_main": 2, "n_side": 1, "doors": [], "combo": [(1,)], "platforms": 0,
                 "barriers": [(1,)], "bridges": 0, "fragiles": 0, "belts": 1,
                 "portal": False, "breaks": 0, "haz_min": 1, "w": (5, 7), "h": (4, 5),
-                "crate_n": 2, "kinds": ["normal", "heavy"]}
+                "crate_n": 2, "kinds": ["normal", "heavy"], "crate_gate": 1,
+                "magnets": 0, "gravity_zones": 0, "slides": 0,
+                "switch_portal": False, "hchars": "^LV",
+                "push_kind": "heavy" if tier >= 16 else "normal"}
     if world == 3:
-        return {"n_main": 3, "n_side": 1, "doors": [(2,)] if tier >= 16 else [(1,)],
+        return {"n_main": 4, "n_side": 1, "doors": [(2,)] if tier >= 16 else [(1,)],
                 "combo": [(1,)], "platforms": 0, "barriers": [(1,)],
                 "bridges": 1, "fragiles": 0, "belts": 1,
                 "portal": True, "breaks": 0,
-                "haz_min": 1, "w": (5, 7), "h": (4, 5), "crate_n": 3,
-                "kinds": ["energy", "magnetic", "normal"]}
+                "haz_min": 1, "w": (4, 5), "h": (3, 4), "crate_n": 3,
+                "kinds": ["energy", "magnetic", "normal"], "crate_gate": 1,
+                "magnets": 1, "gravity_zones": 1, "slides": 0,
+                "switch_portal": True, "hchars": "^LV",
+                "push_kind": "energy" if tier >= 16 else "magnetic"}
     if world == 4:
         return {"n_main": 4, "n_side": 1, "doors": [(1,)], "combo": [(2,)],
                 "platforms": 0, "barriers": [(1,)], "bridges": 1,
                 "fragiles": 1, "belts": 1,
                 "portal": True, "breaks": 2 if tier < 20 else 3,
                 "haz_min": 2, "w": (4, 6), "h": (4, 5), "bdist": 5, "crate_n": 3,
-                "kinds": ["normal", "magnetic", "breakable", "energy"]}
+                "kinds": ["normal", "magnetic", "breakable", "energy"],
+                "crate_gate": 1, "magnets": 1, "gravity_zones": 1, "slides": 1,
+                "switch_portal": True, "hchars": "^LVAW",
+                "push_kind": "breakable"}
     return {"n_main": 5, "n_side": 1,
             "doors": [(2,), (1,), (1,)] if tier < 20 else [(2,), (2,), (1,)],
             "combo": [], "platforms": 1 if tier < 20 else 2,
@@ -1042,7 +1542,11 @@ def _world_config(world, tier):
             "portal": True,
             "breaks": 2 if tier < 20 else 3, "haz_min": 2,
             "w": (4, 6), "h": (4, 5), "crate_n": 4,
-            "kinds": ["energy", "heavy", "magnetic", "normal", "breakable"]}
+            "kinds": ["energy", "heavy", "magnetic", "normal", "breakable"],
+            "crate_gate": 1, "magnets": 1, "gravity_zones": 1,
+            "slides": 1 if tier < 20 else 2,
+            "switch_portal": True, "hchars": "^LVAW",
+            "push_kind": "energy"}
 
 
 def _spread_cells(cells, n):
@@ -1087,14 +1591,14 @@ def _place_extras(level, rng, world, tier, lid, ev, corridor_cells, crate_n, kin
         crates.append({"x": x, "y": y, "kind": kinds[len(crates) % len(kinds)]})
         crate_cells.add(c)
     if len(crates) < crate_n:
-        return "crates"
+        return "crates", None
     remaining = [c for c in off_floor if c not in crate_cells]
     need = ncol + (1 if story_req is not None else 0)
     if len(remaining) < need:
-        return "props"
+        return "props", None
     pool_ids = [c["id"] for c in COLLECTIBLES if c["world"] == world]
     if not pool_ids:
-        return "collectibles"
+        return "collectibles", None
     if isinstance(lid, int):
         uid_base = "l%03d_" % lid
     else:
@@ -1110,7 +1614,7 @@ def _place_extras(level, rng, world, tier, lid, ev, corridor_cells, crate_n, kin
     if story_req is not None:
         c = remaining[len(remaining) // 2]
         level["story_pickup"] = {"x": c[0], "y": c[1], "id": story_req}
-    return None
+    return None, reach
 
 
 def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
@@ -1121,6 +1625,10 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
     TARGET = target_for(world)
     require_cores = boss is not None
     is_boss = boss is not None
+    # W1 boss cores already fill the world-1 subgoal band (1-5); keep the
+    # boss arena free of the late-world mandatory crate gate.
+    if is_boss and world == 1:
+        cfg["crate_gate"] = 0
     is_secret = kind == "secret"
     is_trial = kind == "trial"
     debug = os.environ.get("PROTO_DEBUG")
@@ -1129,9 +1637,18 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
 
     def fail(stage):
         stats[stage] = stats.get(stage, 0) + 1
+        if debug and os.environ.get("PROTO_TRACE"):
+            print(f"TRACE W{world} t{tier} lid={lid} attempt={attempt} stage={stage} "
+                  f"dt={time.time()-t_start:.1f}s stats={stats}", flush=True)
 
     ncol = 1 + (1 if tier >= 12 else 0) + (1 if world >= 4 and tier >= 20 else 0)
     max_attempts = 320 if world >= 4 else 240
+    cap_env = os.environ.get("GRAVION_MAX_ATTEMPTS")
+    if cap_env:
+        try:
+            max_attempts = max(1, min(max_attempts, int(cap_env)))
+        except ValueError:
+            pass
     for attempt in range(max_attempts):
         base = make_base(rng, cfg["n_main"], cfg["n_side"], cfg["w"], cfg["h"])
         if base is None:
@@ -1145,9 +1662,24 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         if sol is None:
             fail("base_sol")
             continue
+        # Cheap base-shape gate: reject rooms whose raw footprint cannot land in
+        # the world's NIGHT_2 footprint band after detours/features.
+        bfoot = m["footprint"]
+        bmin, bmax = {1: (10, 36), 2: (11, 34), 3: (27, 42),
+                      4: (35, 45), 5: (36, 82)}.get(world, (0, 999))
+        if not (bmin <= bfoot <= bmax):
+            fail("base_foot")
+            continue
+        def _pkind():
+            if tier % 3 == 0:
+                return "elevator"
+            if world >= 3 and tier % 4 == 0:
+                return "temporary"
+            return "platform"
         okall = True
         for (req,) in cfg.get("combo", []):
-            if not try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False):
+            if not try_add_combo_gate(level, rng, req, corridor_cells, require_cores=False,
+                                      platform_kind=_pkind()):
                 okall = False
                 break
         if not okall:
@@ -1155,7 +1687,8 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
             continue
         for (req,) in cfg["doors"]:
             if not try_add_gate(level, rng, "door", req, corridor_cells,
-                                require_cores=False, max_dist=cfg.get("bdist")):
+                                require_cores=False, max_dist=cfg.get("bdist"),
+                                platform_kind=_pkind()):
                 okall = False
                 break
         if not okall:
@@ -1163,7 +1696,8 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
             continue
         for (req,) in cfg.get("barriers", []):
             if not try_add_gate(level, rng, "barrier", req, corridor_cells,
-                                require_cores=False, max_dist=cfg.get("bdist")):
+                                require_cores=False, max_dist=cfg.get("bdist"),
+                                platform_kind=_pkind()):
                 okall = False
                 break
         if not okall:
@@ -1171,7 +1705,8 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
             continue
         for _ in range(cfg["platforms"]):
             if not try_add_gate(level, rng, "platform", 1, corridor_cells,
-                                require_cores=False, max_dist=cfg.get("bdist")):
+                                require_cores=False, max_dist=cfg.get("bdist"),
+                                platform_kind=_pkind()):
                 okall = False
                 break
         if not okall:
@@ -1201,15 +1736,97 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         if not okall:
             fail("bridge")
             continue
+        sol, ev, m = light_solve(level, require_cores=False)
+        if sol is None:
+            fail("pre_new_unsolv")
+            continue
+        rem_save = (cfg.get("belts", 0) + cfg.get("magnets", 0)
+                    + cfg.get("gravity_zones", 0) + cfg.get("slides", 0))
+        exp_act = m["actions"] - rem_save
+        exp_key = m["key_actions"] - cfg.get("gravity_zones", 0)
+        sp = DEPTH_SPEC[world]
+        foot_ok = (sp["footprint"][0] - 4 <= m["footprint"] <= sp["footprint"][1] + 2)
+        act_ok = (sp["actions"][0] - 1 <= exp_act <= sp["actions"][1] + 2)
+        key_ok = (sp["key"][0] - 2 <= exp_key <= sp["key"][1] + 2)
+        if not (foot_ok and act_ok and key_ok):
+            if debug:
+                stats.setdefault("pre_filter", []).append(
+                    (m["footprint"], m["actions"], m["key_actions"], exp_act))
+            fail("pre_band")
+            continue
+        cur_base = (sol, ev, m)
+        for _ in range(cfg.get("crate_gate", 0)):
+            if not try_add_crate_puzzle(level, rng, require_cores=False,
+                                        crate_kind=cfg.get("push_kind", "normal"),
+                                        base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
+                okall = False
+                break
+        if not okall:
+            fail("crate_gate")
+            continue
+        if cfg.get("switch_portal"):
+            if not try_add_switchable_portal(level, rng, corridor_cells, require_cores=False,
+                                             base=cur_base):
+                fail("switch_portal")
+                continue
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
+                fail("switch_portal")
+                continue
+        for _ in range(cfg.get("magnets", 0)):
+            if not try_add_magnet(level, rng, require_cores=False, base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
+                okall = False
+                break
+        if not okall:
+            fail("magnet")
+            continue
+        for _ in range(cfg.get("gravity_zones", 0)):
+            if not try_add_gravity_zone(level, rng, require_cores=False, base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
+                okall = False
+                break
+        if not okall:
+            fail("gravity_zone")
+            continue
+        for _ in range(cfg.get("slides", 0)):
+            if not try_add_slide(level, rng, require_cores=False, base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
+                okall = False
+                break
+        if not okall:
+            fail("slide")
+            continue
         for _ in range(cfg.get("fragiles", 0)):
-            if not try_add_fragile(level, rng, require_cores=False):
+            if not try_add_fragile(level, rng, require_cores=False, base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
                 okall = False
                 break
         if not okall:
             fail("fragile")
             continue
         for _ in range(cfg.get("belts", 0)):
-            if not try_add_belt(level, rng, require_cores=False):
+            if not try_add_belt(level, rng, require_cores=False, base=cur_base):
+                okall = False
+                break
+            cur_base = light_solve(level, require_cores=False)
+            if cur_base[0] is None:
                 okall = False
                 break
         if not okall:
@@ -1262,7 +1879,8 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
                 fail("core_" + rsn)
                 continue
         if cfg["haz_min"] > 0:
-            okhaz, haz_n = add_shortcut_hazards(level, rng, cfg["haz_min"], require_cores)
+            okhaz, haz_n = add_shortcut_hazards(level, rng, cfg["haz_min"], require_cores,
+                                                hazard_chars=cfg.get("hchars", "^LV"))
             if not okhaz:
                 fail("hazard")
                 continue
@@ -1274,12 +1892,13 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         if rsn:
             fail("haz_" + rsn)
             continue
-        bad = _place_extras(level, rng, world, tier, lid, ev, corridor_cells,
-                            cfg["crate_n"], cfg["kinds"], ncol, story_req)
+        bad, reach_final = _place_extras(level, rng, world, tier, lid, ev, corridor_cells,
+                                         cfg["crate_n"], cfg["kinds"], ncol, story_req)
         if bad is not None:
             fail(bad)
             continue
-        m_full = analyze_level(level, check_mandatory=True, require_cores=require_cores)
+        m_full = analyze_level(level, check_mandatory=True, require_cores=require_cores,
+                               precomputed_reach=reach_final)
         if not m_full.get("solvable"):
             fail("final_unsolv")
             continue
@@ -1318,7 +1937,7 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
 # Completed levels are cached under the temp directory so an interrupted run
 # can resume without recomputing the expensive solver-verified candidates.
 # ---------------------------------------------------------------------------
-NIGHT2_GEN_CACHE_VERSION = "night2-v1"
+NIGHT2_GEN_CACHE_VERSION = "night2-v2"
 NIGHT2_GEN_CACHE_DIR = os.environ.get(
     "GRAVION_GEN_CACHE", os.path.join(tempfile.gettempdir(), "gravion_gen_cache"))
 

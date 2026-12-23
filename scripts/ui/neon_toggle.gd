@@ -24,6 +24,7 @@ func _ready() -> void:
 
 func _on_enter() -> void:
 	_hovered = true
+	Audio.play_sfx("sfx_ui_hover", 0.95)
 
 func _on_exit() -> void:
 	_hovered = false
@@ -39,6 +40,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _toggle() -> void:
+	Audio.play_sfx("sfx_ui_press", 1.0)
 	button_pressed = not button_pressed
 	toggled.emit(button_pressed)
 

@@ -60,6 +60,7 @@ var _danger_target := 0.0
 var _danger_check := 0.0
 var _dead_fx_timer := 0.0
 var _win_fx_timer := 0.0
+var _slide_axis := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
@@ -108,6 +109,7 @@ func _on_gravity_changed(dir: Vector2) -> void:
 	velocity = Vector2.ZERO
 	_was_on_floor = false
 	_on_floor = false
+	_slide_axis = 0.0
 	_gravity_fx = GRAVITY_FX_TIME
 	_grav_kick = GRAVITY_KICK_TIME
 	_land_squash = 0.0
@@ -200,14 +202,38 @@ func _physics_process(delta: float) -> void:
 		var parent_node := get_parent()
 		if parent_node != null and parent_node.has_method("flow_vector_for_local"):
 			flow = parent_node.flow_vector_for_local(position)
-		var drive_axis := want_axis
-		if flow != Vector2.ZERO:
+		var on_slide := false
+		if parent_node != null and parent_node.has_method("is_slide_cell_local"):
+			on_slide = parent_node.is_slide_cell_local(position)
+		var was_sliding := on_slide and _slide_axis != 0.0
+		var cur_tv := tangent.dot(velocity)
+		if on_slide:
+			# Frictionless slide keeps its initial tangential direction until
+			# the robot leaves S or is stopped; only fresh player input seeds
+			# it. Belt/magnet/air momentum must not seed an automatic slide —
+			# the solver only slides when a tangential M move enters/uses S.
+			if _slide_axis == 0.0 and want_axis != 0.0:
+				_slide_axis = signf(want_axis)
+		else:
+			_slide_axis = 0.0
+		var drive_axis := 0.0
+		var using_flow := false
+		if on_slide and _slide_axis != 0.0:
+			drive_axis = _slide_axis
+		elif want_axis != 0.0:
+			drive_axis = want_axis
+		elif flow != Vector2.ZERO:
 			drive_axis = signf(tangent.dot(flow))
+			using_flow = drive_axis != 0.0
 			if drive_axis != 0.0 and signf(drive_axis) != facing:
 				facing = signf(drive_axis)
-		var tv := tangent.dot(velocity)
+		# An automatic slide stops before crates instead of pushing them; only
+		# fresh tangential input pressed from rest/outside S may push.
+		if want_axis != 0.0 and not was_sliding and parent_node != null and parent_node.has_method("try_push_crate"):
+			parent_node.try_push_crate(self, tangent * signf(want_axis), g)
+		var tv := cur_tv
 		if drive_axis != 0.0:
-			var flow_scale := 0.86 if flow != Vector2.ZERO else 1.0
+			var flow_scale := 0.86 if using_flow else 1.0
 			tv = move_toward(tv, drive_axis * SPEED * flow_scale, ACCEL * delta)
 		else:
 			tv = move_toward(tv, 0.0, FRICTION * delta)
@@ -223,10 +249,12 @@ func _physics_process(delta: float) -> void:
 				if _trail.size() > 10:
 					_trail.pop_front()
 				_spawn_step_dust(g, tangent, facing, false)
+				Audio.play_sfx("sfx_move", 0.84 + randf() * 0.14)
 		else:
 			_step_accum = 0.0
 	else:
 		# air / free fall along gravity with slight tangential control
+		_slide_axis = 0.0
 		velocity += g * FALL_GRAVITY * delta
 		if want_axis != 0.0:
 			var tv2 := tangent.dot(velocity)
@@ -241,13 +269,20 @@ func _physics_process(delta: float) -> void:
 	# never reach the landing dust/spark threshold.
 	var pre_speed := velocity.length()
 	move_and_slide()
+	if _slide_axis != 0.0 and gravity != null:
+		var pnode := get_parent()
+		if pnode != null and pnode.has_method("is_slide_cell_local") and pnode.is_slide_cell_local(position):
+			if absf(velocity.dot(gravity.tangent_right())) < 8.0:
+				_slide_axis = 0.0
 	var now_floor := is_on_floor()
 	if now_floor and not _was_on_floor:
 		var was_air := state == "fall" or state == "gravity" or state == "hurt"
 		if was_air:
 			var impact := pre_speed
 			if state == "fall":
-				if impact > 5.0:
+				if impact > 70.0:
+					Audio.play_sfx("sfx_land", 0.92 if impact > 180.0 else 0.82)
+				elif impact > 5.0:
 					Audio.play_sfx("sfx_robot", 1.1)
 				landed.emit()
 			_land_squash = 0.22 if impact > 120.0 else 0.14

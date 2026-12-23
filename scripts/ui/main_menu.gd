@@ -52,6 +52,8 @@ class GravionMenuButton:
 
 	func _on_mouse_entered() -> void:
 		_hovered = true
+		if not disabled:
+			Audio.play_sfx("sfx_ui_hover", 1.0)
 
 	func _on_mouse_exited() -> void:
 		_hovered = false
@@ -59,6 +61,8 @@ class GravionMenuButton:
 
 	func _on_button_down_evt() -> void:
 		held = true
+		if not disabled:
+			Audio.play_sfx("sfx_ui_press", 1.0)
 
 	func _on_button_up_evt() -> void:
 		held = false
@@ -152,7 +156,7 @@ class GravionMenuButton:
 						var lit := gx == 1 and gy == 0
 						if lit:
 							draw_rect(rr, Color(neon.r, neon.g, neon.b, 0.30), true)
-						draw_rect(rr, neon if lit else Color(fg.r, fg.g, fg.b, 0.62), false, 1.5)
+						draw_rect(rr, neon if lit else Color(fg.r, fg.g, fg.b, 0.62), false, 1.5, true)
 			"archive":
 				draw_polyline(PackedVector2Array([
 					c + Vector2(-r * 0.72, -r * 0.50), c + Vector2(-r * 0.05, -r * 0.36),
@@ -450,7 +454,6 @@ func _on_button_hover(i: int) -> void:
 		return
 	_button_hover = i
 	_tween_button(b, Vector2(1.012, 1.012), 0.085)
-	Audio.play_sfx("sfx_robot", 1.28)
 
 func _on_button_unhover(i: int) -> void:
 	if i < 0 or i >= _buttons.size():

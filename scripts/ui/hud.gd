@@ -615,7 +615,7 @@ func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, p
 
 func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: float) -> void:
 	draw_rect(map_rect, Color(0.02, 0.03, 0.10, 0.84 * maxf(opacity, 0.7)), true)
-	draw_rect(map_rect, Color(accent2.r, accent2.g, accent2.b, 0.46), false, 1.4)
+	draw_rect(map_rect, Color(accent2.r, accent2.g, accent2.b, 0.46), false, 1.4, true)
 	for i in range(1, 4):
 		draw_line(Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.position.y),
 			Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.end.y), Color(1, 1, 1, 0.055), 1.0, true)

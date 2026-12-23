@@ -41,6 +41,8 @@ func _ready() -> void:
 
 func _on_enter() -> void:
 	_hovered = true
+	if not disabled:
+		Audio.play_sfx("sfx_ui_hover", 0.95)
 
 func _on_exit() -> void:
 	_hovered = false
@@ -48,6 +50,8 @@ func _on_exit() -> void:
 
 func _on_down() -> void:
 	_held = true
+	if not disabled:
+		Audio.play_sfx("sfx_ui_press", 1.0)
 
 func _on_up() -> void:
 	_held = false
@@ -157,7 +161,7 @@ func _draw() -> void:
 		var lc := Color(0.55, 0.64, 0.85, 0.38)
 		var lc_p := Vector2(box.end.x - 20.0, box.position.y + 21.0)
 		draw_arc(lc_p + Vector2(0.0, -2.0), 4.0, PI, TAU, 10, lc, 1.6, true)
-		draw_rect(Rect2(lc_p + Vector2(-5.5, -2.0), Vector2(11.0, 8.5)), lc, false, 1.6)
+		draw_rect(Rect2(lc_p + Vector2(-5.5, -2.0), Vector2(11.0, 8.5)), lc, false, 1.6, true)
 
 	# title
 	var inner_l := box.position.x + 16.0 + hv * 2.0

@@ -22,7 +22,9 @@ sys.path.insert(0, HERE)
 from level_solver import (analyze_level, depth_issues, solution_valid, reachable_cells,  # noqa: E402
                           solve, COLS, ROWS)
 
-ALLOWED = set("#.PEDBX^LVTtRYHFlrud")
+ALLOWED = set("#.PEDBX^LVTtRYHFlrudGSMNcKAW")
+DIR_NAMES = {"down", "up", "left", "right"}
+PLATFORM_KINDS = {"platform", "elevator", "temporary"}
 
 
 def _cell(grid, x, y):
@@ -31,9 +33,36 @@ def _cell(grid, x, y):
     return "#"
 
 
+def _cell_key(x, y):
+    return f"{x},{y}"
+
+
+def _parse_key(key, issues, label):
+    try:
+        x, y = (int(v) for v in str(key).split(","))
+        return (x, y)
+    except Exception:
+        issues.append(f"bad {label} key {key!r}")
+        return None
+
+
+def _check_map_cells(mapping, grid_cells, label, grid_ch, bucket, issues):
+    mapped = set()
+    for key in mapping:
+        cell = _parse_key(key, issues, label)
+        if cell is None:
+            continue
+        mapped.add(cell)
+        if cell not in grid_cells:
+            issues.append(f"channel {label} at {key} has no {grid_ch} cell")
+    for cell in grid_cells:
+        if cell not in mapped:
+            issues.append(f"{label} at {cell[0]},{cell[1]} missing from channels.{bucket}")
+
+
 def _check_channels(lvl, grid, issues):
     channels = lvl.get("channels")
-    has_explicit = any(ch in "BRDYH" for row in grid for ch in row)
+    has_explicit = any(ch in "BRKDYH" for row in grid for ch in row)
     if channels is None:
         if has_explicit:
             issues.append("buttons/doors/barriers/bridges require an explicit channels map")
@@ -45,48 +74,40 @@ def _check_channels(lvl, grid, issues):
     door_map = channels.get("doors", {})
     barrier_map = channels.get("barriers", {})
     bridge_map = channels.get("bridges", {})
+    portal_map = channels.get("portals", {})
     req_map = channels.get("requirements", {})
-    if not isinstance(btn_map, dict) or not isinstance(door_map, dict) \
-            or not isinstance(barrier_map, dict) or not isinstance(bridge_map, dict) \
-            or not isinstance(req_map, dict):
-        issues.append("channels buttons/doors/barriers/bridges/requirements must be dicts")
+    if not all(isinstance(m, dict) for m in
+               (btn_map, door_map, barrier_map, bridge_map, portal_map, req_map)):
+        issues.append("channels buttons/doors/barriers/bridges/portals/requirements must be dicts")
         return
-    grid_buttons = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in "BR"}
+    grid_buttons = {(x, y) for y in range(ROWS) for x in range(COLS)
+                    if grid[y][x] in "BRK"}
+    grid_k = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "K"}
     grid_doors = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "D"}
     grid_barriers = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "Y"}
     grid_bridges = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "H"}
-    mapped_buttons = set()
-    for key in btn_map:
-        try:
-            x, y = (int(v) for v in str(key).split(","))
-        except Exception:
-            issues.append(f"bad button channel key {key!r}")
-            continue
-        mapped_buttons.add((x, y))
-        if (x, y) not in grid_buttons:
-            issues.append(f"channel button at {key} has no B/R cell")
-    for cell in grid_buttons:
-        if cell not in mapped_buttons:
-            issues.append(f"button at {cell[0]},{cell[1]} missing from channels.buttons")
-    mappings = (
-        ("door", door_map, grid_doors, "D", "doors"),
-        ("barrier", barrier_map, grid_barriers, "Y", "barriers"),
-        ("bridge", bridge_map, grid_bridges, "H", "bridges"),
-    )
-    for label, mapping, grid_cells, ch, bucket in mappings:
-        mapped = set()
-        for key in mapping:
-            try:
-                x, y = (int(v) for v in str(key).split(","))
-            except Exception:
-                issues.append(f"bad {label} channel key {key!r}")
+    grid_portals = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in "Tt"}
+    _check_map_cells(btn_map, grid_buttons, "button", "B/R/K", "buttons", issues)
+    _check_map_cells(door_map, grid_doors, "door", "D", "doors", issues)
+    _check_map_cells(barrier_map, grid_barriers, "barrier", "Y", "barriers", issues)
+    _check_map_cells(bridge_map, grid_bridges, "bridge", "H", "bridges", issues)
+    if portal_map:
+        _check_map_cells(portal_map, grid_portals, "portal", "T/t", "portals", issues)
+        p_ids = {}
+        for key, val in portal_map.items():
+            cell = _parse_key(key, issues, "portal")
+            if cell is None:
                 continue
-            mapped.add((x, y))
-            if (x, y) not in grid_cells:
-                issues.append(f"channel {label} at {key} has no {ch} cell")
-        for cell in grid_cells:
-            if cell not in mapped:
-                issues.append(f"{label} at {cell[0]},{cell[1]} missing from channels.{bucket}")
+            try:
+                p_ids[cell] = int(val)
+            except Exception:
+                issues.append(f"bad portal channel id at {key}")
+        if len(p_ids) == 2:
+            vals = list(p_ids.values())
+            if vals[0] != vals[1]:
+                issues.append("gated portal pair must share one channel")
+        elif len(p_ids) == 1 and len(grid_portals) == 2:
+            issues.append("only one endpoint of a portal pair is gated")
     reqs = {}
     for k, v in req_map.items():
         try:
@@ -108,7 +129,13 @@ def _check_channels(lvl, grid, issues):
         button_counts[cid] = button_counts.get(cid, 0) + 1
         if cid not in reqs:
             issues.append(f"channel {cid} has no requirements entry")
-    for label, mapping, grid_cells, ch, bucket in mappings:
+    mappings = (
+        ("door", door_map, "doors"),
+        ("barrier", barrier_map, "barriers"),
+        ("bridge", bridge_map, "bridges"),
+        ("portal", portal_map, "portals"),
+    )
+    for label, mapping, bucket in mappings:
         for key, val in mapping.items():
             try:
                 cid = int(val)
@@ -116,7 +143,7 @@ def _check_channels(lvl, grid, issues):
                 issues.append(f"bad {label} channel id at {key}")
                 continue
             if cid not in button_counts:
-                issues.append(f"{label} channel {cid} has no button/lever")
+                issues.append(f"{label} channel {cid} has no button/lever/plate")
             if cid not in reqs:
                 issues.append(f"{label} channel {cid} has no requirements entry")
     for p in lvl.get("platforms", []):
@@ -126,12 +153,12 @@ def _check_channels(lvl, grid, issues):
             issues.append("bad platform channel")
             continue
         if cid not in button_counts:
-            issues.append(f"platform channel {cid} has no button/lever")
+            issues.append(f"platform channel {cid} has no button/lever/plate")
         if cid not in reqs:
             issues.append(f"platform channel {cid} has no requirements entry")
     for cid, need in reqs.items():
         if need > button_counts.get(cid, 0):
-            issues.append(f"channel {cid} needs {need} activations but has {button_counts.get(cid, 0)} buttons")
+            issues.append(f"channel {cid} needs {need} activations but has {button_counts.get(cid, 0)} buttons/plates")
 
 
 def check_one(lvl, require_cores=False):
@@ -159,6 +186,52 @@ def check_one(lvl, require_cores=False):
     _check_channels(lvl, grid, issues)
 
     # structural placements
+    push_crates = [(x, y) for y in range(ROWS) for x in range(COLS)
+                   if grid[y][x] == "c"]
+    k_cells = [(x, y) for y in range(ROWS) for x in range(COLS)
+               if grid[y][x] == "K"]
+    if len(push_crates) > 1:
+        issues.append(f"expected at most one push crate c, found {len(push_crates)}")
+    if push_crates and not k_cells:
+        issues.append("push crate c requires at least one crate-only plate K")
+    if k_cells and not push_crates:
+        issues.append("crate-only plate K requires a push crate c")
+    gz = lvl.get("gravity_zones", {})
+    if not isinstance(gz, dict):
+        issues.append("gravity_zones must be a dict")
+        gz = {}
+    gz_cells = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] == "G"}
+    gz_mapped = set()
+    for key, val in gz.items():
+        cell = _parse_key(key, issues, "gravity zone")
+        if cell is None:
+            continue
+        gz_mapped.add(cell)
+        if cell not in gz_cells:
+            issues.append(f"gravity_zones entry at {key} has no G cell")
+        if str(val) not in DIR_NAMES:
+            issues.append(f"bad gravity zone direction {val!r} at {key}")
+    for cell in gz_cells:
+        if cell not in gz_mapped:
+            issues.append(f"G cell at {cell[0]},{cell[1]} missing from gravity_zones")
+    mf = lvl.get("magnetic_fields", {})
+    if not isinstance(mf, dict):
+        issues.append("magnetic_fields must be a dict")
+        mf = {}
+    mf_cells = {(x, y) for y in range(ROWS) for x in range(COLS) if grid[y][x] in "MN"}
+    mf_mapped = set()
+    for key, val in mf.items():
+        cell = _parse_key(key, issues, "magnetic field")
+        if cell is None:
+            continue
+        mf_mapped.add(cell)
+        if cell not in mf_cells:
+            issues.append(f"magnetic_fields entry at {key} has no M/N cell")
+        if str(val) not in DIR_NAMES:
+            issues.append(f"bad magnetic field direction {val!r} at {key}")
+    for cell in mf_cells:
+        if cell not in mf_mapped:
+            issues.append(f"{grid[cell[1]][cell[0]]} cell at {cell[0]},{cell[1]} missing from magnetic_fields")
     for c in lvl.get("crates", []):
         x, y = int(c.get("x", -1)), int(c.get("y", -1))
         if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] == "#":
@@ -172,18 +245,20 @@ def check_one(lvl, require_cores=False):
             except Exception:
                 issues.append("malformed platform coordinates")
                 continue
-            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LV":
+            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAW":
                 issues.append(f"platform endpoint {x},{y} is blocked")
+        if p.get("kind", "platform") not in PLATFORM_KINDS:
+            issues.append(f"unknown platform kind {p.get('kind')!r}")
         if (int(p.get("x", -1)), int(p.get("y", -1))) == (int(p.get("to_x", -1)), int(p.get("to_y", -1))):
             issues.append("platform source equals target")
     for c in lvl.get("collectibles", []):
         x, y = int(c.get("x", -1)), int(c.get("y", -1))
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
             issues.append(f"collectible at {x},{y} is not on an open cell")
     sp = lvl.get("story_pickup")
     if isinstance(sp, dict) and "x" in sp and "y" in sp:
         x, y = int(sp["x"]), int(sp["y"])
-        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
+        if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
             issues.append("story pickup is not on an open cell")
 
     is_boss = bool(lvl.get("boss")) or lvl.get("type") == "boss"
@@ -201,7 +276,7 @@ def check_one(lvl, require_cores=False):
             except Exception:
                 issues.append("malformed boss core")
                 continue
-            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVDYHF":
+            if not (0 <= x < COLS and 0 <= y < ROWS) or grid[y][x] in "#^LVAYHFDW":
                 issues.append(f"boss core at {x},{y} is not on an open cell")
             if (x, y) in core_cells:
                 issues.append("duplicate boss core cell")

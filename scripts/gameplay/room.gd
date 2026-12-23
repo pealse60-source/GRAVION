@@ -11,13 +11,18 @@ const Objects = preload("res://scripts/gameplay/objects.gd")
 const TILE := 36.0
 const COLS := 32
 const ROWS := 18
+const DIR_VECTORS := {
+	"down": Vector2(0, 1), "up": Vector2(0, -1),
+	"left": Vector2(-1, 0), "right": Vector2(1, 0),
+}
+const DIR_INDICES := {"down": 0, "up": 1, "left": 2, "right": 3}
 
 ## Static room artwork (background + detailed wall tiles) lives on its own canvas item,
 ## so animated objects/bursts don't force re-recording hundreds of tile primitives each frame.
 class RoomArt:
 	extends Node2D
-	var palette: Dictionary = {}
-	var grid: Array = []
+	var art_palette: Dictionary = {}
+	var art_grid: Array = []
 	var stars: Array = []
 	var world := 1
 	const TILE := 36.0
@@ -25,28 +30,28 @@ class RoomArt:
 	const ROWS := 18
 
 	func _cell(cx: int, cy: int) -> String:
-		if cy < 0 or cy >= grid.size():
+		if cy < 0 or cy >= art_grid.size():
 			return "#"
-		var row: String = grid[cy]
+		var row: String = art_grid[cy]
 		if cx < 0 or cx >= row.length():
 			return "#"
 		return row[cx]
 
 	func _draw() -> void:
-		if palette.is_empty():
-			palette = UITheme.WORLD_DEFAULT
-		var bg := UITheme.col(palette, "bg")
-		var bg2 := UITheme.col(palette, "bg2")
-		var wall := UITheme.col(palette, "wall")
-		var edge_col := UITheme.col(palette, "wall_edge")
-		var accent := UITheme.col(palette, "accent")
-		var accent2 := UITheme.col(palette, "accent2")
+		if art_palette.is_empty():
+			art_palette = UITheme.WORLD_DEFAULT
+		var bg := UITheme.col(art_palette, "bg")
+		var bg2 := UITheme.col(art_palette, "bg2")
+		var wall := UITheme.col(art_palette, "wall")
+		var edge_col := UITheme.col(art_palette, "wall_edge")
+		var accent := UITheme.col(art_palette, "accent")
+		var accent2 := UITheme.col(art_palette, "accent2")
 		var glow_on := bool(GameState.settings.get("glow", true))
 		var room_size := Vector2(COLS * TILE, ROWS * TILE)
 
 		_draw_backdrop(room_size, bg, bg2, wall, edge_col, accent, accent2, glow_on)
 
-		# --- subtle world grid over the backdrop, under the walls ---
+		# --- subtle world art_grid over the backdrop, under the walls ---
 		for x in range(0, COLS + 1, 4):
 			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, true)
 		for y in range(0, ROWS + 1, 4):
@@ -57,8 +62,8 @@ class RoomArt:
 			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, true)
 
 		# --- detailed wall panels ---
-		for y in range(grid.size()):
-			var row: String = grid[y]
+		for y in range(art_grid.size()):
+			var row: String = art_grid[y]
 			for x in range(row.length()):
 				if row[x] != "#":
 					continue
@@ -334,7 +339,7 @@ class RoomArt:
 		# inner recessed panel + seam highlight
 		var inset := Rect2(px + 4.5, py + 4.5, TILE - 9.0, TILE - 9.0)
 		draw_rect(inset, Color(0, 0, 0, 0.12), true)
-		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0)
+		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0, true)
 		draw_line(Vector2(px + 6.0, py + TILE - 5.5), Vector2(px + TILE - 6.0, py + TILE - 5.5),
 			Color(1, 1, 1, 0.06), 1.0, true)
 		# corner rivets / bolts
@@ -349,7 +354,7 @@ class RoomArt:
 				# vent grille
 				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0), Color(0, 0, 0, 0.36), true)
 				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.24), false, 1.0)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.24), false, 1.0, true)
 				for i in range(3):
 					draw_line(Vector2(px + 12.0, py + 14.0 + float(i) * 3.6),
 						Vector2(px + 24.0, py + 14.0 + float(i) * 3.6),
@@ -358,7 +363,7 @@ class RoomArt:
 				# service hatch with neon status strip
 				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0), Color(0, 0, 0, 0.22), true)
 				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0),
-					Color(1, 1, 1, 0.10), false, 1.0)
+					Color(1, 1, 1, 0.10), false, 1.0, true)
 				draw_rect(Rect2(px + 12.0, py + 12.0, 12.0, 2.2),
 					Color(accent.r, accent.g, accent.b, 0.46), true)
 				draw_circle(Vector2(px + 24.0, py + 23.0), 1.1, Color(accent2.r, accent2.g, accent2.b, 0.62))
@@ -464,6 +469,16 @@ var channel_buttons: Dictionary = {}
 var channel_doors: Dictionary = {}
 var channel_bridges: Dictionary = {}
 var channel_platforms: Dictionary = {}
+var channel_portals: Dictionary = {}
+var gravity_zone_cells: Dictionary = {}
+var magnetic_push: Dictionary = {}
+var push_crate = null
+var plate_nodes: Dictionary = {}
+var cell_doors: Dictionary = {}
+var cell_barriers: Dictionary = {}
+var cell_bridges: Dictionary = {}
+var cell_fragiles: Dictionary = {}
+var _magnet_sfx_cd := 0.0
 var _doors_opened_emitted := false
 
 func build(p_level: Dictionary, p_gravity: GravityController) -> void:
@@ -481,9 +496,13 @@ func build(p_level: Dictionary, p_gravity: GravityController) -> void:
 	_clear()
 	_make_stars()
 	_build_art()
+	_parse_special_fields()
 	_build_walls_and_cells()
 	_build_extras()
 	_rebuild_gravity_surfaces()
+	var start_cell := _cell_of_local(player_start_local())
+	if push_crate != null and push_crate.cell.x >= 0:
+		_settle_push_crate_from(push_crate.cell, Vector2(0, 1), start_cell)
 	queue_redraw()
 
 func _clear() -> void:
@@ -508,17 +527,27 @@ func _clear() -> void:
 	channel_requirements.clear()
 	channel_progress.clear()
 	channel_active.clear()
+	push_crate = null
+	plate_nodes.clear()
+	cell_doors.clear()
+	cell_barriers.clear()
+	cell_bridges.clear()
+	cell_fragiles.clear()
+	_magnet_sfx_cd = 0.0
 	channel_buttons.clear()
 	channel_doors.clear()
 	channel_bridges.clear()
 	channel_platforms.clear()
+	channel_portals.clear()
+	gravity_zone_cells.clear()
+	magnetic_push.clear()
 	_doors_opened_emitted = false
 
 func _build_art() -> void:
 	var art := RoomArt.new()
 	art.name = "RoomArt"
-	art.palette = palette
-	art.grid = grid
+	art.art_palette = palette
+	art.art_grid = grid
 	art.stars = _stars
 	art.world = clampi(int(level.get("world", 1)), 1, 5)
 	art.z_index = -1
@@ -550,7 +579,7 @@ func get_cell(cx: int, cy: int) -> String:
 	return row[cx]
 
 func flow_vector_for_local(p: Vector2) -> Vector2:
-	## Tangential conveyor/flow push for a robot local position.
+	## Tangential conveyor / magnetic field push for a robot local position.
 	var cx := int(floor(p.x / TILE))
 	var cy := int(floor(p.y / TILE))
 	var ch := get_cell(cx, cy)
@@ -560,12 +589,20 @@ func flow_vector_for_local(p: Vector2) -> Vector2:
 		"r": v = Vector2.RIGHT
 		"u": v = Vector2.UP
 		"d": v = Vector2.DOWN
+		"M", "N": v = magnetic_push.get(Vector2i(cx, cy), Vector2.ZERO)
 		_: return Vector2.ZERO
+	if v == Vector2.ZERO:
+		return Vector2.ZERO
 	if gravity != null:
 		var g := gravity.gravity_vector()
 		if absf(v.dot(g)) > 0.5:
 			return Vector2.ZERO
 	return v
+
+func is_slide_cell_local(p: Vector2) -> bool:
+	var cx := int(floor(p.x / TILE))
+	var cy := int(floor(p.y / TILE))
+	return get_cell(cx, cy) == "S"
 
 func player_start_local() -> Vector2:
 	var ps: Dictionary = level.get("player_start", {})
@@ -605,11 +642,171 @@ func _register_channel(bucket: Dictionary, cid: int, node) -> void:
 	arr.append(node)
 	bucket[cid] = arr
 
+func _parse_special_fields() -> void:
+	gravity_zone_cells.clear()
+	magnetic_push.clear()
+	var gz_raw = level.get("gravity_zones", {})
+	if gz_raw is Dictionary:
+		for k in gz_raw.keys():
+			var parts := str(k).split(",")
+			if parts.size() != 2:
+				continue
+			var dir_name := str(gz_raw[k])
+			if not DIR_INDICES.has(dir_name):
+				continue
+			gravity_zone_cells[Vector2i(int(parts[0]), int(parts[1]))] = int(DIR_INDICES[dir_name])
+	var mf_axes: Dictionary = {}
+	var mf_raw = level.get("magnetic_fields", {})
+	if mf_raw is Dictionary:
+		for k in mf_raw.keys():
+			var parts2 := str(k).split(",")
+			if parts2.size() != 2:
+				continue
+			var dir_name2 := str(mf_raw[k])
+			if not DIR_VECTORS.has(dir_name2):
+				continue
+			mf_axes[Vector2i(int(parts2[0]), int(parts2[1]))] = dir_name2
+	for y in range(grid.size()):
+		var row: String = grid[y]
+		for x in range(row.length()):
+			var ch := row[x]
+			if ch != "M" and ch != "N":
+				continue
+			var cell := Vector2i(x, y)
+			if not mf_axes.has(cell):
+				continue
+			var v: Vector2 = DIR_VECTORS[str(mf_axes[cell])]
+			if ch == "N":
+				v = -v
+			magnetic_push[cell] = v
+
+func _cell_of_local(p: Vector2) -> Vector2i:
+	return Vector2i(int(floor(p.x / TILE)), int(floor(p.y / TILE)))
+
+func _robot_cell() -> Vector2i:
+	if robot != null and is_instance_valid(robot):
+		return _cell_of_local(robot.position)
+	return Vector2i(-99999, -99999)
+
+func _plate_at(cx: int, cy: int) -> void:
+	var node = plate_nodes.get(Vector2i(cx, cy))
+	if node == null or not is_instance_valid(node):
+		return
+	if node.has_method("press_from_crate"):
+		node.press_from_crate()
+	elif node.has_method("pull_from_crate"):
+		node.pull_from_crate()
+
+func _cell_blocked_for_grid(cx: int, cy: int, robot_cell = null) -> bool:
+	if cx < 0 or cy < 0 or cx >= COLS or cy >= ROWS:
+		return true
+	if robot_cell != null and Vector2i(cx, cy) == robot_cell:
+		return true
+	var cell := Vector2i(cx, cy)
+	for p in platforms:
+		if not is_instance_valid(p):
+			continue
+		var active := bool(p.active)
+		var sc := _cell_of_local(p.start_pos)
+		var tc := _cell_of_local(p.target_pos)
+		if not active and cell == sc:
+			return true
+		if active and cell == tc:
+			return true
+	var ch := get_cell(cx, cy)
+	if ch == "#" or "^LVAW".find(ch) >= 0:
+		return true
+	if ch == "D":
+		var dnode = cell_doors.get(cell)
+		return dnode == null or not dnode.opened
+	if ch == "Y":
+		var bnode = cell_barriers.get(cell)
+		return bnode == null or not bnode.opened
+	if ch == "H":
+		var brnode = cell_bridges.get(cell)
+		return brnode == null or not brnode.active
+	if ch == "F":
+		var fnode = cell_fragiles.get(cell)
+		return fnode != null and not fnode.broken
+	return false
+
+func _settle_push_crate_from(start_cell: Vector2i, gvec: Vector2, robot_cell = null) -> void:
+	if push_crate == null or not is_instance_valid(push_crate):
+		return
+	var d := Vector2.ZERO
+	if absf(gvec.x) >= absf(gvec.y):
+		d = Vector2(signf(gvec.x), 0.0)
+	else:
+		d = Vector2(0.0, signf(gvec.y) if absf(gvec.y) > 0.001 else 1.0)
+	var step := Vector2i(int(round(d.x)), int(round(d.y)))
+	var cell := start_cell
+	_plate_at(cell.x, cell.y)
+	var steps := 0
+	while steps < 80:
+		var nxt := cell + step
+		if _cell_blocked_for_grid(nxt.x, nxt.y, robot_cell):
+			break
+		cell = nxt
+		steps += 1
+		_plate_at(cell.x, cell.y)
+	var moved := cell != push_crate.cell
+	push_crate.snap_to_cell(cell, cell_to_local(cell.x, cell.y))
+	if moved and steps > 0:
+		spawn_burst(cell_to_local(cell.x, cell.y), Color("#ffc56e"), 4)
+
+func try_push_crate(robot_node, push_dir: Vector2, gvec: Vector2) -> bool:
+	if push_crate == null or not is_instance_valid(push_crate) or robot_node == null:
+		return false
+	if push_dir.length() < 0.1:
+		return false
+	var step := Vector2i(int(round(signf(push_dir.x))), int(round(signf(push_dir.y))))
+	if absf(push_dir.x) >= absf(push_dir.y):
+		step = Vector2i(int(signf(push_dir.x)), 0)
+	else:
+		step = Vector2i(0, int(signf(push_dir.y)))
+	if step == Vector2i.ZERO:
+		return false
+	var rc := _cell_of_local(robot_node.position)
+	var target := rc + step
+	if push_crate.cell != target:
+		return false
+	var beyond := target + step
+	if _cell_blocked_for_grid(beyond.x, beyond.y, target):
+		return false
+	if _cell_blocked_for_grid(target.x, target.y, null):
+		return false
+	Audio.play_sfx("sfx_push", 0.95 + randf() * 0.08)
+	_settle_push_crate_from(beyond, gvec, target)
+	return true
+
+func _physics_process(delta: float) -> void:
+	if _magnet_sfx_cd > 0.0:
+		_magnet_sfx_cd = maxf(0.0, _magnet_sfx_cd - delta)
+	if robot == null or not is_instance_valid(robot):
+		return
+	var cell := _cell_of_local(robot.position)
+	# Gravity zones enforce their direction while the robot occupies the cell,
+	# including re-entry after a swipe (matching the solver's settle into G).
+	if gravity != null and gravity_zone_cells.has(cell):
+		var gi := int(gravity_zone_cells[cell])
+		if gravity.direction != gi:
+			gravity.set_direction(gi, true)
+	var flow := flow_vector_for_local(robot.position)
+	if flow != Vector2.ZERO and _magnet_sfx_cd <= 0.0:
+		var fch := get_cell(cell.x, cell.y)
+		if fch == "M" or fch == "N":
+			_magnet_sfx_cd = 1.5
+			Audio.play_sfx("sfx_magnet", 0.72)
+		elif fch == "l" or fch == "r" or fch == "u" or fch == "d":
+			_magnet_sfx_cd = 1.1
+			Audio.play_sfx("sfx_flow", 0.9)
+
 func _build_walls_and_cells() -> void:
 	var button_channels: Dictionary = {}
 	var door_channels: Dictionary = {}
 	var barrier_channels: Dictionary = {}
 	var bridge_channels: Dictionary = {}
+	var portal_channels: Dictionary = {}
 	var ch_raw = level.get("channels", {})
 	if ch_raw is Dictionary:
 		var b_raw = ch_raw.get("buttons", {})
@@ -628,6 +825,10 @@ func _build_walls_and_cells() -> void:
 		if h_raw is Dictionary:
 			for k in h_raw.keys():
 				bridge_channels[str(k)] = int(h_raw[k])
+		var p_raw = ch_raw.get("portals", {})
+		if p_raw is Dictionary:
+			for k in p_raw.keys():
+				portal_channels[str(k)] = int(p_raw[k])
 		var r_raw = ch_raw.get("requirements", {})
 		if r_raw is Dictionary:
 			for k in r_raw.keys():
@@ -672,6 +873,7 @@ func _build_walls_and_cells() -> void:
 					d.position = pos
 					add_child(d)
 					doors.append(d)
+					cell_doors[Vector2i(x, y)] = d
 					_register_channel(channel_doors, door_ch, d)
 				"Y":
 					var bar_ch := _channel_at(barrier_channels, x, y)
@@ -684,6 +886,7 @@ func _build_walls_and_cells() -> void:
 					bar.position = pos
 					add_child(bar)
 					barriers.append(bar)
+					cell_barriers[Vector2i(x, y)] = bar
 					_register_channel(channel_doors, bar_ch, bar)
 				"H":
 					var br_ch := _channel_at(bridge_channels, x, y)
@@ -693,6 +896,7 @@ func _build_walls_and_cells() -> void:
 					br.position = pos
 					add_child(br)
 					bridges.append(br)
+					cell_bridges[Vector2i(x, y)] = br
 					_register_channel(channel_bridges, br_ch, br)
 				"F":
 					var ft = Objects.FragileTile.new()
@@ -702,6 +906,7 @@ func _build_walls_and_cells() -> void:
 					ft.position = pos
 					add_child(ft)
 					fragiles.append(ft)
+					cell_fragiles[Vector2i(x, y)] = ft
 				"l", "r", "u", "d":
 					var fl = Objects.FlowTile.new()
 					fl.palette = palette
@@ -729,6 +934,7 @@ func _build_walls_and_cells() -> void:
 					btn.activated.connect(_on_channel_activated)
 					add_child(btn)
 					buttons.append(btn)
+					plate_nodes[Vector2i(x, y)] = btn
 					_register_channel(channel_buttons, btn_ch, btn)
 				"R":
 					var lev_ch := _channel_at(button_channels, x, y)
@@ -741,7 +947,54 @@ func _build_walls_and_cells() -> void:
 					lev.activated.connect(_on_channel_activated)
 					add_child(lev)
 					buttons.append(lev)
+					plate_nodes[Vector2i(x, y)] = lev
 					_register_channel(channel_buttons, lev_ch, lev)
+				"K":
+					var k_ch := _channel_at(button_channels, x, y)
+					var kp = Objects.CratePlate.new()
+					kp.palette = palette
+					kp.position = pos
+					kp.channel = k_ch
+					kp.activated.connect(_on_channel_activated)
+					add_child(kp)
+					plate_nodes[Vector2i(x, y)] = kp
+					queue_redraw()
+				"c":
+					var pc = Objects.PushCrate.new()
+					pc.palette = palette
+					pc.kind = str(level.get("push_crate_kind", "normal"))
+					pc.cell = Vector2i(x, y)
+					pc.position = pos
+					add_child(pc)
+					push_crate = pc
+				"G":
+					var gz = Objects.ZoneTile.new()
+					gz.kind = "gravity"
+					gz.palette = palette
+					gz.position = pos
+					var gcell := Vector2i(x, y)
+					if gravity_zone_cells.has(gcell):
+						var gidx := int(gravity_zone_cells[gcell])
+						match gidx:
+							1: gz.dir = Vector2.UP
+							2: gz.dir = Vector2.LEFT
+							3: gz.dir = Vector2.RIGHT
+							_: gz.dir = Vector2.DOWN
+					add_child(gz)
+				"S":
+					var sz = Objects.ZoneTile.new()
+					sz.kind = "slide"
+					sz.palette = palette
+					sz.position = pos
+					add_child(sz)
+				"M", "N":
+					var mz = Objects.ZoneTile.new()
+					mz.kind = "magnet"
+					mz.polarity = 1 if ch == "M" else -1
+					mz.palette = palette
+					mz.position = pos
+					mz.dir = magnetic_push.get(Vector2i(x, y), Vector2.RIGHT)
+					add_child(mz)
 				"^":
 					var hz = Objects.Hazard.new()
 					hz.kind = "spikes"
@@ -760,8 +1013,20 @@ func _build_walls_and_cells() -> void:
 					hz3.palette = palette
 					hz3.position = pos
 					add_child(hz3)
+				"A":
+					var hz4 = Objects.Hazard.new()
+					hz4.kind = "acid"
+					hz4.palette = palette
+					hz4.position = pos
+					add_child(hz4)
+				"W":
+					var hz5 = Objects.Hazard.new()
+					hz5.kind = "swing"
+					hz5.palette = palette
+					hz5.position = pos
+					add_child(hz5)
 				"T", "t":
-					portal_cells[ch] = {"pos": pos, "id": ch}
+					portal_cells[ch] = {"pos": pos, "id": ch, "channel": _channel_at(portal_channels, x, y)}
 				"E":
 					var ex = Objects.ExitPortal.new()
 					ex.palette = palette
@@ -775,9 +1040,16 @@ func _build_walls_and_cells() -> void:
 		p.palette = palette
 		p.position = portal_cells[key]["pos"]
 		p.pair_id = key
-		p.room = self
+		p.linked_room = self
+		var pch := int(portal_cells[key].get("channel", -1))
+		p.channel = pch
+		p.active = pch < 0
 		add_child(p)
 		portals[key] = p
+		if pch >= 0:
+			_register_channel(channel_portals, pch, p)
+			if bool(channel_active.get(pch, false)):
+				p.set_active(true)
 
 func _build_extras() -> void:
 	# crates
@@ -801,6 +1073,7 @@ func _build_extras() -> void:
 		plat.position = plat.start_pos
 		var plat_ch := int(p.get("channel", -1))
 		plat.channel = plat_ch
+		plat.kind = str(p.get("kind", "platform"))
 		plat.set_meta("channel", plat_ch)
 		plat.set_meta("start_pos", plat.start_pos)
 		plat.set_meta("target_pos", plat.target_pos)
@@ -819,6 +1092,7 @@ func _build_extras() -> void:
 		item.def_id = def_id
 		item.item = GameState.get_item(def_id)
 		item.palette = palette
+		item.linked_room = self
 		item.position = cell_to_local(int(c["x"]), int(c["y"]))
 		item.collected.connect(_on_collectible)
 		add_child(item)
@@ -829,6 +1103,7 @@ func _build_extras() -> void:
 		var pickup = Objects.StoryPickup.new()
 		pickup.record_id = str(sp["id"])
 		pickup.palette = palette
+		pickup.linked_room = self
 		if sp.has("x") and sp.has("y"):
 			pickup.position = cell_to_local(int(sp["x"]), int(sp["y"]))
 		else:
@@ -859,11 +1134,19 @@ func unlock_exit() -> void:
 	if exit_node != null:
 		exit_node.locked = false
 		exit_node.queue_redraw()
-		Audio.play_sfx("sfx_button", 1.25)
+		Audio.play_sfx("sfx_portal", 1.15)
 
 func get_portal_target(pair_id: String):
+	if not portals.has(pair_id):
+		return null
+	var me = portals[pair_id]
+	if me == null or not is_instance_valid(me) or not me.active:
+		return null
 	var other := "t" if pair_id == "T" else "T"
-	return portals.get(other, null)
+	var target = portals.get(other, null)
+	if target == null or not is_instance_valid(target) or not target.active:
+		return null
+	return target
 
 func _on_channel_activated(channel: int) -> void:
 	var cid := int(channel)
@@ -900,7 +1183,12 @@ func _activate_channel(cid: int) -> void:
 			p.set_meta("active", true)
 			p.activate()
 	if opened_any:
-		Audio.play_sfx("sfx_door")
+		var barrier_only := true
+		for d in channel_doors.get(cid, []):
+			if is_instance_valid(d) and str(d.style) != "barrier":
+				barrier_only = false
+				break
+		Audio.play_sfx("sfx_barrier" if barrier_only else "sfx_door")
 		for d in channel_doors.get(cid, []):
 			if is_instance_valid(d):
 				spawn_burst(d.position, UITheme.col(palette, "accent2"), 6)
@@ -910,10 +1198,20 @@ func _activate_channel(cid: int) -> void:
 			b.activate()
 			bridge_opened = true
 	if bridge_opened:
-		Audio.play_sfx("sfx_door", 1.14)
+		Audio.play_sfx("sfx_bridge", 1.05)
 		for b in channel_bridges.get(cid, []):
 			if is_instance_valid(b):
 				spawn_burst(b.position, UITheme.col(palette, "accent2"), 8)
+	var portal_opened := false
+	for pt in channel_portals.get(cid, []):
+		if is_instance_valid(pt) and not pt.active:
+			pt.set_active(true)
+			portal_opened = true
+	if portal_opened:
+		Audio.play_sfx("sfx_portal", 0.95)
+		for pt in channel_portals.get(cid, []):
+			if is_instance_valid(pt):
+				spawn_burst(pt.position, Color("#b46bff"), 8)
 	_update_doors_open()
 	queue_redraw()
 
@@ -948,6 +1246,10 @@ func open_doors() -> void:
 	for b in bridges:
 		if is_instance_valid(b):
 			b.activate()
+	for key in portals.keys():
+		var pt = portals[key]
+		if is_instance_valid(pt):
+			pt.set_active(true)
 	_update_doors_open()
 	queue_redraw()
 
@@ -983,6 +1285,9 @@ func _snap_axis_vec(v: Vector2) -> Vector2:
 
 func _on_gravity_direction_changed(direction: Vector2) -> void:
 	spawn_gravity_fx(direction)
+	if push_crate != null and is_instance_valid(push_crate) and push_crate.cell.x >= 0:
+		var rc := _robot_cell()
+		_settle_push_crate_from(push_crate.cell, direction, rc if rc.x > -9999 else null)
 
 func spawn_gravity_fx(direction: Vector2) -> void:
 	# Restrained, clean gravity-shift feedback: one thin short ring (~1 tile) plus one

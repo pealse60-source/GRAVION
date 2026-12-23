@@ -38,8 +38,16 @@ func _ready() -> void:
 		focus_entered.connect(_on_focus)
 	if not focus_exited.is_connected(_on_focus):
 		focus_exited.connect(_on_focus)
+	if not pressed.is_connected(_on_pressed_sfx):
+		pressed.connect(_on_pressed_sfx)
+
+func _on_pressed_sfx() -> void:
+	if icon_kind == "back":
+		Audio.play_sfx("sfx_ui_back", 1.0)
 
 func _on_enter() -> void:
+	if not disabled:
+		Audio.play_sfx("sfx_ui_hover", 1.0)
 	_hovered = true
 
 func _on_exit() -> void:
@@ -47,6 +55,8 @@ func _on_exit() -> void:
 	_held = false
 
 func _on_down() -> void:
+	if not disabled:
+		Audio.play_sfx("sfx_ui_press", 1.0)
 	_held = true
 
 func _on_up() -> void:

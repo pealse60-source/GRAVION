@@ -414,7 +414,7 @@ func _on_core_body(body: Node, idx: int, area: Area2D) -> void:
 	if not _cores_vulnerable():
 		if _shield_flash <= 0.0:
 			_shield_flash = 0.45
-			Audio.play_sfx("sfx_hit", 1.35)
+			Audio.play_sfx("sfx_boss_shield", 0.95)
 			room.spawn_burst(c["pos"], Color(0.62, 0.82, 1.0), 6)
 			_add_ring(c["pos"], Color(0.62, 0.82, 1.0), 16.0, 0.25, 2.0, 90.0)
 			queue_redraw()
@@ -477,7 +477,7 @@ func _on_phase_start() -> void:
 	projectiles.clear()
 	_attack_timer = maxf(0.7, _attack_interval() * 0.65)
 	_arena_flash = 1.0
-	Audio.play_sfx("sfx_alert", 0.8)
+	Audio.play_sfx("sfx_boss_phase", 0.95)
 	GameState.vibrate(30)
 	_add_ring(boss_pos, UITheme.col(palette, "hazard"), 26.0, 0.55, 3.0, 220.0)
 	if key == "station_ai" and phase >= max_phases:
@@ -540,14 +540,14 @@ func _open_shields() -> void:
 	_vuln_left = _vuln_window_for_phase()
 	_warn_played = true
 	_cycle_index += 1
-	Audio.play_sfx("sfx_pickup", 0.65)
+	Audio.play_sfx("sfx_boss_shield", 0.85)
 	_add_ring(boss_pos, Color("#ffd166"), 34.0, 0.45, 2.2, 190.0)
 
 func _close_shields() -> void:
 	_vuln_left = 0.0
 	_cycle_timer = _cycle_for_phase()
 	_warn_played = false
-	Audio.play_sfx("sfx_alert", 0.62)
+	Audio.play_sfx("sfx_boss_shield", 0.72)
 
 func _expose(seconds: float) -> void:
 	if is_defeated or not active:
@@ -573,7 +573,7 @@ func _update_cycle(delta: float) -> void:
 		_open_shields()
 	elif _cycle_timer <= 0.9 and not _warn_played:
 		_warn_played = true
-		Audio.play_sfx("sfx_alert", 0.72)
+		Audio.play_sfx("sfx_boss_telegraph", 0.9)
 		_add_ring(boss_pos, Color(1.0, 0.85, 0.4, 0.85), 26.0, 0.45, 2.2, 170.0)
 
 func _update_pads(delta: float) -> void:
@@ -598,7 +598,7 @@ func _trigger_pad(pad: Dictionary) -> void:
 	var pos: Vector2 = pad["pos"]
 	room.spawn_burst(pos, Color("#ffd166"), 12)
 	_add_ring(pos, Color("#ffd166"), 20.0, 0.45, 2.4, 170.0)
-	Audio.play_sfx("sfx_button", 0.85)
+	Audio.play_sfx("sfx_energy", 0.9)
 	GameState.vibrate(20)
 	_stun_left = maxf(_stun_left, 0.35)
 	_expose(2.5)
@@ -701,7 +701,7 @@ func _start_gravity_shift(dir_idx: int) -> void:
 	_pending_gravity_dir = dir_idx
 	_gravity_warn = 1.05
 	_telegraph_flash = 1.0
-	Audio.play_sfx("sfx_alert", 0.68)
+	Audio.play_sfx("sfx_boss_telegraph", 0.9)
 	_add_ring(robot.position, Color("#b6ff5e"), 18.0, 0.5, 2.5, 160.0)
 
 func _update_global_gravity(delta: float) -> void:
@@ -848,7 +848,7 @@ func _update_guardian(delta: float) -> void:
 			_guardian_scan()
 		if phase >= 3:
 			_guardian_shutters()
-		Audio.play_sfx("sfx_alert", 0.92 + 0.07 * float(phase))
+		Audio.play_sfx("sfx_boss_attack", 0.92 + 0.05 * float(phase))
 
 func _guardian_pulse() -> void:
 	_spawn_shock(boss_pos, 80.0 + 8.0 * float(phase), 0.85, 0.5, UITheme.col(palette, "hazard"))
@@ -885,7 +885,7 @@ func _update_magnet_colossus(delta: float) -> void:
 			_polarity = -_polarity
 			_polarity_timer = 2.3
 			_telegraph_flash = 0.8
-			Audio.play_sfx("sfx_alert", 0.7)
+			Audio.play_sfx("sfx_magnet", 0.85)
 			_add_ring(boss_pos, _polarity_color(), 26.0, 0.4, 2.6, 180.0)
 	var dp := robot.position - boss_pos
 	var dist := dp.length()
@@ -906,7 +906,7 @@ func _update_magnet_colossus(delta: float) -> void:
 				var a := _t * 1.3 + float(i) * PI
 				var zpos := _clamp_room(boss_pos + Vector2(cos(a), sin(a)) * 96.0)
 				_spawn_circle(zpos, 40.0, 1.0, 0.68, UITheme.col(palette, "accent"))
-		Audio.play_sfx("sfx_alert", 0.88)
+		Audio.play_sfx("sfx_boss_attack", 0.88)
 	_coil_crate_cd = maxf(0.0, _coil_crate_cd - delta)
 	if _coil_crate_cd <= 0.0:
 		for pad in pads:
@@ -983,7 +983,7 @@ func _start_pounce() -> void:
 	pred.y = clampf(pred.y, 40.0, ROOM_SIZE.y - 40.0)
 	_pounce_target = pred
 	_spawn_line(_hunter_pos, pred, 11.0, _pounce_warn, 0.38, Color("#ff5c8a"))
-	Audio.play_sfx("sfx_alert", 1.1)
+	Audio.play_sfx("sfx_boss_telegraph", 1.05)
 
 func _hunter_barrier() -> void:
 	var horiz := (_barrier_flip % 2) == 0
@@ -997,7 +997,7 @@ func _hunter_barrier() -> void:
 	else:
 		var x := float(cx) * TILE + TILE * 0.5
 		_spawn_line(Vector2(x, float(maxi(0, cy - 4)) * TILE), Vector2(x, float(mini(ROWS, cy + 5)) * TILE), 13.0, 0.95, 0.65, col)
-	Audio.play_sfx("sfx_alert", 1.0)
+	Audio.play_sfx("sfx_boss_attack", 0.98)
 
 func _hunter_teleport_start() -> void:
 	if _shaft_points.is_empty():
@@ -1030,7 +1030,7 @@ func _update_portal_keeper(delta: float) -> void:
 		if _portal_timer <= 0.0:
 			_swap_pending = true
 			_swap_warn = 0.85
-			Audio.play_sfx("sfx_alert", 0.8)
+			Audio.play_sfx("sfx_boss_telegraph", 0.9)
 			for c in cores:
 				if bool(c["alive"]):
 					_add_ring(c["pos"], Color("#b46bff"), 20.0, 0.5, 2.4, 160.0)
@@ -1038,7 +1038,7 @@ func _update_portal_keeper(delta: float) -> void:
 	if _attack_timer <= 0.0:
 		_attack_timer = _attack_interval()
 		_portal_attack()
-		Audio.play_sfx("sfx_alert", 0.9 + 0.05 * float(phase))
+		Audio.play_sfx("sfx_boss_attack", 0.9 + 0.04 * float(phase))
 	_crate_bonus_cd = maxf(0.0, _crate_bonus_cd - delta)
 	if _crate_bonus_cd <= 0.0:
 		for n in _crate_nodes():
@@ -1125,7 +1125,7 @@ func _update_distorter(delta: float) -> void:
 	if _attack_timer <= 0.0:
 		_attack_timer = _attack_interval()
 		_distorter_attack()
-		Audio.play_sfx("sfx_alert", 0.9 + 0.06 * float(phase))
+		Audio.play_sfx("sfx_boss_attack", 0.9 + 0.05 * float(phase))
 	if phase >= 3:
 		_deform_timer -= delta
 		if _deform_timer <= 0.0 and _gravity_warn <= 0.0:
@@ -1139,7 +1139,7 @@ func _update_distorter(delta: float) -> void:
 		if _shrink_timer <= 0.0:
 			_shrink_timer = 4.4
 			_spawn_shrink(_home_pos, 245.0, 150.0, 0.95, 1.6, UITheme.col(palette, "hazard"))
-			Audio.play_sfx("sfx_alert", 0.85)
+			Audio.play_sfx("sfx_boss_attack", 0.86)
 
 func _distorter_attack() -> void:
 	_spawn_shock(boss_pos, 110.0 + 12.0 * float(phase), 0.9, 0.55, UITheme.col(palette, "hazard"))
@@ -1167,7 +1167,7 @@ func _update_central_defender(delta: float) -> void:
 	if _attack_timer <= 0.0:
 		_attack_timer = _attack_interval()
 		_defender_attack()
-		Audio.play_sfx("sfx_alert", 0.85 + 0.06 * float(phase))
+		Audio.play_sfx("sfx_boss_attack", 0.85 + 0.05 * float(phase))
 
 func _defender_attack() -> void:
 	var modules: Array = []
@@ -1227,7 +1227,7 @@ func _update_station_ai(delta: float) -> void:
 	if _attack_timer <= 0.0:
 		_attack_timer = _attack_interval()
 		_station_ai_attack()
-		Audio.play_sfx("sfx_alert", 0.9 + 0.05 * float(phase))
+		Audio.play_sfx("sfx_boss_attack", 0.9 + 0.04 * float(phase))
 	if phase >= 2:
 		_gravity_pulse_timer -= delta
 		if _gravity_pulse_timer <= 0.0 and _gravity_warn <= 0.0:
@@ -1352,7 +1352,7 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 				var cut_c := sp + shift
 				draw_set_transform(cut_c, sin(ph) * 0.18, Vector2.ONE)
 				draw_rect(Rect2(-20, -13, 40, 26), Color(0.36, 0.22, 0.48, 0.30), true)
-				draw_rect(Rect2(-20, -13, 40, 26), Color(hazard.r, hazard.g, hazard.b, 0.45), false, 2.0)
+				draw_rect(Rect2(-20, -13, 40, 26), Color(hazard.r, hazard.g, hazard.b, 0.45), false, 2.0, true)
 				draw_line(Vector2(-14, 0), Vector2(14, 0), Color(accent2.r, accent2.g, accent2.b, 0.35), 1.4, true)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"central_defender":
@@ -1459,7 +1459,7 @@ func _draw_hazards(glow_on: bool) -> void:
 					var sc: Vector2 = hd["center"]
 					var hw := float(hd["half_w"])
 					var hh := float(hd["half_h"])
-					draw_rect(Rect2(sc.x - hw, sc.y - hh, hw * 2.0, hh * 2.0), Color(col.r, col.g, col.b, a * 0.55), false, 2.4)
+					draw_rect(Rect2(sc.x - hw, sc.y - hh, hw * 2.0, hh * 2.0), Color(col.r, col.g, col.b, a * 0.55), false, 2.4, true)
 					draw_line(sc + Vector2(-hw - 10, 0), sc + Vector2(-hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, true)
 					draw_line(sc + Vector2(hw - 10, 0), sc + Vector2(hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, true)
 		else:
@@ -1651,7 +1651,7 @@ func _draw_colossus(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 	draw_arc(Vector2(-18, 0), 32.0, PI * 0.5, PI * 1.5, 22, pcol.lerp(Color(0.55, 0.56, 0.64), 0.3), 16.0, true)
 	for sy in [-32.0, 32.0]:
 		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(0.26, 0.30, 0.40), true)
-		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(pcol.r, pcol.g, pcol.b, 0.78), false, 2.0)
+		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(pcol.r, pcol.g, pcol.b, 0.78), false, 2.0, true)
 		draw_rect(Rect2(18.0, float(sy) - 7.0, 8.0, 14.0), Color(1.0, 0.92, 0.90, 0.78), true)
 		draw_line(Vector2(-8.0, float(sy)), Vector2(14.0, float(sy)), Color(1, 1, 1, 0.22), 1.6, true)
 	# central coil
@@ -1671,7 +1671,7 @@ func _draw_colossus(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 		var bp := base + Vector2.from_angle(a2) * 56.0
 		draw_set_transform(bp, a2, Vector2.ONE)
 		draw_rect(Rect2(-11, -7, 22, 14), Color(0.22, 0.24, 0.36), true)
-		draw_rect(Rect2(-11, -7, 22, 14), Color(pcol.r, pcol.g, pcol.b, 0.65), false, 1.8)
+		draw_rect(Rect2(-11, -7, 22, 14), Color(pcol.r, pcol.g, pcol.b, 0.65), false, 1.8, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(base, 48.0, Color(pcol.r, pcol.g, pcol.b, 0.2))
@@ -1777,7 +1777,7 @@ func _draw_distorter(glow_on: bool, _accent: Color, accent2: Color, _hazard: Col
 		var w := 22.0 if k % 2 == 0 else 14.0
 		var h := 8.0 if k % 2 == 0 else 12.0
 		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(0.22, 0.16, 0.38))
-		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(lcol.r, lcol.g, lcol.b, 0.65), false, 1.8)
+		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(lcol.r, lcol.g, lcol.b, 0.65), false, 1.8, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(c, sin(_t * 1.6) * 0.12 + (0.15 if phase >= 3 else 0.0), Vector2.ONE)
 	var prism := PackedVector2Array([Vector2(0, -36), Vector2(26, -6), Vector2(16, 34), Vector2(0, 24), Vector2(-18, 32), Vector2(-26, -8)])
