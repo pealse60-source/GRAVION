@@ -4234,10 +4234,32 @@
       "y": 15
      }
     ],
-    "phases": 3,
+    "phases": 4,
     "speed": 1.8,
     "attack": "all",
-    "hp": 5
+    "hp": 5,
+    "mechanic_ru": "Центральный ИИ: энергощиты, ядро гравитации, лазерная сетка и смена арены. Финальное решение — за вами.",
+    "mechanic_en": "The central AI: energy shields, a gravity core, a laser grid and arena shifts. The final choice is yours.",
+    "goal_ru": "Снимите 4 стадии защиты ИИ, отключите его ядро и сделайте финальный выбор у выхода.",
+    "goal_en": "Break 4 AI defence stages, shut down its core and make the final choice at the exit.",
+    "tactic_ru": "Фаза 1 — энергощиты и одиночные лучи; фаза 2 — ядро гравитации меняет направление с телеграфом; фаза 3 — лазерная сетка и ускорение; фаза 4 — отключение. Заземляйте площадки нужной гравитацией, чтобы перегружать щиты и открывать ядра.",
+    "tactic_en": "Phase 1 uses energy shields and single beams; phase 2 wakes the gravity core with telegraphed shifts; phase 3 adds the laser grid and speeds up; phase 4 is shutdown. Ground the pads with matching gravity to overload the shields and expose the cores.",
+    "arena_ru": "Ядро станции: центральный зал с порталом, платформой и финальным выходом.",
+    "arena_en": "The station core: a central hall with a portal, platform and the final exit.",
+    "victory_ru": "ИИ отключён. Станция затихает — но сигнал извне уже в пути.",
+    "victory_en": "The AI is offline. The station falls quiet - but a signal from beyond is already on its way.",
+    "phase_names_ru": [
+     "Энергощиты",
+     "Ядро гравитации",
+     "Лазерная сетка",
+     "Отключение ИИ"
+    ],
+    "phase_names_en": [
+     "Energy shields",
+     "Gravity core",
+     "Laser grid",
+     "AI shutdown"
+    ]
    },
    "solution": [
     "M:left",
@@ -4275,8 +4297,8 @@
    "story_pickup": {
     "id": "boss_150"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Центральный ИИ: энергощиты, ядро гравитации, лазерная сетка и смена арены. Финальное решение — за вами.",
+   "hint_en": "The central AI: energy shields, a gravity core, a laser grid and arena shifts. The final choice is yours."
   }
  ]
 }

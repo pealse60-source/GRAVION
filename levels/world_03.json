@@ -2306,7 +2306,27 @@
     "phases": 3,
     "speed": 1.3,
     "attack": "swap",
-    "hp": 4
+    "hp": 4,
+    "mechanic_ru": "Хранитель переставляет ядра между порталами и простреливает связи. Энергокуб у портала перегружает его сеть.",
+    "mechanic_en": "The Keeper shuffles cores between portals and fires along portal links. An energy cube near a portal overloads its network.",
+    "goal_ru": "Собирайте ядра, пока порталы стабилизированы; перегружайте Хранителя, подведя энергокуб к порталу.",
+    "goal_en": "Collect cores while the portals are stable; overload the Keeper by bringing the energy cube to a portal.",
+    "tactic_ru": "В фазе 1 работают 2 портала, в фазе 2 — 4, в фазе 3 сеть нестабильна и ставит ловушки. Ядра меняются местами после телеграфа: следите за кольцами. Энергокуб у портала оглушает Хранителя и открывает ядра.",
+    "tactic_en": "Phase 1 runs 2 portals, phase 2 runs 4, phase 3 makes the network unstable and adds traps. Cores swap places after a telegraph: watch the rings. An energy cube near a portal stuns the Keeper and exposes the cores.",
+    "arena_ru": "Верхняя галерея и нижние отсеки; порталы T/t и энергокуб — часть арены.",
+    "arena_en": "An upper gallery and lower compartments; the T/t portals and the energy cube are part of the arena.",
+    "victory_ru": "Сеть порталов замкнута. Хранитель отпускает план эвакуации.",
+    "victory_en": "The portal network is closed. The Keeper releases the evacuation plan.",
+    "phase_names_ru": [
+     "Два портала",
+     "Четыре портала",
+     "Нестабильная сеть"
+    ],
+    "phase_names_en": [
+     "Two portals",
+     "Four portals",
+     "Unstable network"
+    ]
    },
    "solution": [
     "S:up",
@@ -2332,8 +2352,8 @@
    "story_pickup": {
     "id": "boss_80"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Хранитель переставляет ядра между порталами и простреливает связи. Энергокуб у портала перегружает его сеть.",
+   "hint_en": "The Keeper shuffles cores between portals and fires along portal links. An energy cube near a portal overloads its network."
   },
   {
    "grid": [

@@ -966,7 +966,27 @@
     "phases": 3,
     "speed": 1.2,
     "attack": "magnet",
-    "hp": 3
+    "hp": 3,
+    "mechanic_ru": "Магнитные полюса тянут и отталкивают робота и ящики. Перегружайте катушки площадок и используйте тяжёлые и магнитные ящики.",
+    "mechanic_en": "Magnetic poles pull and push the robot and crates. Overload the coil pads and use heavy and magnetic crates.",
+    "goal_ru": "Соберите 3 ядра в окна перегрузки катушек, затем доберитесь до выхода.",
+    "goal_en": "Collect 3 cores during coil overload windows, then reach the exit.",
+    "tactic_ru": "В фазе 1 колосс притягивает, в фазе 2 отталкивает, в фазе 3 полярность меняется хаотично и появляются магнитные зоны. Стойте на катушке с нужной гравитацией или подведите к ней магнитный/тяжёлый ящик, чтобы перегрузить колосса.",
+    "tactic_en": "Phase 1 pulls, phase 2 pushes, phase 3 flips polarity chaotically and adds magnetic zones. Stand on a coil with matching gravity or bring a magnetic/heavy crate to it to overload the Colossus.",
+    "arena_ru": "Вертикальная шахта и нижние цеха; платформа и ящики — ваши союзники.",
+    "arena_en": "A vertical shaft and lower workshops; the platform and crates are your allies.",
+    "victory_ru": "Катушки колосса перегорели. Магнитный контур станции стабилизирован.",
+    "victory_en": "The Colossus coils burned out. The station's magnetic loop is stable again.",
+    "phase_names_ru": [
+     "Притяжение",
+     "Отталкивание",
+     "Хаотичная полярность"
+    ],
+    "phase_names_en": [
+     "Attraction",
+     "Repulsion",
+     "Chaotic polarity"
+    ]
    },
    "solution": [
     "S:right",
@@ -988,8 +1008,8 @@
    "story_pickup": {
     "id": "boss_40"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Магнитные полюса тянут и отталкивают робота и ящики. Перегружайте катушки площадок и используйте тяжёлые и магнитные ящики.",
+   "hint_en": "Magnetic poles pull and push the robot and crates. Overload the coil pads and use heavy and magnetic crates."
   },
   {
    "grid": [
@@ -3016,7 +3036,27 @@
     "phases": 3,
     "speed": 1.4,
     "attack": "homing",
-    "hp": 3
+    "hp": 3,
+    "mechanic_ru": "Охотник следит за вами, делает рывок в предсказанную точку и перекрывает проходы энергобарьерами.",
+    "mechanic_en": "The Hunter stalks you, pounces at your predicted position and seals passages with energy barriers.",
+    "goal_ru": "Заманивайте рывки Охотника к ловушкам или дожидайтесь перезарядки щита и собирайте ядра.",
+    "goal_en": "Lure the Hunter's pounces into traps or wait for its shield recharge, then collect the cores.",
+    "tactic_ru": "В фазе 1 Охотник целится в предсказанную позицию — смените гравитацию или уйдите в сторону. В фазе 2 он ставит барьеры, в фазе 3 телепортируется между шахтами и ускоряется. Рывок в шипы-ловушку (^) оглушает его и открывает ядра.",
+    "tactic_en": "In phase 1 the Hunter aims at your predicted position - shift gravity or step aside. Phase 2 adds barriers, phase 3 teleports between shafts and speeds up. Luring a pounce into spikes (^) stuns it and exposes the cores.",
+    "arena_ru": "Вертикальная шахта, верхняя камера и нижние коридоры с платформой и ловушками.",
+    "arena_en": "A vertical shaft, top chamber and lower corridors with a platform and traps.",
+    "victory_ru": "Охотник загнан в собственную ловушку. Лаборатория снова принадлежит вам.",
+    "victory_en": "The Hunter is caught in its own snare. The laboratory is yours again.",
+    "phase_names_ru": [
+     "Слежка",
+     "Энергобарьеры",
+     "Телепорты и рывок"
+    ],
+    "phase_names_en": [
+     "Stalking",
+     "Energy barriers",
+     "Teleports and rush"
+    ]
    },
    "solution": [
     "M:left",
@@ -3042,8 +3082,8 @@
    "story_pickup": {
     "id": "boss_60"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Охотник следит за вами, делает рывок в предсказанную точку и перекрывает проходы энергобарьерами.",
+   "hint_en": "The Hunter stalks you, pounces at your predicted position and seals passages with energy barriers."
   }
  ]
 }

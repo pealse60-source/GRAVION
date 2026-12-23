@@ -1152,7 +1152,27 @@
     "phases": 3,
     "speed": 1.5,
     "attack": "gravity",
-    "hp": 4
+    "hp": 4,
+    "mechanic_ru": "Деформатор создаёт локальные зоны гравитации, двигает стены и искажает проходы.",
+    "mechanic_en": "The Distorter creates local gravity zones, shifts walls and warps the passages.",
+    "goal_ru": "Используйте его аномалии: встаньте в зону, совпадающую с текущей гравитацией, чтобы снять щит, и собирайте ядра.",
+    "goal_en": "Use its anomalies: stand in a zone matching the current gravity to drop the shields, then collect the cores.",
+    "tactic_ru": "Фаза 1 — локальные аномалии, фаза 2 — сдвиг стен с энергетическими плитами, фаза 3 — глобальная смена гравитации с телеграфом и сжимающиеся проходы. Следите за предупреждениями и используйте аномалии против него.",
+    "tactic_en": "Phase 1 adds local anomalies, phase 2 shifts walls with energy slabs, phase 3 forces telegraphed global gravity changes and closing passages. Watch the warnings and turn the anomalies against it.",
+    "arena_ru": "Разрушенные залы с обломками стен, порталом и хрупкими мостами.",
+    "arena_en": "Ruined halls with wall debris, a portal and fragile bridges.",
+    "victory_ru": "Геометрия зала стабилизирована. Деформатор рассыпается на обломки.",
+    "victory_en": "The hall geometry stabilizes. The Distorter collapses into debris.",
+    "phase_names_ru": [
+     "Локальные зоны",
+     "Сдвиг стен",
+     "Глобальная деформация"
+    ],
+    "phase_names_en": [
+     "Local zones",
+     "Wall shift",
+     "Global deformation"
+    ]
    },
    "solution": [
     "S:left",
@@ -1182,8 +1202,8 @@
    "story_pickup": {
     "id": "boss_100"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Деформатор создаёт локальные зоны гравитации, двигает стены и искажает проходы.",
+   "hint_en": "The Distorter creates local gravity zones, shifts walls and warps the passages."
   },
   {
    "grid": [
@@ -3645,7 +3665,27 @@
     "phases": 3,
     "speed": 1.6,
     "attack": "combo",
-    "hp": 4
+    "hp": 4,
+    "mechanic_ru": "Три модуля защиты: лазер, магнит и гравитационно-портальный. Отключайте их по одному.",
+    "mechanic_en": "Three defence modules: laser, magnet and gravity-portal. Shut them down one by one.",
+    "goal_ru": "Разбейте 3 модуля-ядра, перегружая узлы, затем доберитесь до выхода.",
+    "goal_en": "Break the 3 module cores by overloading nodes, then reach the exit.",
+    "tactic_ru": "Пока модуль жив, он атакует: лазерные линии, магнитные импульсы, портальные зоны. После потери модуля атаки слабеют, но оставшиеся ускоряются; последний модуль использует комбо. Перегружайте площадки-узлы и ловите окна уязвимости.",
+    "tactic_en": "While a module lives it attacks with laser lines, magnetic pulses or portal zones. Each lost module weakens the set but speeds up the rest; the last one uses combos. Overload the node pads and catch the vulnerability windows.",
+    "arena_ru": "Центральный зал с платформой, порталом и гравитационными узлами.",
+    "arena_en": "A central hall with a platform, portal and gravity nodes.",
+    "victory_ru": "Все модули защитника отключены. Ядро станции открыто.",
+    "victory_en": "All Defender modules are offline. The station core lies open.",
+    "phase_names_ru": [
+     "Три модуля",
+     "Два модуля",
+     "Последний модуль"
+    ],
+    "phase_names_en": [
+     "Three modules",
+     "Two modules",
+     "Final module"
+    ]
    },
    "solution": [
     "S:left",
@@ -3674,8 +3714,8 @@
    "story_pickup": {
     "id": "boss_120"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Три модуля защиты: лазер, магнит и гравитационно-портальный. Отключайте их по одному.",
+   "hint_en": "Three defence modules: laser, magnet and gravity-portal. Shut them down one by one."
   }
  ]
 }

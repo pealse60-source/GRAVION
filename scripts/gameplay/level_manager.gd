@@ -259,6 +259,8 @@ func _process(delta: float) -> void:
 			var kb := Input.get_axis("ui_left", "ui_right")
 			var axis := touch_axis if absf(touch_axis) > 0.01 else kb
 			robot.set_move_axis(axis)
+		if boss != null and hud != null and boss.has_method("status_text"):
+			hud.set_trial_text(str(boss.status_text()))
 	if _shake_time > 0.0:
 		_shake_time = maxf(0.0, _shake_time - delta)
 	_update_camera()
@@ -289,7 +291,10 @@ func _update_boss_hud() -> void:
 	for c in boss.cores:
 		if c.get("alive", false):
 			left += 1
-	hud.set_trial_text("")
+	if boss.has_method("status_text"):
+		hud.set_trial_text(str(boss.status_text()))
+	else:
+		hud.set_trial_text("")
 	hud.update_boss(left, boss.phase)
 
 func _on_move(axis: float) -> void:
@@ -463,14 +468,20 @@ func _close_story(record_id: String) -> void:
 func _on_boss_core(left: int) -> void:
 	if boss != null and hud != null:
 		_update_boss_hud()
-		if left <= 0:
+		if left <= 0 and str(boss.data.get("key", "")) != "station_ai":
 			hud.show_toast(GameState.txt("Босс повержен!", "Boss defeated!"), 2.8, "boss")
 
 func _on_boss_phase(phase: int) -> void:
 	if boss != null and hud != null:
 		_update_boss_hud()
 	if hud != null:
-		hud.show_toast(GameState.txt("Фаза босса: %d" % phase, "Boss phase: %d" % phase), 2.2, "boss")
+		var pname := ""
+		if boss != null and boss.has_method("phase_name"):
+			pname = str(boss.phase_name())
+		var label := GameState.txt("Фаза босса: %d" % phase, "Boss phase: %d" % phase)
+		if pname != "":
+			label += " · " + pname
+		hud.show_toast(label, 2.4, "boss")
 
 func _on_boss_defeated(_key: String) -> void:
 	if state != "playing":
@@ -511,7 +522,7 @@ func _complete_level() -> void:
 		if not is_inside_tree():
 			return
 		get_tree().paused = true
-		_overlay = Overlays.ending(self, _to_menu)
+		_overlay = Overlays.final_choice(self, _on_final_choice)
 		return
 	await get_tree().create_timer(0.5).timeout
 	if not is_inside_tree():
@@ -538,3 +549,9 @@ func _complete_level() -> void:
 		if main != null:
 			main.show_gameplay(lvl_id_copy)
 	_overlay = Overlays.results(self, level, stats, on_next, on_replay, _to_menu)
+
+func _on_final_choice(choice: String) -> void:
+	GameState.progress["final_choice"] = choice
+	GameState.save_game()
+	Audio.play_sfx("sfx_button", 0.85)
+	_overlay = Overlays.ending(self, _to_menu)

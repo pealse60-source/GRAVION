@@ -16,8 +16,12 @@
     "glow": "#6a7dff",
     "hazard": "#ff4d7d",
     "text": "#eaf2ff",
-    "panel": "#131a3acc"
-   }
+    "panel": "#131a3acc",
+    "boss": "#6fd3ff"
+   },
+   "boss_arena_ru": "Повреждённые отсеки станции",
+   "boss_arena_en": "Damaged station compartments",
+   "boss_tint": "#6fd3ff"
   },
   {
    "id": 2,
@@ -35,8 +39,12 @@
     "glow": "#ff6b35",
     "hazard": "#ff3b3b",
     "text": "#fff3e0",
-    "panel": "#2a160acc"
-   }
+    "panel": "#2a160acc",
+    "boss": "#ffb347"
+   },
+   "boss_arena_ru": "Магнитные цеха",
+   "boss_arena_en": "Magnetic workshops",
+   "boss_tint": "#ffb347"
   },
   {
    "id": 3,
@@ -54,8 +62,12 @@
     "glow": "#48d8ff",
     "hazard": "#ff5d73",
     "text": "#ecfffb",
-    "panel": "#0d2b36cc"
-   }
+    "panel": "#0d2b36cc",
+    "boss": "#5ff5e0"
+   },
+   "boss_arena_ru": "Лабораторный контур порталов",
+   "boss_arena_en": "Portal lab loop",
+   "boss_tint": "#5ff5e0"
   },
   {
    "id": 4,
@@ -73,8 +85,12 @@
     "glow": "#b24dff",
     "hazard": "#ff2e7a",
     "text": "#f5ffe9",
-    "panel": "#1d0f2ccc"
-   }
+    "panel": "#1d0f2ccc",
+    "boss": "#b24dff"
+   },
+   "boss_arena_ru": "Заражённые залы искажений",
+   "boss_arena_en": "Infested distortion halls",
+   "boss_tint": "#b24dff"
   },
   {
    "id": 5,
@@ -92,8 +108,12 @@
     "glow": "#ff3d81",
     "hazard": "#ff2e55",
     "text": "#ffeaff",
-    "panel": "#240b35cc"
-   }
+    "panel": "#240b35cc",
+    "boss": "#ff5cf0"
+   },
+   "boss_arena_ru": "Центральное ядро ИИ",
+   "boss_arena_en": "Central AI core",
+   "boss_tint": "#ff5cf0"
   }
  ]
 }

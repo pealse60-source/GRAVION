@@ -1688,7 +1688,27 @@
     "phases": 3,
     "speed": 1.0,
     "attack": "pulse",
-    "hp": 3
+    "hp": 3,
+    "mechanic_ru": "Сканирующие лучи и патруль. Разряжайте площадки, меняя гравитацию под их стрелку, чтобы снять щит ядер.",
+    "mechanic_en": "Scanning beams and patrol. Discharge the pads by matching their gravity arrows to drop the core shields.",
+    "goal_ru": "Соберите 3 ядра во время уязвимости щитов, затем доберитесь до выхода.",
+    "goal_en": "Collect 3 cores while the shields are down, then reach the exit.",
+    "tactic_ru": "Страж ходит по маршруту и запускает импульсы. В фазе 2 появляются вращающиеся лучи, в фазе 3 — ускоренный патруль и энергетические створы. Встаньте на площадку с нужной стрелкой гравитации: стража оглушит, и ядра откроются.",
+    "tactic_en": "The Guardian patrols and fires pulse waves. Phase 2 adds rotating scan beams, phase 3 brings a faster patrol and closing shutters. Stand on a pad whose gravity arrow matches: the Guardian is stunned and the cores are exposed.",
+    "arena_ru": "Два отсека станции, соединённые дверью-шлюзом: правый — старт, левый — выход и два ядра.",
+    "arena_en": "Two station compartments linked by an airlock door: the right one is the start, the left one holds the exit and two cores.",
+    "victory_ru": "Страж отключён. Его последний приказ исполнен — проход открыт.",
+    "victory_en": "The Guardian is offline. Its last order is fulfilled - the passage is open.",
+    "phase_names_ru": [
+     "Патруль",
+     "Сканирующие лучи",
+     "Ускоренный патруль"
+    ],
+    "phase_names_en": [
+     "Patrol",
+     "Scanning beams",
+     "Rapid patrol"
+    ]
    },
    "solution": [
     "S:left",
@@ -1708,8 +1728,8 @@
    "story_pickup": {
     "id": "boss_20"
    },
-   "hint_ru": "Соберите все энергетические ядра босса, уклоняясь от атак, затем доберитесь до выхода.",
-   "hint_en": "Collect every boss energy core while dodging attacks, then reach the exit."
+   "hint_ru": "Сканирующие лучи и патруль. Разряжайте площадки, меняя гравитацию под их стрелку, чтобы снять щит ядер.",
+   "hint_en": "Scanning beams and patrol. Discharge the pads by matching their gravity arrows to drop the core shields."
   },
   {
    "grid": [
