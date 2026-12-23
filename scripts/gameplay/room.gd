@@ -749,7 +749,7 @@ func _settle_push_crate_from(start_cell: Vector2i, gvec: Vector2, robot_cell = n
 		cell = nxt
 		steps += 1
 		_plate_at(cell.x, cell.y)
-	var moved := cell != push_crate.cell
+	var moved: bool = cell != push_crate.cell
 	push_crate.snap_to_cell(cell, cell_to_local(cell.x, cell.y))
 	if moved and steps > 0:
 		spawn_burst(cell_to_local(cell.x, cell.y), Color("#ffc56e"), 4)

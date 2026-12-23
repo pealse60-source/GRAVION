@@ -1,10 +1,20 @@
 # PROJECT STATUS — GRAVION
 
-STATUS: IN PROGRESS (NIGHT_4 выполнен и исправлен follow-up: 175 уровней перегенерированы с механиками NIGHT_2, проверки — VALIDATION OK, VERIFY 175 checked / 0 failed; звук 37 WAV, VFX/UI-полировка готовы)
+STATUS: IN PROGRESS (исправлен Parse Error room.gd:752: `moved: bool`; ошибок парсинга room.gd/boss.gd нет, validate/verify — остались 2 старых ошибки лимитов trial_03/trial_09; звук 37 WAV, VFX/UI готовы)
 CURRENT_STAGE: 9
-CURRENT_TASK: NIGHT_4 follow-up — синхронизация сеток 175 уровней и инструментов проверки (выполнено)
+CURRENT_TASK: исправление Parse Error room.gd:752 (`moved` из Variant → явный bool) (выполнено)
 NEXT_TASK: рантайм-проверка NIGHT_2–NIGHT_4 в Godot 4.2+/4.8 на устройстве; экспорт APK и замер FPS
-LAST_COMMIT: NIGHT_4 follow-up (перегенерация 150 main + 15 secrets + 10 trials, гарантия механик для secret/trial, ослабление late-world требований для side-уровней; validate OK, verify 175/0)
+LAST_COMMIT: fix parse error room.gd:752 (`moved: bool`); документация обновлена; validate/verify прошли без новых ошибок (остались 2 старых trial-лимита)
+
+## 2026-12-23 — исправление Parse Error `room.gd:752` (выполнено)
+- `scripts/gameplay/room.gd:752`: `var moved := cell != push_crate.cell` → явный тип
+  `var moved: bool = ...` (сравнение с `Variant` из нетипизированного `push_crate` ломало
+  парсинг `room.gd` и каскадно `boss.gd` в Godot 4.8). Остальной код не менялся.
+- `python3 tools/validate_project.py`: ошибок парсинга `room.gd`/`boss.gd` нет; остались
+  2 несвязанные ошибки лимитов свайпов испытаний (`trial_03`: 7 > 6, `trial_09`: 9 > 7);
+  `python3 tools/verify_levels.py`: `VERIFY: 175 levels checked, 2 failed` — те же
+  `trial_03`/`trial_09`, к правке `room.gd`/`boss.gd` не относятся. Godot через
+  proot/headless не запускался.
 
 ## NIGHT_4 follow-up — синхронизация уровней и проверок (выполнено)
 - **Причина 140 failed:** NIGHT_4 обновил `tools/generate_levels.py`, `tools/level_solver.py` и

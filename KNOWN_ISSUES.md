@@ -79,6 +79,8 @@
 - Нет доступа к реальному Android-устройству для замера FPS и проверки сенсорного ввода.
 
 ## Исправленные ошибки парсинга GDScript в Godot 4.8
+- `scripts/gameplay/room.gd:752` — `moved` выводился через `:=` из `Variant`
+  (`cell != push_crate.cell`, `push_crate` без типа); задан явный тип `bool`.
 - `scripts/gameplay/boss.gd:277` — `tp` выводился через `:=` из `Variant` (`p1.position`);
   задан явный тип `Vector2`.
 - `scripts/gameplay/level_manager.gd:409` — `cols_total` выводился из `Variant`

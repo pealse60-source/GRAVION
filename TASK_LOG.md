@@ -1,5 +1,17 @@
 # TASK LOG — GRAVION
 
+## 2026-12-23
+
+### Исправление Parse Error `room.gd:752` (после ночных задач)
+- `scripts/gameplay/room.gd:752`: `var moved := cell != push_crate.cell` заменено на
+  `var moved: bool = cell != push_crate.cell` (`push_crate` без типа → выражение `Variant`,
+  из-за чего Godot 4.8 не выводил тип и падал парсингом `room.gd`/`boss.gd`).
+- Проверки (однократный прогон): `python3 tools/validate_project.py` — ошибок парсинга
+  `room.gd`/`boss.gd` нет; остались 2 прежние ошибки лимитов свайпов в испытаниях
+  (`trial_03`: 7 > 6, `trial_09`: 9 > 7), не связанные с правкой. `python3 tools/verify_levels.py`
+  — `VERIFY: 175 levels checked, 2 failed` (те же `trial_03`/`trial_09`, не связаны с `room.gd`).
+  Godot через proot/headless не запускался.
+
 ## 2026-12-22
 
 ### Task 0.1–0.8 — Анализ окружения, документация, план
