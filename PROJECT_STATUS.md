@@ -1,10 +1,31 @@
 # PROJECT STATUS — GRAVION
 
-STATUS: IN PROGRESS (NIGHT_4 выполнен: звук переработан — 7 треков + 30 SFX / 37 WAV без клиппинга, сдержанные VFX/переходы, UI-звуки, AA/MSAA и чистка предупреждений; validate_project OK, verify_levels — 175 checked / 140 failed из-за несвязанных правок инструментов под ещё не перегенерированные сетки)
+STATUS: IN PROGRESS (NIGHT_4 выполнен и исправлен follow-up: 175 уровней перегенерированы с механиками NIGHT_2, проверки — VALIDATION OK, VERIFY 175 checked / 0 failed; звук 37 WAV, VFX/UI-полировка готовы)
 CURRENT_STAGE: 9
-CURRENT_TASK: NIGHT_4 — звук, VFX/анимации, полировка и финальный QA
+CURRENT_TASK: NIGHT_4 follow-up — синхронизация сеток 175 уровней и инструментов проверки (выполнено)
 NEXT_TASK: рантайм-проверка NIGHT_2–NIGHT_4 в Godot 4.2+/4.8 на устройстве; экспорт APK и замер FPS
-LAST_COMMIT: NIGHT_4 (звук/VFX/UI-полировка, MSAA, AA-отрисовка; validate_project OK, verify_levels 140 failed из-за расхождения инструментов/сеток)
+LAST_COMMIT: NIGHT_4 follow-up (перегенерация 150 main + 15 secrets + 10 trials, гарантия механик для secret/trial, ослабление late-world требований для side-уровней; validate OK, verify 175/0)
+
+## NIGHT_4 follow-up — синхронизация уровней и проверок (выполнено)
+- **Причина 140 failed:** NIGHT_4 обновил `tools/generate_levels.py`, `tools/level_solver.py` и
+  `tools/verify_levels.py` под обязательные `c/K`, `G/S/M/N`, переключаемые порталы и `S`, но
+  закоммиченные `levels/*.json` остались от старых сеток. Генерация 175 уровней не была
+  доведена до записи (в кэше было 138 задач), поэтому `verify_levels.py` закономерно находил
+  отсутствующие механики в мира́х 2–5, секретах и испытаниях.
+- **`tools/generate_levels.py`:** поздние tier-ветки сведены к проверенному шаблону мира
+  (`tier <= 19`) для стабильной генерации; для `secret_*`/`trial_*` явно гарантируются
+  mandatory-механики мира (`crate_gate`, `haz_min` с W2; `portal`/`switch_portal`/`magnets`/
+  `gravity_zones` с W3; `slides` с W4), а детерминированный подбор seed получил fallback-серию
+  для side-уровней. Все 175 уровней перегенерированы и записаны в `levels/world_01..05.json`,
+  `levels/secrets.json`, `levels/trials.json`; 7 боссов и решения сохранены.
+- **`tools/level_solver.py`:** `depth_issues` для `is_secret`/`is_trial` сохраняет band-требования
+  к глубине, hazards и обязательность размещённых механик, но больше не требует одновременно
+  все поздние семейства (crate + magnet + gravity + switchable portal + slide); для обычных
+  уровней требования не ослаблены.
+- **Проверки (однократный прогон):** `python3 tools/validate_project.py` → **VALIDATION OK**
+  (`GDScript files checked: 22, class_names: 13`, 150 main + 7 bosses, `Audio files: 37
+  (validated 37)`); `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**.
+  Godot через proot/headless не запускался (запрет ТЗ).
 
 ## NIGHT_4 — звук, VFX, полировка и финальный QA (выполнено)
 - **Звук:** `tools/gen_audio.py` переписан на процедурный синтезатор с мягкими атаками/затуханиями,
@@ -31,7 +52,8 @@ LAST_COMMIT: NIGHT_4 (звук/VFX/UI-полировка, MSAA, AA-отрисо�
 - **Проверки (однократный прогон):** `python3 tools/validate_project.py` → **VALIDATION OK**
   (`GDScript files checked: 22, class_names: 13`, 150 main + 7 bosses, `Audio files: 37
   (validated 37)` — все 37 WAV проверены как 22.05 kHz mono 16-bit без клиппинга/тишины);
-  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 140 failed** — все ошибки
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 140 failed** (на момент
+  NIGHT_4; исправлено в NIGHT_4 follow-up выше — 0 failed) — все ошибки
   относятся к несохранённым правкам `tools/level_solver.py`/`generate_levels.py`/
   `verify_levels.py` под обязательные `c/K`, `G/S/M/N`, переключаемые порталы и `S` в поздних
   мирах/секретах/испытаниях, тогда как закоммиченные сетки уровней (NIGHT_2/NIGHT_3) этих

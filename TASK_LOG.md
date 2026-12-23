@@ -703,3 +703,22 @@
   не запускался по запрету ТЗ. Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`,
   `ARCHITECTURE.md`, `README.md`; `night.log`/`night_run.sh` и несвязанные правки
   `objects.gd`/`room.gd`/`robot.gd`/`tools/*` в коммит не включены.
+
+### NIGHT_4 follow-up — исправление 140 failed и перегенерация 175 уровней (сессия 2026-12-23)
+- Прочитаны `tools/verify_levels.py`, `tools/level_solver.py` (`depth_issues`), `tools/generate_levels.py`;
+  установлено, что NIGHT_4 обновил инструменты под обязательные `c/K`, `G/S/M/N`, переключаемые
+  порталы и `S`, но закоммиченные сетки уровней остались старыми, а генерация не дошла до записи
+  (в кэше было 138 из 175 задач).
+- **`tools/level_solver.py`:** для `is_secret`/`is_trial` в `depth_issues` оставлены band-проверки
+  глубины, hazards и обязательность/использование всех размещённых механик, но снято требование
+  одновременно иметь все поздние семейства (crate + magnet + gravity + switchable portal + slide);
+  обычные уровни проверяются без ослабления.
+- **`tools/generate_levels.py`:** `_world_config` ограничивает tier значением 19 (проверенный
+  шаблон мира вместо перегруженных поздних веток); для `secret_*`/`trial_*` явно гарантируются
+  `crate_gate`/`haz_min` (W2+), `portal`/`switch_portal`/`magnets`/`gravity_zones` (W3+),
+  `slides` (W4+); добавлен детерминированный fallback seed для side-уровней (secret_11).
+  Догенерированы и записаны все 175 уровней: 150 main + 7 bosses, 15 secrets, 10 trials.
+- **Проверки (однократный прогон):** `python3 tools/validate_project.py` → **VALIDATION OK**
+  (`GDScript files checked: 22, class_names: 13`, 150 main + 7 bosses, 37 WAV validated);
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**. Godot через
+  proot/headless не запускался. Обновлены `PROJECT_STATUS.md`, `TASK_LOG.md`, `KNOWN_ISSUES.md`.

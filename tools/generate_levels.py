@@ -1499,6 +1499,9 @@ def add_shortcut_hazards(level, rng, need_min, require_cores, max_rounds=32,
 
 
 def _world_config(world, tier):
+    # Keep late tiers on the proven world-5 template instead of stacking extra
+    # doors/platforms/breakables/slides that mostly reject valid base shapes.
+    tier = min(int(tier), 19)
     if world == 1:
         return {"n_main": 2, "n_side": 0, "doors": [(1,)], "combo": [], "platforms": 0,
                 "barriers": [], "bridges": 0, "fragiles": 0, "belts": 0,
@@ -1631,6 +1634,19 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         cfg["crate_gate"] = 0
     is_secret = kind == "secret"
     is_trial = kind == "trial"
+    if is_secret or is_trial:
+        # Side levels must still contain the full required mechanic set for
+        # their world, independent of their tier or depth-band leniency.
+        if world >= 2:
+            cfg["crate_gate"] = max(1, cfg.get("crate_gate", 0))
+            cfg["haz_min"] = max(1, cfg.get("haz_min", 0))
+        if world >= 3:
+            cfg["portal"] = True
+            cfg["switch_portal"] = True
+            cfg["magnets"] = max(1, cfg.get("magnets", 0))
+            cfg["gravity_zones"] = max(1, cfg.get("gravity_zones", 0))
+        if world >= 4:
+            cfg["slides"] = max(1, cfg.get("slides", 0))
     debug = os.environ.get("PROTO_DEBUG")
     stats = {}
     t_start = time.time()
@@ -2023,10 +2039,14 @@ def _build_task(task):
                 f"key={m['key_actions']} footprint={m['footprint']} branch={m['branch_cells']} "
                 f"mech={m['mechanics']} subgoals={m['mandatory_subgoals']}")
     elif kind == "secret":
-        rng = random.Random(7000 + idx * 97)
         sid = task["id"]
-        lvl, m, cfg, _ = make_level_candidate(w, min(30, 8 + idx), rng, sid,
-                                              kind="secret", story_req=sid)
+        lvl = m = cfg = None
+        for salt in (1, 0, 2, 3):
+            rng = random.Random(7000 + idx * 97 + salt)
+            lvl, m, cfg, _ = make_level_candidate(w, min(30, 8 + idx), rng, sid,
+                                                  kind="secret", story_req=sid)
+            if lvl is not None:
+                break
         if lvl is None:
             raise RuntimeError(f"failed secret {idx}")
         lvl["type"] = "secret"
@@ -2041,12 +2061,16 @@ def _build_task(task):
                 f"footprint={m['footprint']} branch={m['branch_cells']} "
                 f"mech={m['mechanics']} subgoals={m['mandatory_subgoals']}")
     else:
-        rng = random.Random(5000 + idx * 113)
         tid = task["id"]
         tkind = task["trial_kind"]
-        lvl, m, cfg, _ = make_level_candidate(w, min(30, 8 + idx), rng, tid,
-                                              kind="trial", story_req=None,
-                                              trial_kind=tkind)
+        lvl = m = cfg = None
+        for salt in (0, 1, 2, 3):
+            rng = random.Random(5000 + idx * 113 + salt)
+            lvl, m, cfg, _ = make_level_candidate(w, min(30, 8 + idx), rng, tid,
+                                                  kind="trial", story_req=None,
+                                                  trial_kind=tkind)
+            if lvl is not None:
+                break
         if lvl is None:
             raise RuntimeError(f"failed trial {idx}")
         lvl["type"] = "trial"

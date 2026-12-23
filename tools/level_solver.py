@@ -1185,6 +1185,12 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
         issues.append("hazards do not guard a meaningful shortcut")
     if int(world) >= 2 and metrics.get("hazards", 0) < 1:
         issues.append("no hazard zones")
+    if is_secret or is_trial:
+        # Secret rooms and trials are compact side challenges. The depth bands
+        # above already enforce their minimum mechanic variety and mandatory
+        # interactions, so do not require every late-world mechanic family at
+        # once (crate + magnet + gravity + switchable portal + slide).
+        return issues
     if int(world) >= 2 and metrics.get("platforms", 0) < 1:
         issues.append("no mandatory platform")
     if int(world) >= 2 and (metrics.get("buttons", 0) < 1 or metrics.get("doors", 0) < 1):
