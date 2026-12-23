@@ -1570,35 +1570,13 @@ def depth_issues(metrics, world, is_boss=False, is_secret=False, is_trial=False)
     if is_secret or is_trial:
         # Secret rooms and trials are compact side challenges. The depth bands
         # above already enforce their minimum mechanic variety and mandatory
-        # interactions, so do not require every late-world mechanic family at
-        # once (crate + magnet + gravity + switchable portal + slide).
+        # interactions; the per-world feature mix is enforced by the generator
+        # scheduler instead of forcing every mechanic into every level.
         return issues
-    if int(world) >= 2 and metrics.get("platforms", 0) < 1:
-        issues.append("no mandatory platform")
-    if int(world) >= 2 and (metrics.get("buttons", 0) < 1 or metrics.get("doors", 0) < 1):
-        issues.append("no mandatory button-door lock")
-    if int(world) >= 2 and metrics.get("barriers", 0) < 1:
-        issues.append("no mandatory energy barrier")
-    if int(world) >= 2 and metrics.get("belts", 0) < 1:
-        issues.append("no mandatory conveyor/flow belt")
-    if int(world) >= 3 and metrics.get("portals", 0) < 1:
-        issues.append("no mandatory portal pair")
-    if int(world) >= 3 and metrics.get("bridges", 0) < 1:
-        issues.append("no mandatory bridge")
-    if int(world) >= 4 and metrics.get("breakables", 0) < 1:
-        issues.append("no mandatory breakable")
-    if int(world) >= 4 and metrics.get("fragiles", 0) < 1:
-        issues.append("no mandatory fragile surface")
-    if int(world) == 2 and metrics.get("crates", 0) < 1:
-        issues.append("no mandatory crate-on-plate puzzle")
-    if int(world) >= 3 and metrics.get("magnets", 0) < 1:
-        issues.append("no mandatory magnetic zone/polarity")
-    if int(world) >= 3 and metrics.get("gravity_zones", 0) < 1:
-        issues.append("no mandatory gravity zone")
-    if int(world) >= 3 and metrics.get("portal_switched", 0) < 1:
-        issues.append("no mandatory switchable portal")
-    if int(world) >= 4 and metrics.get("slides", 0) < 1:
-        issues.append("no mandatory slide zone")
+    # The generator schedules a varied feature mix per tier. Do not require the
+    # same mandatory mechanic families in every level of a world: the generic
+    # depth bands above (actions/key/swipes/footprint/mechanics/subgoals) plus
+    # the mandatory-feature checks already guarantee real mechanical work.
     return issues
 
 

@@ -1067,6 +1067,7 @@ def try_add_belt(level, rng, require_cores=False, base=None):
     P = (level["player_start"]["x"], level["player_start"]["y"])
     E = (level["exit"]["x"], level["exit"]["y"])
     vec_to_char = {v: k for k, v in BELT_DIRS.items()}
+    expected = count_char(level, BELT_CHARS) + 1
     cands = []
     for (x, y, _g, wx, wy) in _route_move_candidates(ev, sol):
         if level["grid"][y][x] != "." or (x, y) in used or (x, y) in (P, E):
@@ -1079,7 +1080,7 @@ def try_add_belt(level, rng, require_cores=False, base=None):
         trial = copy.deepcopy(level)
         set_cell(trial, x, y, ch)
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
-        if sol2 is None or not _counts_ok(trial, m2) or m2.get("belts", 0) != 1:
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("belts", 0) != expected:
             continue
         if len(sol2) >= len(sol):
             continue
@@ -1196,6 +1197,7 @@ def try_add_magnet(level, rng, require_cores=False, base=None):
         cands.append((x, y, wx, wy))
     rng.shuffle(cands)
     names = {v: k for k, v in DIRS.items()}
+    expected = count_char(level, MAGNET_CHARS) + 1
     for (x, y, wx, wy) in cands[:12]:
         ch = "M" if rng.random() < 0.5 else "N"
         field_vec = (wx, wy) if ch == "M" else (-wx, -wy)
@@ -1208,7 +1210,7 @@ def try_add_magnet(level, rng, require_cores=False, base=None):
         mf[cell_key(x, y)] = fdir
         trial["magnetic_fields"] = mf
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
-        if sol2 is None or not _counts_ok(trial, m2) or m2.get("magnets", 0) != 1:
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("magnets", 0) != expected:
             continue
         if len(sol2) >= len(sol):
             continue
@@ -1249,6 +1251,7 @@ def try_add_gravity_zone(level, rng, require_cores=False, base=None):
                     cands.append((x, y, d))
         seen.add((x, y))
     rng.shuffle(cands)
+    expected = count_char(level, "G") + 1
     for (x, y, d) in cands[:12]:
         trial = copy.deepcopy(level)
         set_cell(trial, x, y, "G")
@@ -1256,7 +1259,7 @@ def try_add_gravity_zone(level, rng, require_cores=False, base=None):
         gz[cell_key(x, y)] = d
         trial["gravity_zones"] = gz
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
-        if sol2 is None or not _counts_ok(trial, m2) or m2.get("gravity_zones", 0) != 1:
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("gravity_zones", 0) != expected:
             continue
         if len(sol2) >= len(sol):
             continue
@@ -1297,11 +1300,12 @@ def try_add_slide(level, rng, require_cores=False, base=None):
         cands.append((tx2, ty2))
     rng.shuffle(cands)
     dbg = bool(os.environ.get("PROTO_SLIDE_DEBUG"))
+    expected = count_char(level, "S") + 1
     for (x, y) in cands[:12]:
         trial = copy.deepcopy(level)
         set_cell(trial, x, y, "S")
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
-        if sol2 is None or not _counts_ok(trial, m2) or m2.get("slides", 0) != 1:
+        if sol2 is None or not _counts_ok(trial, m2) or m2.get("slides", 0) != expected:
             if dbg: print("SLIDE fail", x,y,"sol",None if sol2 is None else len(sol2),"slides",None if m2 is None else m2.get("slides"),"counts",None if m2 is None else _counts_ok(trial,m2),"base",len(sol),flush=True)
             continue
         if len(sol2) >= len(sol):
@@ -1617,7 +1621,7 @@ def _beam_gate_candidates(level, ev, used, corridor_cells):
 
 
 def try_add_laser_gate(level, rng, corridor_cells, require_cores=False, base=None,
-                       use_mirror=False):
+                       use_mirror=False, gate_char=None):
     """Add a laser/mirror emitter + receiver powering a corridor door/barrier."""
     if base is not None:
         sol, ev, _m = base
@@ -1627,6 +1631,8 @@ def try_add_laser_gate(level, rng, corridor_cells, require_cores=False, base=Non
         return False
     used = used_cells(level)
     grid = level["grid"]
+    expected_lasers = count_char(level, LASER_EMITTER_CHAR) + 1
+    expected_mirrors = count_char(level, MIRROR_CHAR)
     gates, route_set, P, E = _beam_gate_candidates(level, ev, used, corridor_cells)
     if not gates:
         return False
@@ -1704,7 +1710,7 @@ def try_add_laser_gate(level, rng, corridor_cells, require_cores=False, base=Non
             trial = copy.deepcopy(level)
             channels = _ensure_channels(trial)
             ch = _next_channel(trial)
-            gch = "D" if rng.random() < 0.5 else "Y"
+            gch = gate_char if gate_char in ("D", "Y") else ("D" if rng.random() < 0.5 else "Y")
             set_cell(trial, gate[0], gate[1], gch)
             if gch == "D":
                 channels["doors"][cell_key(gate[0], gate[1])] = ch
@@ -1725,9 +1731,9 @@ def try_add_laser_gate(level, rng, corridor_cells, require_cores=False, base=Non
             sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
             if sol2 is None or not _counts_ok(trial, m2):
                 continue
-            if m2.get("lasers", 0) != 1:
+            if m2.get("lasers", 0) != expected_lasers:
                 continue
-            if mcell is not None and m2.get("mirrors", 0) != 1:
+            if mcell is not None and m2.get("mirrors", 0) != expected_mirrors + 1:
                 continue
             level.clear()
             level.update(trial)
@@ -1735,7 +1741,8 @@ def try_add_laser_gate(level, rng, corridor_cells, require_cores=False, base=Non
     return False
 
 
-def try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False, base=None):
+def try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False, base=None,
+                             gate_char=None):
     """Add a bouncing plasma-orbit emitter and receiver powering a corridor lock."""
     if base is not None:
         sol, ev, _m = base
@@ -1745,6 +1752,7 @@ def try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False, ba
         return False
     used = used_cells(level)
     grid = level["grid"]
+    expected_orbs = count_char(level, ORB_EMITTER_CHAR) + 1
     gates, route_set, P, E = _beam_gate_candidates(level, ev, used, corridor_cells)
     if not gates:
         return False
@@ -1790,7 +1798,7 @@ def try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False, ba
             trial = copy.deepcopy(level)
             channels = _ensure_channels(trial)
             ch = _next_channel(trial)
-            gch = "D" if rng.random() < 0.5 else "Y"
+            gch = gate_char if gate_char in ("D", "Y") else ("D" if rng.random() < 0.5 else "Y")
             set_cell(trial, gate[0], gate[1], gch)
             if gch == "D":
                 channels["doors"][cell_key(gate[0], gate[1])] = ch
@@ -1806,7 +1814,7 @@ def try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False, ba
             sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
             if sol2 is None or not _counts_ok(trial, m2):
                 continue
-            if m2.get("energy_balls", 0) != 1:
+            if m2.get("energy_balls", 0) != expected_orbs:
                 continue
             level.clear()
             level.update(trial)
@@ -1840,6 +1848,8 @@ def try_add_switchable_magnet(level, rng, corridor_cells, require_cores=False, b
             continue
         cands.append((x, y, wx, wy))
     rng.shuffle(cands)
+    expected_ms = sum(1 for k in (level.get("magnet_channels", {}) or {})
+                      if _parse_cell_key(k) is not None) + 1
     for (x, y, wx, wy) in cands[:14]:
         ri = order_idx.get((x, y), 999999)
         bcands = [c for c in order
@@ -1872,7 +1882,7 @@ def try_add_switchable_magnet(level, rng, corridor_cells, require_cores=False, b
             sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
             if sol2 is None or not _counts_ok(trial, m2):
                 continue
-            if m2.get("magnet_switches", 0) != 1:
+            if m2.get("magnet_switches", 0) != expected_ms:
                 continue
             if len(sol2) >= len(sol):
                 continue
@@ -1906,13 +1916,14 @@ def try_add_viscous(level, rng, corridor_cells, require_cores=False, base=None):
             continue
         cands.append((x, y))
     rng.shuffle(cands)
+    expected = count_char(level, VISCOUS_CHAR) + 1
     for (x, y) in cands[:18]:
         trial = copy.deepcopy(level)
         set_cell(trial, x, y, VISCOUS_CHAR)
         sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
         if sol2 is None or not _counts_ok(trial, m2):
             continue
-        if m2.get("viscous", 0) != 1:
+        if m2.get("viscous", 0) != expected:
             continue
         if len(sol2) <= len(sol):
             continue
@@ -2030,7 +2041,7 @@ def try_add_turret(level, rng, corridor_cells, require_cores=False, base=None):
                 sol2, ev2, m2 = light_solve(trial, require_cores=require_cores)
                 if sol2 is None or not _counts_ok(trial, m2):
                     continue
-                if m2.get("drones", 0) != 1:
+                if m2.get("drones", 0) != count_char(level, TURRET_CHAR) + 1:
                     continue
                 level.clear()
                 level.update(trial)
@@ -2039,7 +2050,7 @@ def try_add_turret(level, rng, corridor_cells, require_cores=False, base=None):
 
 
 def try_add_logic_gate(level, rng, corridor_cells, require_cores=False, base=None,
-                       mode="or"):
+                       mode="or", gate_char=None):
     """Add a two-button OR/AND logic lock on a mandatory corridor cell."""
     if base is not None:
         sol, ev, _m = base
@@ -2081,7 +2092,7 @@ def try_add_logic_gate(level, rng, corridor_cells, require_cores=False, base=Non
             trial = copy.deepcopy(level)
             channels = _ensure_channels(trial)
             ch = _next_channel(trial)
-            gch = "Y" if rng.random() < 0.5 else "D"
+            gch = gate_char if gate_char in ("D", "Y") else ("Y" if rng.random() < 0.5 else "D")
             set_cell(trial, gate[0], gate[1], gch)
             if gch == "D":
                 channels["doors"][cell_key(gate[0], gate[1])] = ch
@@ -2108,67 +2119,181 @@ def try_add_wall_gate(level, rng, corridor_cells, require_cores=False, base=None
 
 
 def _world_config(world, tier):
-    # Keep late tiers on the proven world-5 template instead of stacking extra
-    # doors/platforms/breakables/slides that mostly reject valid base shapes.
-    tier = min(int(tier), 19)
-    pool = ["drones", "energy_balls", "logic_gates", "viscous", "walls"]
-    if world == 1:
-        return {"n_main": 2, "n_side": 0, "doors": [(1,)], "combo": [], "platforms": 0,
-                "barriers": [], "bridges": 0, "fragiles": 0, "belts": 0,
-                "portal": False, "breaks": 0, "haz_min": 0, "w": (4, 6), "h": (3, 4),
-                "crate_n": 2, "kinds": ["normal"], "crate_gate": 1 if tier >= 16 else 0,
-                "magnets": 0, "gravity_zones": 0, "slides": 0,
-                "switch_portal": False, "hchars": "^",
-                "push_kind": "normal", "new_pool": []}
-    if world == 2:
-        laser_on = tier % 2 == 0 or tier % 5 == 1
-        magnet_on = tier % 3 == 0
-        return {"n_main": 2, "n_side": 1, "doors": [], "combo": [(1,)], "platforms": 0,
-                "barriers": [(1,)], "bridges": 0, "fragiles": 0, "belts": 1,
-                "portal": False, "breaks": 0, "haz_min": 1, "w": (5, 7), "h": (4, 5),
-                "crate_n": 2, "kinds": ["normal", "heavy"], "crate_gate": 1,
-                "magnets": 1 if magnet_on else 0, "gravity_zones": 0, "slides": 0,
-                "switch_portal": False, "hchars": "^LV",
-                "push_kind": "heavy" if tier >= 16 else "normal",
-                "new_pool": ["lasers"] if laser_on else []}
-    if world == 3:
-        switch_on = tier % 2 == 0 or tier % 5 == 1
-        return {"n_main": 4, "n_side": 1, "doors": [(2,)] if tier >= 16 else [(1,)],
-                "combo": [(1,)], "platforms": 0, "barriers": [(1,)],
-                "bridges": 1, "fragiles": 0, "belts": 1,
-                "portal": True, "breaks": 0,
-                "haz_min": 1, "w": (4, 5), "h": (3, 4), "crate_n": 0,
-                "kinds": [], "crate_gate": 0,
-                "magnets": 0 if switch_on else 1, "gravity_zones": 1, "slides": 0,
-                "switch_portal": True, "hchars": "^LV",
-                "push_kind": "magnetic",
-                "new_pool": ["magnet_switches"] if switch_on else []}
-    if world == 4:
-        start = ((tier - 1) * 2) % len(pool)
-        picked = [pool[(start + i) % len(pool)] for i in range(2)]
-        return {"n_main": 4, "n_side": 1, "doors": [(1,)], "combo": [(2,)],
-                "platforms": 0, "barriers": [(1,)], "bridges": 1,
-                "fragiles": 1, "belts": 1,
-                "portal": True, "breaks": 2 if tier < 20 else 3,
-                "haz_min": 2, "w": (4, 6), "h": (4, 5), "bdist": 5, "crate_n": 0,
-                "kinds": [], "crate_gate": 0,
-                "magnets": 1, "gravity_zones": 1, "slides": 1,
-                "switch_portal": True, "hchars": "^LVAW",
-                "push_kind": "breakable", "new_pool": picked}
-    start = ((tier - 1) * 3) % len(pool)
-    picked = [pool[(start + i) % len(pool)] for i in range(3)]
-    return {"n_main": 5, "n_side": 1,
-            "doors": [(2,), (1,), (1,)] if tier < 20 else [(2,), (2,), (1,)],
-            "combo": [], "platforms": 1 if tier < 20 else 2,
-            "barriers": [(1,)], "bridges": 1, "fragiles": 1, "belts": 1,
-            "portal": True,
-            "breaks": 2 if tier < 20 else 3, "haz_min": 2,
-            "w": (4, 6), "h": (4, 5), "crate_n": 0,
-            "kinds": [], "crate_gate": 0, "magnets": 1, "gravity_zones": 1,
-            "slides": 1 if tier < 20 else 2,
-            "switch_portal": True, "hchars": "^LVAW",
-            "push_kind": "energy", "new_pool": picked}
+    """Per-level mechanic schedule.
 
+    Every world rotates its mechanic load across the 30 tiers instead of
+    forcing the same gate/crate/gravity template onto every level.  Ranges are
+    deterministic (tier-based) so generation stays reproducible.
+    """
+    t = ((max(1, int(tier)) - 1) % 30) + 1
+    if world == 1:
+        crate_tiers = {1, 2, 3, 4, 5, 6, 10, 13, 16, 23, 27}
+        cfg = {"n_main": 2, "n_side": 0, "doors": [(1,)], "combo": [],
+               "platforms": 0, "barriers": [], "bridges": 0, "fragiles": 0,
+               "belts": 0, "portal": False, "breaks": 0, "haz_min": 0,
+               "w": (4, 6), "h": (3, 4), "crate_n": 2 if t <= 6 else 1,
+               "kinds": ["normal"], "crate_gate": 1 if t in (3, 6) else 0,
+               "magnets": 0, "gravity_zones": 0, "slides": 0,
+               "switch_portal": False, "hchars": "^",
+               "push_kind": "normal", "new_pool": []}
+        if t in crate_tiers:
+            cfg["crate_n"] = 2 if t <= 6 else 1
+        else:
+            cfg["crate_n"] = 0
+        if t <= 8:
+            pass
+        elif t <= 18:
+            feat = ["lasers", "magnets", "platforms", "lasers", "magnets",
+                    "platforms", "lasers", "magnets", "platforms", "lasers"][t - 9]
+            if feat == "lasers":
+                cfg["doors"] = []
+                cfg["new_pool"] = ["lasers"]
+            elif feat == "magnets":
+                cfg["doors"] = [(1,)]
+                cfg["magnets"] = 1
+            else:
+                cfg["doors"] = []
+                cfg["platforms"] = 1
+        else:
+            combos = {
+                19: ("lasers:straight", "magnet"),
+                20: ("basic",),
+                21: ("platform", "magnet"),
+                22: ("lasers:straight", "belt"),
+                23: ("platform", "slide"),
+                24: ("lasers:straight", "magnet"),
+                25: ("platform", "magnet"),
+                26: ("lasers:straight", "belt"),
+                27: ("platform", "slide"),
+                28: ("lasers:straight", "magnet"),
+                29: ("platform", "magnet"),
+                30: ("lasers:straight", "belt"),
+            }
+            parts = combos.get(t, ("basic",))
+            if parts == ("basic",):
+                cfg["doors"] = [(1,)]
+            else:
+                cfg["doors"] = []
+                for part in parts:
+                    if part == "lasers:straight":
+                        cfg["new_pool"].append("lasers:straight")
+                    elif part == "magnet":
+                        cfg["magnets"] += 1
+                    elif part == "platform":
+                        cfg["platforms"] += 1
+                    elif part == "belt":
+                        cfg["belts"] += 1
+                    elif part == "slide":
+                        cfg["slides"] += 1
+        return cfg
+
+    if world == 2:
+        cfg = {"n_main": 2, "n_side": 1, "doors": [], "combo": [],
+               "platforms": 0, "barriers": [], "bridges": 0, "fragiles": 0,
+               "belts": 1 if t % 3 == 0 else 0, "portal": False, "breaks": 0,
+               "haz_min": 1, "w": (5, 7), "h": (4, 5), "crate_n": 0,
+               "kinds": ["normal", "heavy"], "crate_gate": 0,
+               "magnets": 0, "gravity_zones": 0, "slides": 0,
+               "switch_portal": False, "hchars": "^LV",
+               "push_kind": "heavy" if t >= 16 else "normal", "new_pool": []}
+        if t in {1, 4, 7, 11, 15, 19, 23, 27}:
+            cfg["crate_n"] = 1
+        if t in {1, 11, 23}:
+            cfg["crate_gate"] = 1
+        phase = (t - 1) % 6
+        if phase in (0, 3):
+            cfg["combo"] = [(1,)]
+        elif phase in (1, 4):
+            cfg["barriers"] = [(1,)]
+        elif phase == 2:
+            cfg["doors"] = [(1,)]
+        else:
+            cfg["bridges"] = 1
+        if t in {2, 6, 10, 14, 18, 22, 26, 30}:
+            cfg["magnets"] = 1
+        feat_by_t = {
+            1: "walls", 2: "drones", 3: "viscous", 4: "lasers",
+            5: "energy_balls", 6: "logic_gates", 7: "lasers", 8: "lasers",
+            9: "viscous", 10: "drones", 11: "energy_balls", 12: "lasers",
+            13: "walls", 14: "logic_gates", 15: "magnet_switches",
+            16: "lasers", 17: "energy_balls", 18: "drones", 19: "viscous",
+            20: "lasers", 21: "logic_gates", 22: "walls",
+            23: "energy_balls", 24: "lasers", 25: "logic_gates",
+            26: "logic_gates", 27: "viscous", 28: "lasers",
+            29: "drones", 30: "viscous",
+        }
+        cfg["new_pool"] = [feat_by_t[t]]
+        return cfg
+
+    if world == 3:
+        cfg = {"n_main": 4, "n_side": 1, "doors": [(1,)] if t % 2 == 1 else [],
+               "combo": [(1,)] if t % 3 == 0 else [],
+               "platforms": 0,
+               "barriers": [(1,)] if t % 3 == 1 else [], "bridges": 1 if t % 3 == 2 else 0,
+               "fragiles": 0, "belts": 1 if t % 4 == 1 else 0,
+               "portal": t % 2 == 0, "breaks": 1 if t in {4, 8, 12, 16, 20, 24, 28} else 0,
+               "haz_min": 1, "w": (4, 5), "h": (3, 4), "crate_n": 0,
+               "kinds": [], "crate_gate": 0,
+               "magnets": 1 if t in {3, 7, 11, 15} else 0,
+               "gravity_zones": 1 if t in {2, 6, 10, 14, 18, 22, 26, 30} else 0,
+               "slides": 0, "switch_portal": t % 2 == 0, "hchars": "^LV",
+               "push_kind": "magnetic", "new_pool": []}
+        if t in {19, 23, 27, 29}:
+            cfg["new_pool"] = ["magnet_switches"]
+        else:
+            cfg["new_pool"] = [["energy_balls", "drones", "viscous", "walls",
+                               "lasers", "logic_gates"][(t - 1) % 6]]
+        return cfg
+
+    if world == 4:
+        cfg = {"n_main": 4, "n_side": 1, "doors": [(1,)],
+               "combo": [(2,)] if t % 3 == 0 else [],
+               "platforms": 0,
+               "barriers": [(1,)] if t % 3 != 2 else [],
+               "bridges": 1 if t % 3 != 1 else 0,
+               "fragiles": 1 if t in {4, 8, 12, 16, 20, 24, 28} else 0,
+               "belts": 1 if t % 3 == 1 else 0,
+               "portal": t % 3 != 0, "breaks": 1 if t % 4 == 0 else 0,
+               "haz_min": 2, "w": (4, 6), "h": (4, 5), "bdist": 5, "crate_n": 0,
+               "kinds": [], "crate_gate": 0,
+               "magnets": 1 if t in {3, 5, 8, 11, 14} else 0,
+               "gravity_zones": 1 if t in {2, 6, 10, 14, 18, 22, 26, 30} else 0,
+               "slides": 1 if t % 3 == 0 else 0,
+               "switch_portal": t % 3 != 0, "hchars": "^LVAW",
+               "push_kind": "breakable", "new_pool": []}
+        pool4 = ["drones", "energy_balls", "logic_gates", "viscous",
+                 "walls", "lasers"]
+        start4 = ((t - 1) * 2) % len(pool4)
+        picked4 = [pool4[(start4 + i) % len(pool4)] for i in range(2)]
+        if t in {16, 20, 22, 26, 28}:
+            picked4 = ["magnet_switches"] + picked4[:1]
+        cfg["new_pool"] = picked4
+        return cfg
+
+    cfg = {"n_main": 5, "n_side": 1,
+           "doors": [(2,), (1,), (1,)] if t % 4 == 0 else [(2,), (1,)],
+           "combo": [(2,)] if t in {4, 8, 12, 16, 20, 24, 28} else [],
+           "platforms": 1 if t in {1, 5, 9, 13, 17} else 0,
+           "barriers": [(1,)] if t % 3 in (1, 2) else [],
+           "bridges": 1 if t % 3 in (0, 1) else 0,
+           "fragiles": 1 if t in {1, 4, 7, 10, 13, 16, 19, 22} else 0,
+           "belts": 1 if t % 3 == 1 else 0,
+           "portal": t % 3 in (0, 1),
+           "breaks": 2 if t in {2, 5, 8, 11, 14, 17, 20, 23, 26, 29} else 0,
+           "haz_min": 2, "w": (4, 6), "h": (4, 5), "crate_n": 0,
+           "kinds": [], "crate_gate": 0,
+           "magnets": 1 if t in {3, 5, 8, 11, 14} else 0,
+           "gravity_zones": 1 if t in {2, 6, 10, 14, 18, 22, 26, 30} else 0,
+           "slides": 1 if t in {2, 6, 10, 14, 18, 22, 26, 30} else 0,
+           "switch_portal": t % 3 in (0, 1), "hchars": "^LVAW",
+           "push_kind": "energy", "new_pool": []}
+    pool = ["energy_balls", "drones", "logic_gates", "walls", "viscous", "lasers"]
+    start = ((t - 1) * 2) % len(pool)
+    picked = [pool[(start + i) % len(pool)] for i in range(2)]
+    if t in {16, 20, 22, 26, 28}:
+        picked = ["magnet_switches"] + picked[:1]
+    cfg["new_pool"] = picked
+    return cfg
 
 def _spread_cells(cells, n):
     cells = list(cells)
@@ -2292,23 +2417,6 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         cfg["crate_gate"] = 0
     is_secret = kind == "secret"
     is_trial = kind == "trial"
-    if is_secret or is_trial:
-        # Side levels must still contain the full required mechanic set for
-        # their world, independent of their tier or depth-band leniency.
-        if world == 2:
-            cfg["crate_gate"] = max(1, cfg.get("crate_gate", 0))
-        if world >= 3:
-            cfg["crate_gate"] = 0
-            cfg["crate_n"] = 0
-        if world >= 2:
-            cfg["haz_min"] = max(1, cfg.get("haz_min", 0))
-        if world >= 3:
-            cfg["portal"] = True
-            cfg["switch_portal"] = True
-            cfg["magnets"] = max(1, cfg.get("magnets", 0))
-            cfg["gravity_zones"] = max(1, cfg.get("gravity_zones", 0))
-        if world >= 4:
-            cfg["slides"] = max(1, cfg.get("slides", 0))
     debug = os.environ.get("PROTO_DEBUG")
     stats = {}
     t_start = time.time()
@@ -2343,8 +2451,8 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         # Cheap base-shape gate: reject rooms whose raw footprint cannot land in
         # the world's NIGHT_2 footprint band after detours/features.
         bfoot = m["footprint"]
-        bmin, bmax = {1: (10, 36), 2: (11, 34), 3: (27, 42),
-                      4: (35, 45), 5: (36, 82)}.get(world, (0, 999))
+        bmin, bmax = cfg.get("base_foot", {1: (10, 36), 2: (11, 34), 3: (27, 42),
+                                           4: (35, 45), 5: (36, 82)}.get(world, (0, 999)))
         if not (bmin <= bfoot <= bmax):
             fail("base_foot")
             continue
@@ -2430,9 +2538,31 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
         exp_key = m["key_actions"] - cfg.get("gravity_zones", 0)
         sp = DEPTH_SPEC[world]
         extra_new = len(cfg.get("new_pool", []))
+        # New_pool beam/gate features are placed after this cheap base-shape
+        # gate. Estimate the key/action events they will add (laser/orb gates
+        # add one receiver door/barrier each; logic/drone/switch/wall helpers
+        # add button-driven interactions) so beam-centric schedules are not
+        # rejected before placement.
+        est_new_key = 0
+        est_new_act = 0
+        for feat in cfg.get("new_pool", []):
+            fname = str(feat).split(":")[0]
+            if fname in ("lasers", "energy_balls"):
+                est_new_key += 1
+                est_new_act += 1
+            elif fname == "logic_gates":
+                est_new_key += 3
+                est_new_act += 3
+            elif fname in ("drones", "magnet_switches", "walls"):
+                est_new_key += 1
+                est_new_act += 1
+            elif fname == "viscous":
+                est_new_act += 1
+        est_key = exp_key + est_new_key
+        est_act = exp_act + est_new_act
         foot_ok = (sp["footprint"][0] - 4 <= m["footprint"] <= sp["footprint"][1] + 2 + extra_new)
-        act_ok = (sp["actions"][0] - 1 <= exp_act <= sp["actions"][1] + 2 + extra_new * 2)
-        key_ok = (sp["key"][0] - 2 <= exp_key <= sp["key"][1] + 2 + extra_new * 2)
+        act_ok = (sp["actions"][0] - 4 <= est_act <= sp["actions"][1] + 2 + extra_new * 2)
+        key_ok = (sp["key"][0] - 8 <= est_key <= sp["key"][1] + 2 + extra_new * 2)
         if not (foot_ok and act_ok and key_ok):
             if debug:
                 stats.setdefault("pre_filter", []).append(
@@ -2519,36 +2649,48 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
             continue
         for feat in cfg.get("new_pool", []):
             okf = False
-            if feat == "lasers":
-                # Always try a mirror-reflected beam first; fall back to a
-                # straight beam only if no bent placement is solvable.
-                use_mirror = True
-                okf = try_add_laser_gate(level, rng, corridor_cells, require_cores=False,
-                                         base=cur_base, use_mirror=use_mirror)
-                if not okf and use_mirror:
+            fparts = str(feat).split(":")
+            fname = fparts[0]
+            farg = fparts[1] if len(fparts) > 1 else ""
+            if fname == "lasers":
+                # Try a mirror-reflected beam first; "lasers:straight" keeps
+                # the beam straight so low-tier levels stay within narrow
+                # mechanic-count bands.
+                if farg == "straight":
+                    okf = try_add_laser_gate(level, rng, corridor_cells,
+                                             require_cores=False, base=cur_base,
+                                             use_mirror=False, gate_char=None)
+                else:
+                    gate_ch = farg if farg in ("D", "Y") else None
                     okf = try_add_laser_gate(level, rng, corridor_cells, require_cores=False,
-                                             base=cur_base, use_mirror=False)
-            elif feat == "energy_balls":
+                                             base=cur_base, use_mirror=True, gate_char=gate_ch)
+                    if not okf:
+                        okf = try_add_laser_gate(level, rng, corridor_cells, require_cores=False,
+                                                 base=cur_base, use_mirror=False, gate_char=gate_ch)
+            elif fname == "energy_balls":
+                gate_ch = farg if farg in ("D", "Y") else None
                 okf = try_add_energy_ball_gate(level, rng, corridor_cells, require_cores=False,
-                                               base=cur_base)
-            elif feat == "drones":
+                                               base=cur_base, gate_char=gate_ch)
+            elif fname == "drones":
                 okf = try_add_turret(level, rng, corridor_cells, require_cores=False,
                                      base=cur_base)
-            elif feat == "logic_gates":
-                mode = "or" if (tier % 2 == 0) else "and"
+            elif fname == "logic_gates":
+                mode = farg if farg in ("or", "and") else ("or" if (tier % 2 == 0) else "and")
+                gate_ch = fparts[2] if len(fparts) > 2 and fparts[2] in ("D", "Y") else None
                 okf = try_add_logic_gate(level, rng, corridor_cells, require_cores=False,
-                                         base=cur_base, mode=mode)
+                                         base=cur_base, mode=mode, gate_char=gate_ch)
                 if not okf:
                     okf = try_add_logic_gate(level, rng, corridor_cells, require_cores=False,
                                              base=cur_base,
-                                             mode=("and" if mode == "or" else "or"))
-            elif feat == "viscous":
+                                             mode=("and" if mode == "or" else "or"),
+                                             gate_char=gate_ch)
+            elif fname == "viscous":
                 okf = try_add_viscous(level, rng, corridor_cells, require_cores=False,
                                       base=cur_base)
-            elif feat == "walls":
+            elif fname == "walls":
                 okf = try_add_wall_gate(level, rng, corridor_cells, require_cores=False,
                                         base=cur_base)
-            elif feat == "magnet_switches":
+            elif fname == "magnet_switches":
                 okf = try_add_switchable_magnet(level, rng, corridor_cells, require_cores=False,
                                                 base=cur_base)
             if not okf:
@@ -2678,7 +2820,7 @@ def make_level_candidate(world, tier, rng, lid, kind="normal", boss=None,
 # Completed levels are cached under the temp directory so an interrupted run
 # can resume without recomputing the expensive solver-verified candidates.
 # ---------------------------------------------------------------------------
-NIGHT2_GEN_CACHE_VERSION = "night2-v3"
+NIGHT2_GEN_CACHE_VERSION = "night2-v4"
 NIGHT2_GEN_CACHE_DIR = os.environ.get(
     "GRAVION_GEN_CACHE", os.path.join(tempfile.gettempdir(), "gravion_gen_cache"))
 
