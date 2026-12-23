@@ -16,6 +16,9 @@ const DIR_VECTORS := {
 	"left": Vector2(-1, 0), "right": Vector2(1, 0),
 }
 const DIR_INDICES := {"down": 0, "up": 1, "left": 2, "right": 3}
+const MAX_LIVE_PARTICLES := 40
+const MAX_ACTIVE_BURSTS := 4
+const MAX_GRAVITY_FX := 4
 
 ## Static room artwork (background + detailed wall tiles) lives on its own canvas item,
 ## so animated objects/bursts don't force re-recording hundreds of tile primitives each frame.
@@ -25,9 +28,40 @@ class RoomArt:
 	var art_grid: Array = []
 	var stars: Array = []
 	var world := 1
+	var _last_view := Rect2()
+	var _has_view := false
 	const TILE := 36.0
 	const COLS := 32
 	const ROWS := 18
+	const CULL_MARGIN_TILES := 2
+
+	func _ready() -> void:
+		if not GameState.settings_changed.is_connected(_on_settings_changed):
+			GameState.settings_changed.connect(_on_settings_changed)
+
+	func _on_settings_changed() -> void:
+		queue_redraw()
+
+	func _view_rect_local() -> Rect2:
+		var vp := get_viewport()
+		if vp == null:
+			return Rect2(0.0, 0.0, COLS * TILE, ROWS * TILE)
+		var inv := get_global_transform_with_canvas().affine_inverse()
+		var vr := vp.get_visible_rect()
+		var p0: Vector2 = inv * vr.position
+		var p1: Vector2 = inv * vr.end
+		return Rect2(Vector2(minf(p0.x, p1.x), minf(p0.y, p1.y)),
+			Vector2(absf(p1.x - p0.x), absf(p1.y - p0.y)))
+
+	func _process(_delta: float) -> void:
+		# Only re-record artwork when the camera view actually moves (culled tiles).
+		var vr := _view_rect_local()
+		if not _has_view or vr.position.distance_to(_last_view.position) > 0.75 \
+				or absf(vr.size.x - _last_view.size.x) > 0.75 \
+				or absf(vr.size.y - _last_view.size.y) > 0.75:
+			_last_view = vr
+			_has_view = true
+			queue_redraw()
 
 	func _cell(cx: int, cy: int) -> String:
 		if cy < 0 or cy >= art_grid.size():
@@ -46,25 +80,45 @@ class RoomArt:
 		var edge_col := UITheme.col(art_palette, "wall_edge")
 		var accent := UITheme.col(art_palette, "accent")
 		var accent2 := UITheme.col(art_palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var room_size := Vector2(COLS * TILE, ROWS * TILE)
 
 		_draw_backdrop(room_size, bg, bg2, wall, edge_col, accent, accent2, glow_on)
 
+		var view := _view_rect_local()
+		if not _has_view:
+			_last_view = view
+			_has_view = true
+		var margin := CULL_MARGIN_TILES * TILE
+		var vx0 := view.position.x - margin
+		var vy0 := view.position.y - margin
+		var vx1 := view.end.x + margin
+		var vy1 := view.end.y + margin
+		var tx0 := clampi(int(floor(vx0 / TILE)), 0, COLS - 1)
+		var tx1 := clampi(int(floor(vx1 / TILE)), 0, COLS - 1)
+		var ty0 := clampi(int(floor(vy0 / TILE)), 0, ROWS - 1)
+		var ty1 := clampi(int(floor(vy1 / TILE)), 0, ROWS - 1)
+
 		# --- subtle world art_grid over the backdrop, under the walls ---
 		for x in range(0, COLS + 1, 4):
-			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, true)
+			if x * TILE < vx0 or x * TILE > vx1:
+				continue
+			draw_line(Vector2(x * TILE, maxf(0.0, vy0)), Vector2(x * TILE, minf(room_size.y, vy1)), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
 		for y in range(0, ROWS + 1, 4):
-			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, true)
-		for x in range(1, COLS):
-			draw_line(Vector2(x * TILE, 0), Vector2(x * TILE, room_size.y), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, true)
-		for y in range(1, ROWS):
-			draw_line(Vector2(0, y * TILE), Vector2(room_size.x, y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, true)
+			if y * TILE < vy0 or y * TILE > vy1:
+				continue
+			draw_line(Vector2(maxf(0.0, vx0), y * TILE), Vector2(minf(room_size.x, vx1), y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.040), 1.0, false)
+		for x in range(maxi(1, tx0), mini(COLS, tx1 + 1)):
+			draw_line(Vector2(x * TILE, maxf(0.0, vy0)), Vector2(x * TILE, minf(room_size.y, vy1)), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
+		for y in range(maxi(1, ty0), mini(ROWS, ty1 + 1)):
+			draw_line(Vector2(maxf(0.0, vx0), y * TILE), Vector2(minf(room_size.x, vx1), y * TILE), Color(edge_col.r, edge_col.g, edge_col.b, 0.016), 1.0, false)
 
-		# --- detailed wall panels ---
-		for y in range(art_grid.size()):
+		# --- detailed wall panels (only tiles intersecting the camera view + 2 tiles) ---
+		var max_y: int = mini(art_grid.size() - 1, ty1)
+		for y in range(ty0, max_y + 1):
 			var row: String = art_grid[y]
-			for x in range(row.length()):
+			var max_x: int = mini(row.length() - 1, tx1)
+			for x in range(tx0, max_x + 1):
 				if row[x] != "#":
 					continue
 				_draw_wall_tile(x, y, x * TILE, y * TILE, wall, edge_col, accent, accent2, glow_on)
@@ -116,9 +170,9 @@ class RoomArt:
 		# huge broken station ring / gravity arch in the deep background
 		var arch_c := Vector2(room_size.x * 0.58, room_size.y * 0.52)
 		var arch_r := 178.0
-		draw_arc(arch_c, arch_r, PI * 0.94, PI * 1.86, 44, Color(edge_col.r, edge_col.g, edge_col.b, 0.13), 18.0, true)
-		draw_arc(arch_c, arch_r - 12.0, PI * 0.98, PI * 1.82, 40, Color(edge_col.r, edge_col.g, edge_col.b, 0.34), 2.0, true)
-		draw_arc(arch_c, arch_r - 28.0, PI * 1.02, PI * 1.78, 36, Color(accent.r, accent.g, accent.b, 0.24), 2.2, true)
+		draw_arc(arch_c, arch_r, PI * 0.94, PI * 1.86, 44, Color(edge_col.r, edge_col.g, edge_col.b, 0.13), 18.0, false)
+		draw_arc(arch_c, arch_r - 12.0, PI * 0.98, PI * 1.82, 40, Color(edge_col.r, edge_col.g, edge_col.b, 0.34), 2.0, false)
+		draw_arc(arch_c, arch_r - 28.0, PI * 1.02, PI * 1.78, 36, Color(accent.r, accent.g, accent.b, 0.24), 2.2, false)
 		for k in range(7):
 			var ka := PI * (1.02 + float(k) * 0.125)
 			var kp := arch_c + Vector2(cos(ka), sin(ka)) * (arch_r - 20.0)
@@ -136,10 +190,10 @@ class RoomArt:
 			draw_colored_polygon(body, Color(far.r, far.g, far.b, 0.62))
 			draw_polyline(PackedVector2Array([
 				Vector2(bx + 5.0, by), Vector2(bx + bw - 6.0, by + 10.0)
-			]), Color(edge_col.r, edge_col.g, edge_col.b, 0.36), 1.8, true)
+			]), Color(edge_col.r, edge_col.g, edge_col.b, 0.36), 1.8, false)
 			# antenna mast + lit windows
 			draw_line(Vector2(bx + bw * 0.5, by + 4.0), Vector2(bx + bw * 0.5, by - 22.0),
-				Color(steel.r, steel.g, steel.b, 0.55), 1.6, true)
+				Color(steel.r, steel.g, steel.b, 0.55), 1.6, false)
 			draw_circle(Vector2(bx + bw * 0.5, by - 23.0), 1.5,
 				Color(accent2.r, accent2.g, accent2.b, 0.72))
 			for j in range(3):
@@ -151,7 +205,7 @@ class RoomArt:
 		# suspended cable lines and horizon haze
 		for i in range(3):
 			var ly := room_size.y * (0.34 + float(i) * 0.16)
-			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(edge_col.r, edge_col.g, edge_col.b, 0.05), 2.0, true)
+			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(edge_col.r, edge_col.g, edge_col.b, 0.05), 2.0, false)
 		draw_rect(Rect2(0.0, room_size.y * 0.88, room_size.x, room_size.y * 0.12),
 			Color(accent.r, accent.g, accent.b, 0.045), true)
 
@@ -166,9 +220,9 @@ class RoomArt:
 		draw_rect(Rect2(0.0, room_size.y * 0.24, room_size.x, 2.0), Color(accent2.r, accent2.g, accent2.b, 0.35))
 		for i in range(6):
 			var gx := room_size.x * (0.08 + float(i) * 0.17)
-			draw_line(Vector2(gx, room_size.y * 0.24), Vector2(gx, room_size.y), Color(steel.r, steel.g, steel.b, 0.55), 5.0, true)
-			draw_line(Vector2(gx - 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, true)
-			draw_line(Vector2(gx + 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, true)
+			draw_line(Vector2(gx, room_size.y * 0.24), Vector2(gx, room_size.y), Color(steel.r, steel.g, steel.b, 0.55), 5.0, false)
+			draw_line(Vector2(gx - 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, false)
+			draw_line(Vector2(gx + 11.0, room_size.y * 0.24 + 10.0), Vector2(gx, room_size.y * 0.24 + 48.0), Color(steel.r, steel.g, steel.b, 0.45), 2.4, false)
 		# smokestacks and machinery silhouettes
 		for i in range(6):
 			var sx := room_size.x * (0.06 + float(i) * 0.16)
@@ -183,15 +237,15 @@ class RoomArt:
 		# slow industrial gear silhouette
 		var gc := Vector2(room_size.x * 0.84, room_size.y * 0.62)
 		var gr := 82.0
-		draw_arc(gc, gr, 0.0, TAU, 30, Color(accent.r, accent.g, accent.b, 0.20), 10.0, true)
+		draw_arc(gc, gr, 0.0, TAU, 30, Color(accent.r, accent.g, accent.b, 0.20), 10.0, false)
 		for i in range(12):
 			var ang := TAU * float(i) / 12.0 + 0.22
-			draw_line(gc + Vector2(cos(ang), sin(ang)) * gr, gc + Vector2(cos(ang), sin(ang)) * (gr + 16.0), Color(accent.r, accent.g, accent.b, 0.18), 7.0, true)
+			draw_line(gc + Vector2(cos(ang), sin(ang)) * gr, gc + Vector2(cos(ang), sin(ang)) * (gr + 16.0), Color(accent.r, accent.g, accent.b, 0.18), 7.0, false)
 		draw_circle(gc, 20.0, Color(far.r, far.g, far.b, 0.55))
 		# pipes
 		for i in range(3):
 			var py2 := room_size.y * (0.40 + float(i) * 0.17)
-			draw_line(Vector2(0.0, py2), Vector2(room_size.x, py2), Color(steel.r, steel.g, steel.b, 0.25), 4.0, true)
+			draw_line(Vector2(0.0, py2), Vector2(room_size.x, py2), Color(steel.r, steel.g, steel.b, 0.25), 4.0, false)
 		for st in stars:
 			var p: Vector2 = st["p"]
 			var rr: float = float(st["r"])
@@ -219,29 +273,29 @@ class RoomArt:
 			var by := room_size.y - bh
 			draw_rect(Rect2(bx, by, bw, bh), Color(far.r, far.g, far.b, 0.64), true)
 			draw_rect(Rect2(bx, by, bw, 3.0), Color(accent2.r, accent2.g, accent2.b, 0.34), true)
-			draw_line(Vector2(bx, by), Vector2(bx, by + bh), Color(edge_col.r, edge_col.g, edge_col.b, 0.28), 1.4, true)
+			draw_line(Vector2(bx, by), Vector2(bx, by + bh), Color(edge_col.r, edge_col.g, edge_col.b, 0.28), 1.4, false)
 			for j in range(3):
 				draw_rect(Rect2(bx + 8.0, by + 18.0 + float(j) * 22.0, bw - 16.0, 3.0),
 					Color(accent.r, accent.g, accent.b, 0.34))
 		# holographic containment rings / portal apparatus
 		var lc := Vector2(room_size.x * 0.58, room_size.y * 0.48)
-		draw_arc(lc, 178.0, 0.0, TAU, 54, Color(edge_col.r, edge_col.g, edge_col.b, 0.11), 2.4, true)
-		draw_arc(lc, 144.0, -0.55, PI + 0.95, 44, Color(accent.r, accent.g, accent.b, 0.26), 3.0, true)
-		draw_arc(lc, 110.0, 0.40, PI * 1.62, 40, Color(accent2.r, accent2.g, accent2.b, 0.26), 2.2, true)
-		draw_arc(lc, 76.0, -0.2, PI * 1.4, 32, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), 1.8, true)
+		draw_arc(lc, 178.0, 0.0, TAU, 54, Color(edge_col.r, edge_col.g, edge_col.b, 0.11), 2.4, false)
+		draw_arc(lc, 144.0, -0.55, PI + 0.95, 44, Color(accent.r, accent.g, accent.b, 0.26), 3.0, false)
+		draw_arc(lc, 110.0, 0.40, PI * 1.62, 40, Color(accent2.r, accent2.g, accent2.b, 0.26), 2.2, false)
+		draw_arc(lc, 76.0, -0.2, PI * 1.4, 32, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), 1.8, false)
 		for i in range(12):
 			var ang := TAU * float(i) / 12.0
 			var p0 := lc + Vector2(cos(ang), sin(ang)) * 176.0
 			var p1 := lc + Vector2(cos(ang), sin(ang)) * 166.0
-			draw_line(p0, p1, Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.6, true)
+			draw_line(p0, p1, Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.6, false)
 			if i % 3 == 0:
 				draw_circle(p0, 2.4, Color(accent2.r, accent2.g, accent2.b, 0.46))
 		# scan lines & horizon
 		for i in range(5):
 			var ly := room_size.y * (0.20 + float(i) * 0.15)
-			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(accent.r, accent.g, accent.b, 0.045), 1.4, true)
+			draw_line(Vector2(0.0, ly), Vector2(room_size.x, ly), Color(accent.r, accent.g, accent.b, 0.045), 1.4, false)
 		draw_line(Vector2(0.0, room_size.y * 0.88), Vector2(room_size.x, room_size.y * 0.88),
-			Color(edge_col.r, edge_col.g, edge_col.b, 0.16), 2.0, true)
+			Color(edge_col.r, edge_col.g, edge_col.b, 0.16), 2.0, false)
 
 	func _draw_backdrop_w4(room_size: Vector2, _bg: Color, _bg2: Color, wall: Color, edge_col: Color, accent: Color, accent2: Color, glow_on: bool) -> void:
 		var far := wall.darkened(0.46)
@@ -259,7 +313,7 @@ class RoomArt:
 				Vector2(sx + 18.0, room_size.y - sh * 0.38), Vector2(sx + 25.0, room_size.y + 12.0)
 			])
 			draw_colored_polygon(pts, Color(far.r, far.g, far.b, 0.74))
-			draw_line(Vector2(sx, room_size.y - sh * 0.7), Vector2(sx + 16.0, room_size.y - sh * 0.92), Color(edge_col.r, edge_col.g, edge_col.b, 0.34), 2.0, true)
+			draw_line(Vector2(sx, room_size.y - sh * 0.7), Vector2(sx + 16.0, room_size.y - sh * 0.92), Color(edge_col.r, edge_col.g, edge_col.b, 0.34), 2.0, false)
 		# acid-green veins + crimson warning nodes
 		for i in range(6):
 			var y0 := room_size.y * (0.22 + float(i) * 0.12)
@@ -267,7 +321,7 @@ class RoomArt:
 			for j in range(7):
 				var x := room_size.x * float(j) / 6.0
 				pts2.append(Vector2(x, y0 + sin(float(j) * 1.7 + float(i) * 2.1) * 26.0))
-			draw_polyline(pts2, Color(accent.r, accent.g, accent.b, 0.13), 1.6, true)
+			draw_polyline(pts2, Color(accent.r, accent.g, accent.b, 0.13), 1.6, false)
 		for i in range(5):
 			var nx := room_size.x * (0.14 + float(i) * 0.18)
 			var ny := room_size.y * (0.30 + float((i * 41) % 5) * 0.12)
@@ -289,8 +343,8 @@ class RoomArt:
 		# concentric core rings
 		for i in range(4):
 			var rr := 78.0 + float(i) * 56.0
-			draw_arc(cc, rr, 0.0, TAU, 54, Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.07 * (3 - i) * 0.4), 2.2 + float(3 - i) * 0.5, true)
-			draw_arc(cc, rr, -0.9 + float(i) * 0.5, 0.5 + float(i) * 0.5, 26, Color(accent.r, accent.g, accent.b, 0.30), 2.6, true)
+			draw_arc(cc, rr, 0.0, TAU, 54, Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.07 * (3 - i) * 0.4), 2.2 + float(3 - i) * 0.5, false)
+			draw_arc(cc, rr, -0.9 + float(i) * 0.5, 0.5 + float(i) * 0.5, 26, Color(accent.r, accent.g, accent.b, 0.30), 2.6, false)
 		draw_circle(cc, 18.0, Color(1.0, 1.0, 1.0, 0.72))
 		if glow_on:
 			draw_circle(cc, 40.0, Color(1.0, 1.0, 1.0, 0.14))
@@ -303,8 +357,8 @@ class RoomArt:
 				Vector2(sx - 24.0, room_size.y + 10.0)
 			])
 			draw_colored_polygon(cp, Color(far.r, far.g, far.b, 0.72))
-			draw_polyline(PackedVector2Array([cp[0], cp[1], cp[2], cp[0]]), Color(edge_col.r, edge_col.g, edge_col.b, 0.40), 2.0, true)
-			draw_line(Vector2(sx, room_size.y - sh), Vector2(sx, room_size.y - sh - 44.0), Color(1.0, 1.0, 1.0, 0.46), 2.0, true)
+			draw_polyline(PackedVector2Array([cp[0], cp[1], cp[2], cp[0]]), Color(edge_col.r, edge_col.g, edge_col.b, 0.40), 2.0, false)
+			draw_line(Vector2(sx, room_size.y - sh), Vector2(sx, room_size.y - sh - 44.0), Color(1.0, 1.0, 1.0, 0.46), 2.0, false)
 		for st in stars:
 			var p: Vector2 = st["p"]
 			var rr: float = float(st["r"])
@@ -339,9 +393,9 @@ class RoomArt:
 		# inner recessed panel + seam highlight
 		var inset := Rect2(px + 4.5, py + 4.5, TILE - 9.0, TILE - 9.0)
 		draw_rect(inset, Color(0, 0, 0, 0.12), true)
-		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0, true)
+		draw_rect(inset, Color(edge_col.r, edge_col.g, edge_col.b, 0.20), false, 1.0, false)
 		draw_line(Vector2(px + 6.0, py + TILE - 5.5), Vector2(px + TILE - 6.0, py + TILE - 5.5),
-			Color(1, 1, 1, 0.06), 1.0, true)
+			Color(1, 1, 1, 0.06), 1.0, false)
 		# corner rivets / bolts
 		for corner in [Vector2(px + 6.5, py + 6.5), Vector2(px + TILE - 6.5, py + 6.5),
 				Vector2(px + 6.5, py + TILE - 6.5), Vector2(px + TILE - 6.5, py + TILE - 6.5)]:
@@ -354,16 +408,16 @@ class RoomArt:
 				# vent grille
 				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0), Color(0, 0, 0, 0.36), true)
 				draw_rect(Rect2(px + 10.0, py + 11.0, 16.0, 13.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.24), false, 1.0, true)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.24), false, 1.0, false)
 				for i in range(3):
 					draw_line(Vector2(px + 12.0, py + 14.0 + float(i) * 3.6),
 						Vector2(px + 24.0, py + 14.0 + float(i) * 3.6),
-						Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.2, true)
+						Color(edge_col.r, edge_col.g, edge_col.b, 0.30), 1.2, false)
 			1:
 				# service hatch with neon status strip
 				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0), Color(0, 0, 0, 0.22), true)
 				draw_rect(Rect2(px + 9.0, py + 9.0, 18.0, 18.0),
-					Color(1, 1, 1, 0.10), false, 1.0, true)
+					Color(1, 1, 1, 0.10), false, 1.0, false)
 				draw_rect(Rect2(px + 12.0, py + 12.0, 12.0, 2.2),
 					Color(accent.r, accent.g, accent.b, 0.46), true)
 				draw_circle(Vector2(px + 24.0, py + 23.0), 1.1, Color(accent2.r, accent2.g, accent2.b, 0.62))
@@ -373,8 +427,8 @@ class RoomArt:
 					Vector2(px + 6.0, py + 24.0), Vector2(px + 12.0, py + 24.0),
 					Vector2(px + 17.0, py + 17.0), Vector2(px + 30.0, py + 17.0),
 				])
-				draw_polyline(cpts, Color(0, 0, 0, 0.34), 4.2, true)
-				draw_polyline(cpts, Color(edge_col.r, edge_col.g, edge_col.b, 0.24), 1.8, true)
+				draw_polyline(cpts, Color(0, 0, 0, 0.34), 4.2, false)
+				draw_polyline(cpts, Color(edge_col.r, edge_col.g, edge_col.b, 0.24), 1.8, false)
 				draw_circle(Vector2(px + 12.0, py + 24.0), 2.2, Color(0, 0, 0, 0.4))
 				draw_circle(Vector2(px + 30.0, py + 17.0), 1.8, Color(accent2.r, accent2.g, accent2.b, 0.55))
 			3:
@@ -382,7 +436,7 @@ class RoomArt:
 				for i in range(3):
 					draw_line(Vector2(px + 12.0 + float(i) * 5.0, py + 25.0),
 						Vector2(px + 15.5 + float(i) * 5.0, py + 20.0),
-						Color(accent.r, accent.g, accent.b, 0.34), 1.6, true)
+						Color(accent.r, accent.g, accent.b, 0.34), 1.6, false)
 				draw_rect(Rect2(px + 10.0, py + 11.0, 14.0, 5.0), Color(0, 0, 0, 0.26), true)
 		# occasional glowing status node
 		if hsh % 17 == 0:
@@ -399,42 +453,42 @@ class RoomArt:
 			draw_rect(Rect2(px + 2.0, py + 1.0, TILE - 4.0, 2.4), Color(0, 0, 0, 0.34), true)
 			if glow_on:
 				draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.18), 6.0, true)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.18), 6.0, false)
 			draw_line(Vector2(px + 3.0, py + 2.0), Vector2(px + TILE - 3.0, py + 2.0),
-				Color(edge_col.r, edge_col.g, edge_col.b, 0.92), 2.0, true)
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.92), 2.0, false)
 		if open_down:
 			if glow_on:
 				draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, false)
 			draw_line(Vector2(px + 4.0, py + TILE - 2.0), Vector2(px + TILE - 4.0, py + TILE - 2.0),
-				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, false)
 		if open_left:
 			if glow_on:
 				draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, false)
 			draw_line(Vector2(px + 2.0, py + 4.0), Vector2(px + 2.0, py + TILE - 4.0),
-				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, false)
 		if open_right:
 			if glow_on:
 				draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0),
-					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, true)
+					Color(edge_col.r, edge_col.g, edge_col.b, 0.09), 4.0, false)
 			draw_line(Vector2(px + TILE - 2.0, py + 4.0), Vector2(px + TILE - 2.0, py + TILE - 4.0),
-				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, true)
+				Color(edge_col.r, edge_col.g, edge_col.b, 0.48), 1.6, false)
 		if open_up and open_left:
 			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + 9.0), Vector2(px + 2.0, py + 2.0),
-				Vector2(px + 9.0, py + 2.0)]), Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, true)
+				Vector2(px + 9.0, py + 2.0)]), Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, false)
 		if open_up and open_right:
 			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + 2.0),
 				Vector2(px + TILE - 2.0, py + 2.0), Vector2(px + TILE - 2.0, py + 9.0)]),
-				Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, true)
+				Color(accent2.r, accent2.g, accent2.b, 0.88), 1.8, false)
 		if open_down and open_left:
 			draw_polyline(PackedVector2Array([Vector2(px + 2.0, py + TILE - 9.0),
 				Vector2(px + 2.0, py + TILE - 2.0), Vector2(px + 9.0, py + TILE - 2.0)]),
-				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
+				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, false)
 		if open_down and open_right:
 			draw_polyline(PackedVector2Array([Vector2(px + TILE - 9.0, py + TILE - 2.0),
 				Vector2(px + TILE - 2.0, py + TILE - 2.0), Vector2(px + TILE - 2.0, py + TILE - 9.0)]),
-				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, true)
+				Color(accent2.r, accent2.g, accent2.b, 0.60), 1.6, false)
 
 var level: Dictionary = {}
 var palette: Dictionary = {}
@@ -457,6 +511,9 @@ var has_magnet := false
 var exit_node = null
 var bursts: Array = []
 var gravity_fx: Array = []
+var _particle_pool: Array = []
+var _burst_pool: Array = []
+var _redraw_accum := 0.0
 var _gravity_surfaces: Array = []
 var _shift_flash := 0.0
 var _time := 0.0
@@ -1268,15 +1325,67 @@ func _on_story_pickup(record_id: String) -> void:
 func _on_collectible(uid: String, def_id: String) -> void:
 	collectible_taken.emit(uid, def_id)
 
-func spawn_burst(pos: Vector2, tint: Color, count := 8) -> void:
-	if not bool(GameState.settings.get("particles", true)):
+func _live_particles() -> int:
+	var n := 0
+	for b in bursts:
+		n += (b["parts"] as Array).size()
+	return n
+
+func _acquire_particle(p: Vector2, v: Vector2, life: float) -> Dictionary:
+	var part: Dictionary
+	if _particle_pool.is_empty():
+		part = {"p": p, "v": v, "life": life}
+	else:
+		part = _particle_pool.pop_back()
+		part["p"] = p
+		part["v"] = v
+		part["life"] = life
+	return part
+
+func _release_burst(b: Dictionary) -> void:
+	var parts: Array = b["parts"]
+	for part in parts:
+		_particle_pool.append(part)
+	parts.clear()
+	b["parts"] = parts
+	_burst_pool.append(b)
+
+func _push_burst(parts: Array, tint: Color, pos_size := 2.4, max_alpha := 1.0) -> void:
+	if parts.is_empty():
 		return
+	while bursts.size() >= MAX_ACTIVE_BURSTS:
+		_release_burst(bursts.pop_front())
+	var b: Dictionary
+	if _burst_pool.is_empty():
+		b = {"parts": parts, "color": tint, "t": 0.0}
+	else:
+		b = _burst_pool.pop_back()
+		b["parts"] = parts
+		b["color"] = tint
+		b["t"] = 0.0
+	if pos_size != 2.4:
+		b["size"] = pos_size
+	elif b.has("size"):
+		b.erase("size")
+	if max_alpha < 0.999:
+		b["max_alpha"] = max_alpha
+	elif b.has("max_alpha"):
+		b.erase("max_alpha")
+	bursts.append(b)
+	queue_redraw()
+
+func spawn_burst(pos: Vector2, tint: Color, count := 8) -> void:
+	if not GameState.fx_particles_enabled():
+		return
+	var room_left := MAX_LIVE_PARTICLES - _live_particles()
+	if room_left <= 0:
+		return
+	count = clampi(count, 1, mini(room_left, MAX_LIVE_PARTICLES))
 	var parts: Array = []
 	for i in range(count):
 		var a := TAU * float(i) / float(count) + randf() * 0.4
-		parts.append({"p": pos, "v": Vector2.from_angle(a) * randf_range(45.0, 130.0), "life": randf_range(0.25, 0.55)})
-	bursts.append({"parts": parts, "color": tint, "t": 0.0})
-	queue_redraw()
+		parts.append(_acquire_particle(pos, Vector2.from_angle(a) * randf_range(45.0, 130.0), randf_range(0.25, 0.55)))
+	_push_burst(parts, tint)
 
 func _snap_axis_vec(v: Vector2) -> Vector2:
 	if absf(v.x) > absf(v.y):
@@ -1301,6 +1410,8 @@ func spawn_gravity_fx(direction: Vector2) -> void:
 	if robot != null and is_instance_valid(robot):
 		origin = robot.position
 	_shift_flash = 0.22
+	while gravity_fx.size() >= MAX_GRAVITY_FX - 1:
+		gravity_fx.pop_front()
 	gravity_fx.append({
 		"pos": origin, "t": 0.0, "life": 0.24, "color": accent2, "dir": d,
 		"max_r": TILE * 1.05, "arc": false,
@@ -1309,19 +1420,18 @@ func spawn_gravity_fx(direction: Vector2) -> void:
 		"pos": origin, "t": 0.0, "life": 0.28, "color": accent, "dir": d,
 		"max_r": TILE * 1.45, "arc": true,
 	})
-	if bool(GameState.settings.get("particles", true)):
-		var parts: Array = []
-		var perp := Vector2(-d.y, d.x)
-		for i in range(10):
-			var off := (float(i) - 4.5) * 5.2 + randf_range(-2.0, 2.0)
-			var start := origin + perp * off + d * randf_range(3.0, 12.0)
-			var speed := randf_range(65.0, 135.0)
-			parts.append({
-				"p": start,
-				"v": d * speed + perp * randf_range(-12.0, 12.0),
-				"life": randf_range(0.18, 0.30),
-			})
-		bursts.append({"parts": parts, "color": accent2, "t": 0.0, "size": 1.7, "max_alpha": 0.8})
+	if GameState.fx_particles_enabled():
+		var room_left := MAX_LIVE_PARTICLES - _live_particles()
+		var count := mini(10, room_left)
+		if count > 0:
+			var parts: Array = []
+			var perp := Vector2(-d.y, d.x)
+			for i in range(count):
+				var off := (float(i) - float(count - 1) * 0.5) * 5.2 + randf_range(-2.0, 2.0)
+				var start := origin + perp * off + d * randf_range(3.0, 12.0)
+				var speed := randf_range(65.0, 135.0)
+				parts.append(_acquire_particle(start, d * speed + perp * randf_range(-12.0, 12.0), randf_range(0.18, 0.30)))
+			_push_burst(parts, accent2, 1.7, 0.8)
 	_rebuild_gravity_surfaces()
 	queue_redraw()
 
@@ -1346,10 +1456,35 @@ func _rebuild_gravity_surfaces() -> void:
 					"b": edge_col + tangent * TILE * 0.44,
 				})
 
+func _ready() -> void:
+	if not GameState.settings_changed.is_connected(_on_settings_changed):
+		GameState.settings_changed.connect(_on_settings_changed)
+
+func _on_settings_changed() -> void:
+	# Re-record dynamic layer and all object visuals immediately after a
+	# quality/glow/particle change (frozen low-quality nodes would otherwise
+	# keep their previous glow until a gameplay event).
+	queue_redraw()
+	for c in get_children():
+		if c is CanvasItem:
+			(c as CanvasItem).queue_redraw()
+
+func _view_rect_local() -> Rect2:
+	var vp := get_viewport()
+	if vp == null:
+		return Rect2(0.0, 0.0, COLS * TILE, ROWS * TILE)
+	var inv := get_global_transform_with_canvas().affine_inverse()
+	var vr := vp.get_visible_rect()
+	var p0: Vector2 = inv * vr.position
+	var p1: Vector2 = inv * vr.end
+	return Rect2(Vector2(minf(p0.x, p1.x), minf(p0.y, p1.y)),
+		Vector2(absf(p1.x - p0.x), absf(p1.y - p0.y)))
+
 func _process(delta: float) -> void:
 	_time += delta
 	if _shift_flash > 0.0:
 		_shift_flash = maxf(0.0, _shift_flash - delta)
+	var fx_active := _shift_flash > 0.0 or not gravity_fx.is_empty() or not bursts.is_empty()
 	for i in range(gravity_fx.size() - 1, -1, -1):
 		var fx: Dictionary = gravity_fx[i]
 		fx["t"] = float(fx["t"]) + delta
@@ -1366,29 +1501,44 @@ func _process(delta: float) -> void:
 				dead = false
 		if dead:
 			bursts.remove_at(i)
-	if gravity != null or has_magnet or not bursts.is_empty() or not gravity_fx.is_empty():
+			_release_burst(b)
+	if fx_active:
+		# Short particle/transition bursts redraw normally; they are hard-capped.
+		_redraw_accum = 0.0
 		queue_redraw()
+		return
+	# Ambient gravity-field pulse is throttled to ~10 Hz and frozen on Low quality.
+	if GameState.fx_ambient_enabled() and (gravity != null or has_magnet):
+		_redraw_accum += delta
+		if _redraw_accum >= 0.1:
+			_redraw_accum = 0.0
+			queue_redraw()
 
 func _draw_gravity_field(d: Vector2, _accent: Color, accent2: Color, glow_on: bool) -> void:
 	var room_size := Vector2(COLS * TILE, ROWS * TILE)
-	var pulse := 0.5 + 0.5 * sin(_time * 2.6)
+	var anim_on := GameState.fx_ambient_enabled()
+	var pulse := (0.5 + 0.5 * sin(_time * 2.6)) if anim_on else 0.5
+	var view := _view_rect_local().grow(TILE)
 	# Directional landing-surface highlight: shows where the robot/objects will fall.
 	for seg in _gravity_surfaces:
 		var a: Vector2 = seg["a"]
 		var b: Vector2 = seg["b"]
+		if not view.has_point((a + b) * 0.5):
+			continue
 		var base_a := 0.10 + 0.04 * pulse
-		draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a), 2.0, true)
+		draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a), 2.0, false)
 		if glow_on:
-			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a * 0.30), 4.0, true)
+			draw_line(a, b, Color(accent2.r, accent2.g, accent2.b, base_a * 0.30), 4.0, false)
 		if _shift_flash > 0.0:
 			var f := _shift_flash / 0.22
-			draw_line(a, b, Color(1, 1, 1, 0.22 * f), 2.0, true)
+			draw_line(a, b, Color(1, 1, 1, 0.22 * f), 2.0, false)
 	# Slow ambient field streaks flowing along gravity.
 	var streak_a := 0.045 + 0.02 * pulse
 	if _shift_flash > 0.0:
 		streak_a += 0.06 * (_shift_flash / 0.22)
 	var perp := Vector2(-d.y, d.x)
-	for i in range(16):
+	var streak_count := 16 if GameState.quality_level() >= 1 else 0
+	for i in range(streak_count):
 		var lateral := fposmod(float(i) * 0.6180339 + 0.07, 1.0)
 		var flow := fposmod(_time * (0.07 + float(i % 3) * 0.015) + float(i) * 0.171, 1.0)
 		var p: Vector2
@@ -1406,27 +1556,33 @@ func _draw_gravity_field(d: Vector2, _accent: Color, accent2: Color, glow_on: bo
 			p = Vector2(x2, y2)
 		var tail := p - d * (14.0 + float(i % 4) * 5.0)
 		var col := Color(accent2.r, accent2.g, accent2.b, streak_a)
-		draw_line(tail, p, col, 1.5, true)
-		draw_line(p, p + d * 5.0, Color(1, 1, 1, streak_a * 0.9), 1.4, true)
+		draw_line(tail, p, col, 1.5, false)
+		draw_line(p, p + d * 5.0, Color(1, 1, 1, streak_a * 0.9), 1.4, false)
 	# A few large faint chevrons so the pull direction reads even on static frames.
 	if glow_on:
+		var cy0 := clampi(int(floor(view.position.y / TILE)), 2, ROWS - 1)
+		var cx0 := clampi(int(floor(view.position.x / TILE)), 3, COLS - 1)
+		var cy1 := clampi(int(ceil(view.end.y / TILE)), 2, ROWS - 1)
+		var cx1 := clampi(int(ceil(view.end.x / TILE)), 3, COLS - 1)
 		for cy in range(2, ROWS, 4):
+			if cy < cy0 or cy > cy1:
+				continue
 			for cx in range(3, COLS, 6):
-				if get_cell(cx, cy) != ".":
+				if cx < cx0 or cx > cx1 or get_cell(cx, cy) != ".":
 					continue
 				var cp := cell_to_local(cx, cy) + d * 8.0
 				var sz := 6.0
 				var chev := PackedVector2Array([
 					cp - d * sz + perp * sz, cp, cp - d * sz - perp * sz
 				])
-				draw_polyline(chev, Color(accent2.r, accent2.g, accent2.b, 0.09 + 0.04 * pulse), 1.6, true)
+				draw_polyline(chev, Color(accent2.r, accent2.g, accent2.b, 0.09 + 0.04 * pulse), 1.6, false)
 
 func _draw() -> void:
 	if palette.is_empty():
 		palette = UITheme.WORLD_DEFAULT
 	var accent := UITheme.col(palette, "accent")
 	var accent2 := UITheme.col(palette, "accent2")
-	var glow_on := bool(GameState.settings.get("glow", true))
+	var glow_on := GameState.fx_glow_enabled()
 	if gravity != null:
 		_draw_gravity_field(_snap_axis_vec(gravity.gravity_vector()), accent, accent2, glow_on)
 	# thin, short, restrained gravity-shift rings/arcs around the robot
@@ -1441,9 +1597,9 @@ func _draw() -> void:
 		if bool(fx.get("arc", false)):
 			var d: Vector2 = fx.get("dir", Vector2(0, 1))
 			var ang := d.angle()
-			draw_arc(pos, radius, ang - 0.62, ang + 0.62, 14, Color(col.r, col.g, col.b, a), 1.8, true)
+			draw_arc(pos, radius, ang - 0.62, ang + 0.62, 14, Color(col.r, col.g, col.b, a), 1.8, false)
 		else:
-			draw_arc(pos, radius, 0.0, TAU, 26, Color(col.r, col.g, col.b, a), 1.8, true)
+			draw_arc(pos, radius, 0.0, TAU, 26, Color(col.r, col.g, col.b, a), 1.8, false)
 	# magnet device (animated directly over the static RoomArt layer)
 	if has_magnet:
 		var c := magnet_pos
@@ -1451,18 +1607,19 @@ func _draw() -> void:
 		var blue := Color("#5b8bff")
 		if glow_on:
 			for i in range(2):
-				draw_arc(c, 18.0 + i * 7.0 + sin(_time * 3.0 + i) * 2.0, 0, TAU, 24, Color(0.6, 0.4, 1.0, 0.18), 1.5, true)
+				draw_arc(c, 18.0 + i * 7.0 + sin(_time * 3.0 + i) * 2.0, 0, TAU, 24, Color(0.6, 0.4, 1.0, 0.18), 1.5, false)
 		draw_circle(c, 13.0, Color(0.05, 0.06, 0.20, 0.72))
-		draw_arc(c, 13.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.5), 1.6, true)
-		draw_arc(c, 7.0, 0.15, PI - 0.15, 12, red, 3.2, true)
+		draw_arc(c, 13.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.5), 1.6, false)
+		draw_arc(c, 7.0, 0.15, PI - 0.15, 12, red, 3.2, false)
 		draw_rect(Rect2(c + Vector2(-8.5, 0), Vector2(4, 7)), red, true)
 		draw_rect(Rect2(c + Vector2(4.5, 0), Vector2(4, 7)), blue, true)
 	# bursts
-	for b in bursts:
-		var col: Color = b["color"]
-		var psize := float(b.get("size", 2.4))
-		var max_a := clampf(float(b.get("max_alpha", 1.0)), 0.0, 1.0)
-		for part in b["parts"]:
-			var life := float(part["life"])
-			if life > 0.0:
-				draw_circle(part["p"], psize * clampf(life * 3.2, 0.2, 1.0), Color(col.r, col.g, col.b, minf(max_a, clampf(life * 3.0, 0.0, 1.0))))
+	if GameState.fx_particles_enabled():
+		for b in bursts:
+			var col: Color = b["color"]
+			var psize := float(b.get("size", 2.4))
+			var max_a := clampf(float(b.get("max_alpha", 1.0)), 0.0, 1.0)
+			for part in b["parts"]:
+				var life := float(part["life"])
+				if life > 0.0:
+					draw_circle(part["p"], psize * clampf(life * 3.2, 0.2, 1.0), Color(col.r, col.g, col.b, minf(max_a, clampf(life * 3.0, 0.0, 1.0))))

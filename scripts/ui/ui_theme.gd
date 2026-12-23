@@ -58,7 +58,7 @@ static func style(bg: Color, border: Color, radius := 14, border_w := 2) -> Styl
 	s.shadow_color = Color(0.0, 0.015, 0.08, 0.45)
 	s.shadow_size = 10
 	s.shadow_offset = Vector2(0, 4)
-	s.anti_aliasing = true
+	s.anti_aliasing = false
 	return s
 
 static func glass_panel_style(accent := ACCENT_VIOLET, radius := 22) -> StyleBoxFlat:
@@ -74,7 +74,7 @@ static func glass_panel_style(accent := ACCENT_VIOLET, radius := 22) -> StyleBox
 	s.shadow_color = Color(0.0, 0.01, 0.06, 0.55)
 	s.shadow_size = 22
 	s.shadow_offset = Vector2(0, 10)
-	s.anti_aliasing = true
+	s.anti_aliasing = false
 	return s
 
 static func glass_card_style(accent := ACCENT_VIOLET, radius := 16, strong := false) -> StyleBoxFlat:
@@ -90,7 +90,7 @@ static func glass_card_style(accent := ACCENT_VIOLET, radius := 16, strong := fa
 	s.shadow_color = Color(0.0, 0.015, 0.08, 0.34)
 	s.shadow_size = 10
 	s.shadow_offset = Vector2(0, 4)
-	s.anti_aliasing = true
+	s.anti_aliasing = false
 	return s
 
 static func pill_style(accent := ACCENT_CYAN, radius := 16) -> StyleBoxFlat:
@@ -103,7 +103,7 @@ static func pill_style(accent := ACCENT_CYAN, radius := 16) -> StyleBoxFlat:
 	s.content_margin_right = 12
 	s.content_margin_top = 4
 	s.content_margin_bottom = 4
-	s.anti_aliasing = true
+	s.anti_aliasing = false
 	return s
 
 static func light_panel_style() -> StyleBoxFlat:

@@ -15,6 +15,8 @@ var _hovered := false
 var _hover := 0.0
 var _t := 0.0
 var _touch_index := -99
+var _base_sb: StyleBoxFlat = null
+var _fill_sb: StyleBoxFlat = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -33,12 +35,17 @@ func _on_exit() -> void:
 	_hovered = false
 
 func set_value_silent(v: float) -> void:
-	value = clampf(v, min_value, max_value)
+	var nv := clampf(v, min_value, max_value)
+	if absf(nv - value) > 0.000001:
+		value = nv
+		queue_redraw()
 
 func _process(delta: float) -> void:
 	_t += delta
+	var prev := _hover
 	_hover = move_toward(_hover, 1.0 if (_hovered or _dragging or has_focus()) else 0.0, delta * 9.0)
-	queue_redraw()
+	if absf(_hover - prev) > 0.0004:
+		queue_redraw()
 
 func _ratio() -> float:
 	if absf(max_value - min_value) < 0.00001:
@@ -60,6 +67,7 @@ func _set_from_x(x: float) -> void:
 	next = clampf(next, min_value, max_value)
 	if absf(next - value) > 0.000001:
 		value = next
+		queue_redraw()
 		value_changed.emit(value)
 
 func _gui_input(event: InputEvent) -> void:
@@ -116,7 +124,8 @@ func _draw() -> void:
 	var track_h := 6.0
 	var track := Rect2(pad, cy - track_h * 0.5, w - pad * 2.0, track_h)
 	# track base
-	var base := StyleBoxFlat.new()
+	var base: StyleBoxFlat = _base_sb if _base_sb != null else StyleBoxFlat.new()
+	_base_sb = base
 	base.bg_color = Color(0.055, 0.085, 0.22, 0.90)
 	base.border_color = Color(0.35, 0.50, 0.90, 0.28)
 	base.set_border_width_all(1)
@@ -127,7 +136,8 @@ func _draw() -> void:
 	# filled part
 	if ratio > 0.002:
 		var fill_r := Rect2(pad, cy - track_h * 0.5, maxf(track_h, kx - pad), track_h)
-		var fill_sb := StyleBoxFlat.new()
+		var fill_sb: StyleBoxFlat = _fill_sb if _fill_sb != null else StyleBoxFlat.new()
+		_fill_sb = fill_sb
 		fill_sb.bg_color = accent.lerp(accent2, 0.55)
 		fill_sb.set_corner_radius_all(4)
 		fill_sb.shadow_color = Color(accent2.r, accent2.g, accent2.b, 0.28 + 0.16 * _hover)
@@ -141,10 +151,10 @@ func _draw() -> void:
 	# knob
 	draw_circle(Vector2(kx, cy), kr + 2.2, Color(0.48, 0.66, 1.0, 0.55))
 	draw_circle(Vector2(kx, cy), kr, Color(0.10, 0.16, 0.38, 0.98))
-	draw_arc(Vector2(kx, cy), kr - 1.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.92), 2.0, true)
+	draw_arc(Vector2(kx, cy), kr - 1.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.92), 2.0, false)
 	var inner_r := 3.2 + 0.6 * _hover
 	draw_circle(Vector2(kx, cy), inner_r + 2.0, Color(accent2.r, accent2.g, accent2.b, 0.30))
 	draw_circle(Vector2(kx, cy), inner_r, Color(0.93, 0.98, 1.0, 0.98))
 	# tiny end ticks
-	draw_line(Vector2(pad, cy - 7.0), Vector2(pad, cy - 4.0), Color(0.60, 0.74, 1.0, 0.30), 1.0, true)
-	draw_line(Vector2(w - pad, cy - 7.0), Vector2(w - pad, cy - 4.0), Color(0.60, 0.74, 1.0, 0.30), 1.0, true)
+	draw_line(Vector2(pad, cy - 7.0), Vector2(pad, cy - 4.0), Color(0.60, 0.74, 1.0, 0.30), 1.0, false)
+	draw_line(Vector2(w - pad, cy - 7.0), Vector2(w - pad, cy - 4.0), Color(0.60, 0.74, 1.0, 0.30), 1.0, false)

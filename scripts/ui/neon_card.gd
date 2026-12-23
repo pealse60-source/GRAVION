@@ -14,6 +14,8 @@ var _hover := 0.0
 var _hovered := false
 var _held := false
 var _t := 0.0
+var _redraw_accum := 0.0
+var _tag_sb: StyleBoxFlat = null
 
 func _ready() -> void:
 	text = ""
@@ -47,14 +49,17 @@ func _on_enter() -> void:
 func _on_exit() -> void:
 	_hovered = false
 	_held = false
+	queue_redraw()
 
 func _on_down() -> void:
 	_held = true
 	if not disabled:
 		Audio.play_sfx("sfx_ui_press", 1.0)
+	queue_redraw()
 
 func _on_up() -> void:
 	_held = false
+	queue_redraw()
 
 func _on_focus() -> void:
 	queue_redraw()
@@ -62,8 +67,16 @@ func _on_focus() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var active := (_hovered or has_focus()) and not disabled
+	var prev := _hover
 	_hover = move_toward(_hover, 1.0 if active else 0.0, delta * 9.0)
-	queue_redraw()
+	if absf(_hover - prev) > 0.0004:
+		queue_redraw()
+	elif boss and not disabled:
+		# Boss cards only need a slow pulse (~8 Hz), not per-frame redraws.
+		_redraw_accum += delta
+		if _redraw_accum >= 0.125:
+			_redraw_accum = 0.0
+			queue_redraw()
 
 func _round_pts(r: Rect2, rad: float) -> PackedVector2Array:
 	var rr := maxf(0.0, minf(rad, minf(r.size.x, r.size.y) * 0.5))
@@ -133,17 +146,18 @@ func _draw() -> void:
 	border = border.lerp(Color(edge_col.r, edge_col.g, edge_col.b, 0.90), hv * 0.85)
 	var outline := _round_pts(box, rad)
 	outline.append(outline[0])
-	draw_polyline(outline, border, 1.4, true)
+	draw_polyline(outline, border, 1.4, false)
 	# left accent vertical line
 	if not locked:
 		var bar_h := h * lerpf(0.36, 0.64, hv)
-		draw_line(Vector2(box.position.x + 7.0, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 7.0, box.position.y + (h + bar_h) * 0.5), Color(edge_col.r, edge_col.g, edge_col.b, 0.42 + 0.50 * hv), 2.4, true)
+		draw_line(Vector2(box.position.x + 7.0, box.position.y + (h - bar_h) * 0.5), Vector2(box.position.x + 7.0, box.position.y + (h + bar_h) * 0.5), Color(edge_col.r, edge_col.g, edge_col.b, 0.42 + 0.50 * hv), 2.4, false)
 
 	# tag chip
 	var tag_fs := 11
 	var tag_w := maxf(30.0, float(tag.length()) * 7.2 + 16.0)
 	var tag_rect := Rect2(box.position.x + 16.0, box.position.y + 11.0, tag_w, 19.0)
-	var tag_sb := StyleBoxFlat.new()
+	var tag_sb: StyleBoxFlat = _tag_sb if _tag_sb != null else StyleBoxFlat.new()
+	_tag_sb = tag_sb
 	var tag_shift := violet_shift(tag_rect.position.x)
 	tag_sb.bg_color = Color(tag_shift.r, tag_shift.g, tag_shift.b, 0.20 if not locked else 0.10)
 	tag_sb.border_color = Color(tag_shift.r, tag_shift.g, tag_shift.b, 0.50 if not locked else 0.20)
@@ -155,13 +169,13 @@ func _draw() -> void:
 	if completed:
 		var cc := Vector2(box.end.x - 20.0, box.position.y + 20.0)
 		draw_circle(cc, 9.0, Color(0.25, 0.85, 0.85, 0.18))
-		draw_arc(cc, 8.0, 0.0, TAU, 20, Color(accent2.r, accent2.g, accent2.b, 0.75), 1.4, true)
-		draw_polyline(PackedVector2Array([cc + Vector2(-3.4, 0.2), cc + Vector2(-0.8, 2.8), cc + Vector2(3.6, -2.6)]), Color(0.85, 0.98, 1.0, 0.95), 1.8, true)
+		draw_arc(cc, 8.0, 0.0, TAU, 20, Color(accent2.r, accent2.g, accent2.b, 0.75), 1.4, false)
+		draw_polyline(PackedVector2Array([cc + Vector2(-3.4, 0.2), cc + Vector2(-0.8, 2.8), cc + Vector2(3.6, -2.6)]), Color(0.85, 0.98, 1.0, 0.95), 1.8, false)
 	elif locked:
 		var lc := Color(0.55, 0.64, 0.85, 0.38)
 		var lc_p := Vector2(box.end.x - 20.0, box.position.y + 21.0)
-		draw_arc(lc_p + Vector2(0.0, -2.0), 4.0, PI, TAU, 10, lc, 1.6, true)
-		draw_rect(Rect2(lc_p + Vector2(-5.5, -2.0), Vector2(11.0, 8.5)), lc, false, 1.6, true)
+		draw_arc(lc_p + Vector2(0.0, -2.0), 4.0, PI, TAU, 10, lc, 1.6, false)
+		draw_rect(Rect2(lc_p + Vector2(-5.5, -2.0), Vector2(11.0, 8.5)), lc, false, 1.6, false)
 
 	# title
 	var inner_l := box.position.x + 16.0 + hv * 2.0
@@ -206,7 +220,7 @@ func _draw() -> void:
 	# bottom hover line
 	if hv > 0.02 and not disabled:
 		var ly2 := box.end.y - 5.0
-		draw_line(Vector2(box.position.x + 16.0, ly2), Vector2(box.position.x + 16.0 + (box.size.x - 32.0) * hv, ly2), Color(accent2.r, accent2.g, accent2.b, 0.55 * hv), 1.5, true)
+		draw_line(Vector2(box.position.x + 16.0, ly2), Vector2(box.position.x + 16.0 + (box.size.x - 32.0) * hv, ly2), Color(accent2.r, accent2.g, accent2.b, 0.55 * hv), 1.5, false)
 
 func violet_shift(_x: float) -> Color:
 	if boss:

@@ -70,6 +70,7 @@ var _boss_max_phases := 3
 var _boss_flash := 0.0
 var _boss_phase_flash := 0.0
 var _boss_defeated := false
+var _redraw_accum := 0.0
 
 func setup(p_level: Dictionary, p_palette: Dictionary, p_gravity: GravityController, p_robot: Robot) -> void:
 	level_data = p_level
@@ -228,7 +229,12 @@ func _process(delta: float) -> void:
 	# A gravity shift (even one initiated by a boss) locks horizontal input for its transition.
 	if enabled and gravity_ctrl != null and gravity_ctrl.transitioning and (_left_active or _right_active):
 		_cancel_move_inputs()
-	queue_redraw()
+	# Redraw HUD at ~10 Hz instead of every rendered frame; event handlers still
+	# call queue_redraw() immediately for state changes.
+	_redraw_accum += delta
+	if _redraw_accum >= 0.1:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 func show_toast(text: String, duration := 2.2, kind := "info") -> void:
 	if text == "":
@@ -581,7 +587,7 @@ func _draw_chamfer(rect: Rect2, cut: float, fill: Color, border: Color, bw := 1.
 	if bw > 0.0:
 		var closed := PackedVector2Array(pts)
 		closed.append(pts[0])
-		draw_polyline(closed, border, bw, true)
+		draw_polyline(closed, border, bw, false)
 
 func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, pulse: float, damaged: bool) -> void:
 	# compact chassis/shield emblem with glowing core diamond and two eyes
@@ -591,7 +597,7 @@ func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, p
 		body_col = Color(0.20, 0.08, 0.18, 0.96)
 		border = Color(1.0, 0.38, 0.5, 0.86)
 	_draw_chamfer(Rect2(center - Vector2(r, r * 0.84), Vector2(r * 2.0, r * 1.68)), r * 0.34, body_col, border, 1.5)
-	draw_line(center + Vector2(-r * 0.58, r * 0.56), center + Vector2(r * 0.58, r * 0.56), Color(accent.r, accent.g, accent.b, 0.72), maxf(1.0, r * 0.10), true)
+	draw_line(center + Vector2(-r * 0.58, r * 0.56), center + Vector2(r * 0.58, r * 0.56), Color(accent.r, accent.g, accent.b, 0.72), maxf(1.0, r * 0.10), false)
 	# small ears
 	for side in [-1.0, 1.0]:
 		var sf: float = float(side)
@@ -615,13 +621,13 @@ func _draw_core_icon(center: Vector2, r: float, accent: Color, accent2: Color, p
 
 func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: float) -> void:
 	draw_rect(map_rect, Color(0.02, 0.03, 0.10, 0.84 * maxf(opacity, 0.7)), true)
-	draw_rect(map_rect, Color(accent2.r, accent2.g, accent2.b, 0.46), false, 1.4, true)
+	draw_rect(map_rect, Color(accent2.r, accent2.g, accent2.b, 0.46), false, 1.4, false)
 	for i in range(1, 4):
 		draw_line(Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.position.y),
-			Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.end.y), Color(1, 1, 1, 0.055), 1.0, true)
+			Vector2(map_rect.position.x + map_rect.size.x * float(i) / 4.0, map_rect.end.y), Color(1, 1, 1, 0.055), 1.0, false)
 	for i in range(1, 3):
 		draw_line(Vector2(map_rect.position.x, map_rect.position.y + map_rect.size.y * float(i) / 3.0),
-			Vector2(map_rect.end.x, map_rect.position.y + map_rect.size.y * float(i) / 3.0), Color(1, 1, 1, 0.055), 1.0, true)
+			Vector2(map_rect.end.x, map_rect.position.y + map_rect.size.y * float(i) / 3.0), Color(1, 1, 1, 0.055), 1.0, false)
 	var grid: Array = level_data.get("grid", [])
 	if not grid.is_empty():
 		var rows := grid.size()
@@ -649,7 +655,7 @@ func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: floa
 			var ep := map_rect.position + Vector2(pad + (clampf(float(ex["x"]) + 0.5, 0.0, float(cols)) / float(cols)) * (map_rect.size.x - pad * 2.0),
 				pad + (clampf(float(ex["y"]) + 0.5, 0.0, float(rows)) / float(rows)) * (map_rect.size.y - pad * 2.0))
 			draw_circle(ep, maxf(2.5, map_rect.size.y * 0.055), Color(accent2.r, accent2.g, accent2.b, 0.95))
-			draw_arc(ep, maxf(4.5, map_rect.size.y * 0.09), 0.0, TAU, 12, Color(accent2.r, accent2.g, accent2.b, 0.45), 1.2, true)
+			draw_arc(ep, maxf(4.5, map_rect.size.y * 0.09), 0.0, TAU, 12, Color(accent2.r, accent2.g, accent2.b, 0.45), 1.2, false)
 	if robot != null and robot.get_parent() is Room:
 		var room_node := robot.get_parent() as Room
 		if room_node != null and room_node.grid.size() > 0:
@@ -664,15 +670,15 @@ func _draw_minimap(map_rect: Rect2, accent: Color, accent2: Color, opacity: floa
 			var rp := map_rect.position + Vector2(4.0 + rx * (map_rect.size.x - 8.0), 4.0 + ry2 * (map_rect.size.y - 8.0))
 			var blink := 0.75 + 0.25 * sin(_t * 7.0)
 			draw_circle(rp, maxf(3.2, map_rect.size.y * 0.07), Color(1, 1, 1, 0.95 * blink))
-			draw_arc(rp, maxf(5.6, map_rect.size.y * 0.12), 0.0, TAU, 14, Color(1, 1, 1, 0.36), 1.2, true)
+			draw_arc(rp, maxf(5.6, map_rect.size.y * 0.12), 0.0, TAU, 14, Color(1, 1, 1, 0.36), 1.2, false)
 
 func _draw_map_chevron(c: Vector2, r: float, open: bool, accent2: Color) -> void:
 	draw_circle(c, r, Color(0.05, 0.08, 0.22, 0.86))
-	draw_arc(c, r, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.62), 1.3, true)
+	draw_arc(c, r, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.62), 1.3, false)
 	var d := 0.36 if open else -0.36
 	draw_polyline(PackedVector2Array([
 		c + Vector2(-r * 0.40, -r * d), c + Vector2(0, r * d), c + Vector2(r * 0.40, -r * d)
-	]), Color(accent2.r, accent2.g, accent2.b, 0.92), 1.8, true)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.92), 1.8, false)
 
 # ---------------------------------------------------------------------------
 # Main HUD draw
@@ -737,12 +743,12 @@ func _draw() -> void:
 		panel_border = panel_border.lerp(Color(1.0, 0.38, 0.5, 0.95), 0.8 * dmg_k)
 	draw_style_box(UITheme.style(panel_bg, panel_border, int(18.0 * s), 2), panel_rect)
 	# glass sheen + neon accent line + corner bracket
-	draw_line(panel_rect.position + Vector2(16.0 * s, 2.0 * s), panel_rect.position + Vector2(panel_w - 16.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, true)
-	draw_line(panel_rect.position + Vector2(2.0 * s, 12.0 * s), panel_rect.position + Vector2(2.0 * s, panel_h - 12.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.46), 2.4, true)
+	draw_line(panel_rect.position + Vector2(16.0 * s, 2.0 * s), panel_rect.position + Vector2(panel_w - 16.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, false)
+	draw_line(panel_rect.position + Vector2(2.0 * s, 12.0 * s), panel_rect.position + Vector2(2.0 * s, panel_h - 12.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.46), 2.4, false)
 	draw_polyline(PackedVector2Array([
 		panel_rect.position + Vector2(panel_w - 24.0 * s, 2.0 * s), panel_rect.position + Vector2(panel_w - 2.0 * s, 2.0 * s),
 		panel_rect.position + Vector2(panel_w - 2.0 * s, 20.0 * s)
-	]), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.8, true)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.55), 1.8, false)
 
 	# --- header: level number chip, name, world label ---
 	var lvl_type := str(level_data.get("type", "normal"))
@@ -828,10 +834,10 @@ func _draw() -> void:
 				seg_border = seg_border.lerp(Color(1.0, 0.82, 0.86, 1.0), 0.7 * dmg_k)
 		_draw_chamfer(sr, 4.5 * s, seg_fill, seg_border, 1.5)
 		if filled:
-			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + 3.0 * s), Vector2(sr.end.x - 5.0 * s, sr.position.y + 3.0 * s), Color(1, 1, 1, 0.34), 1.4, true)
-			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 5.5 * s), Vector2(sr.position.x + 4.0 * s, sr.end.y - 4.0 * s), Color(1, 1, 1, 0.22), 1.5, true)
+			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + 3.0 * s), Vector2(sr.end.x - 5.0 * s, sr.position.y + 3.0 * s), Color(1, 1, 1, 0.34), 1.4, false)
+			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 5.5 * s), Vector2(sr.position.x + 4.0 * s, sr.end.y - 4.0 * s), Color(1, 1, 1, 0.22), 1.5, false)
 		else:
-			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + sr.size.y * 0.5), Vector2(sr.end.x - 5.0 * s, sr.position.y + sr.size.y * 0.5), Color(0.45, 0.55, 0.78, 0.24), 1.2, true)
+			draw_line(Vector2(sr.position.x + 5.0 * s, sr.position.y + sr.size.y * 0.5), Vector2(sr.end.x - 5.0 * s, sr.position.y + sr.size.y * 0.5), Color(0.45, 0.55, 0.78, 0.24), 1.2, false)
 	# hp number tiny label at the right end of row
 	var hp_txt := "%d/%d" % [hp_val, max_hp]
 	draw_string(font, Vector2(header_right - 34.0 * s, panel_rect.position.y + 60.0 * s), hp_txt, HORIZONTAL_ALIGNMENT_RIGHT, 34.0 * s, int(clampf(10.0 * s, 8.0, 14.0)), Color(0.88, 0.94, 1.0, 0.84) if hp_val > 1 else Color(1.0, 0.55, 0.66, 0.95))
@@ -854,9 +860,9 @@ func _draw() -> void:
 		var t_rect := Rect2(panel_rect.end.x - tw - 12.0 * s, bottom_y - 17.0 * s, tw, 23.0 * s)
 		draw_style_box(UITheme.style(Color(0.07, 0.10, 0.25, 0.72), Color(accent2.r, accent2.g, accent2.b, 0.36), int(9.0 * s), 1), t_rect)
 		var clk_c := Vector2(t_rect.position.x + 12.0 * s, t_rect.position.y + t_rect.size.y * 0.5)
-		draw_arc(clk_c, 5.2 * s, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.86), 1.4, true)
-		draw_line(clk_c, clk_c + Vector2(0, -3.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, true)
-		draw_line(clk_c, clk_c + Vector2(2.4 * s, 1.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, true)
+		draw_arc(clk_c, 5.2 * s, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.86), 1.4, false)
+		draw_line(clk_c, clk_c + Vector2(0, -3.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, false)
+		draw_line(clk_c, clk_c + Vector2(2.4 * s, 1.2 * s), Color(accent2.r, accent2.g, accent2.b, 0.9), 1.2, false)
 		draw_string(font, Vector2(t_rect.position.x, t_rect.position.y + 16.0 * s), t_txt, HORIZONTAL_ALIGNMENT_CENTER, tw, t_fs, Color(0.90, 0.95, 1.0, 0.94))
 
 	# ================= top-center: gravity compass =================
@@ -871,7 +877,7 @@ func _draw() -> void:
 	# swipe charge progress underline
 	var prog_w := (pill_w - 16.0 * s) * clampf(charge if not transitioning else 0.0, 0.0, 1.0)
 	if prog_w > 1.0:
-		draw_line(Vector2(pill_rect.position.x + 8.0 * s, pill_rect.end.y - 3.0 * s), Vector2(pill_rect.position.x + 8.0 * s + prog_w, pill_rect.end.y - 3.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.72), 2.0, true)
+		draw_line(Vector2(pill_rect.position.x + 8.0 * s, pill_rect.end.y - 3.0 * s), Vector2(pill_rect.position.x + 8.0 * s + prog_w, pill_rect.end.y - 3.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.72), 2.0, false)
 
 	# trial text pill
 	if trial_text != "":
@@ -900,7 +906,7 @@ func _draw() -> void:
 		var hp_h := 84.0 * s
 		var hr := Rect2(vp.x * 0.5 - hp_w * 0.5, hint_top, hp_w, hp_h)
 		draw_style_box(UITheme.style(Color(0.035, 0.05, 0.15, 0.90 * glass_a), Color(accent.r, accent.g, accent.b, 0.64), int(14.0 * s), 2), hr)
-		draw_line(hr.position + Vector2(14.0 * s, 2.0 * s), hr.position + Vector2(hp_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, true)
+		draw_line(hr.position + Vector2(14.0 * s, 2.0 * s), hr.position + Vector2(hp_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.16), 1.5, false)
 		draw_string(font, hr.position + Vector2(18.0 * s, 24.0 * s), GameState.txt("ПОДСКАЗКА", "HINT"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(11.5 * s, 9.0, 17.0)), Color(accent2.r, accent2.g, accent2.b, 0.95))
 		draw_multiline_string(font, hr.position + Vector2(18.0 * s, 45.0 * s), hint, HORIZONTAL_ALIGNMENT_LEFT, hp_w - 36.0 * s, int(clampf(13.5 * s, 10.0, 20.0)), 2, text_col)
 
@@ -920,8 +926,8 @@ func _draw() -> void:
 			if d.length() > 4.0:
 				var dirn := d.normalized()
 				var show_len := minf(d.length(), 120.0 * s)
-				draw_line(_swipe_start, _swipe_start + dirn * show_len, Color(accent2.r, accent2.g, accent2.b, 0.75), 5.0, true)
-				draw_line(_swipe_start, _swipe_start + dirn * show_len, Color(1, 1, 1, 0.4), 1.6, true)
+				draw_line(_swipe_start, _swipe_start + dirn * show_len, Color(accent2.r, accent2.g, accent2.b, 0.75), 5.0, false)
+				draw_line(_swipe_start, _swipe_start + dirn * show_len, Color(1, 1, 1, 0.4), 1.6, false)
 				draw_circle(_swipe_start, 8.0, Color(accent2.r, accent2.g, accent2.b, 0.65))
 				draw_circle(_swipe_start + dirn * show_len, 5.0, Color(1, 1, 1, 0.75))
 		# compact directional compass confirmation (no expanding HUD-wide rings)
@@ -936,10 +942,10 @@ func _draw() -> void:
 			var pbase := ptip - pdir * 7.0 * s
 			draw_polyline(PackedVector2Array([
 				pbase + pside * 4.4 * s, ptip, pbase - pside * 4.4 * s
-			]), Color(accent2.r, accent2.g, accent2.b, 0.42 * pk), 1.8, true)
+			]), Color(accent2.r, accent2.g, accent2.b, 0.42 * pk), 1.8, false)
 		if _swipe_flash > 0.0:
 			var fk := 1.0 - _swipe_flash / 0.22
-			draw_arc(gc, gr + 10.5 * s + fk * 3.0 * s, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, (1.0 - fk) * 0.38), 1.8, true)
+			draw_arc(gc, gr + 10.5 * s + fk * 3.0 * s, 0.0, TAU, 36, Color(accent2.r, accent2.g, accent2.b, (1.0 - fk) * 0.38), 1.8, false)
 
 	# ================= toast notifications =================
 	if toast_text != "":
@@ -961,7 +967,7 @@ func _draw() -> void:
 			kind_acc = UITheme.DANGER
 		var toast_bg := Color(0.035, 0.050, 0.145, 0.92 * glass_a)
 		draw_style_box(UITheme.style(toast_bg, Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.62), int(14.0 * s), 2), toast_rect)
-		draw_line(toast_rect.position + Vector2(14.0 * s, 2.0 * s), toast_rect.position + Vector2(toast_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.14), 1.4, true)
+		draw_line(toast_rect.position + Vector2(14.0 * s, 2.0 * s), toast_rect.position + Vector2(toast_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.14), 1.4, false)
 		var ticon := Vector2(toast_rect.position.x + 25.0 * s, toast_rect.position.y + toast_h * 0.5)
 		if _toast_kind == "collectible":
 			_draw_diamond(ticon, 8.5 * s, kind_acc)
@@ -969,23 +975,23 @@ func _draw() -> void:
 			# star burst
 			for k in range(4):
 				var ang := TAU * float(k) / 4.0 + PI * 0.25
-				draw_line(ticon, ticon + Vector2(cos(ang), sin(ang)) * 8.5 * s, kind_acc, 1.8, true)
+				draw_line(ticon, ticon + Vector2(cos(ang), sin(ang)) * 8.5 * s, kind_acc, 1.8, false)
 			draw_circle(ticon, 3.4 * s, Color(1, 1, 1, 0.86))
 		elif _toast_kind == "boss" or _toast_kind == "alert":
 			draw_colored_polygon(PackedVector2Array([
 				ticon + Vector2(0, -8.5 * s), ticon + Vector2(8.5 * s, 7.0 * s), ticon + Vector2(-8.5 * s, 7.0 * s)
 			]), Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.88))
-			draw_line(ticon + Vector2(0, -3.0 * s), ticon + Vector2(0, 2.2 * s), Color(0.04, 0.05, 0.12, 0.9), 1.8, true)
+			draw_line(ticon + Vector2(0, -3.0 * s), ticon + Vector2(0, 2.2 * s), Color(0.04, 0.05, 0.12, 0.9), 1.8, false)
 			draw_circle(ticon + Vector2(0, 4.6 * s), 1.2 * s, Color(0.04, 0.05, 0.12, 0.9))
 		else:
-			draw_arc(ticon, 7.0 * s, 0.0, TAU, 18, kind_acc, 2.2, true)
+			draw_arc(ticon, 7.0 * s, 0.0, TAU, 18, kind_acc, 2.2, false)
 			draw_circle(ticon, 2.5 * s, kind_acc)
 		var t_fs := int(clampf(15.0 * s, 11.0, 22.0))
 		var t_txt := _clip_to_width(toast_text, toast_w - 64.0 * s, float(t_fs))
 		draw_string(font, Vector2(toast_rect.position.x + 44.0 * s, toast_rect.position.y + 30.0 * s), t_txt, HORIZONTAL_ALIGNMENT_LEFT, toast_w - 58.0 * s, t_fs, Color(0.95, 0.97, 1.0, 0.97))
 		var bar_w := (toast_w - 24.0 * s) * clampf(toast_time / total, 0.0, 1.0)
 		if bar_w > 1.0:
-			draw_line(Vector2(toast_rect.position.x + 12.0 * s, toast_rect.end.y - 4.0 * s), Vector2(toast_rect.position.x + 12.0 * s + bar_w, toast_rect.end.y - 4.0 * s), Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.78), 2.2, true)
+			draw_line(Vector2(toast_rect.position.x + 12.0 * s, toast_rect.end.y - 4.0 * s), Vector2(toast_rect.position.x + 12.0 * s + bar_w, toast_rect.end.y - 4.0 * s), Color(kind_acc.r, kind_acc.g, kind_acc.b, 0.78), 2.2, false)
 
 func _draw_boss_bar(vp: Vector2, s: float, top_y: float, accent: Color, accent2: Color, glass_a: float, is_ru: bool, font: Font) -> float:
 	var bar_w := clampf(520.0 * s, 260.0, vp.x * 0.62)
@@ -1004,7 +1010,7 @@ func _draw_boss_bar(vp: Vector2, s: float, top_y: float, accent: Color, accent2:
 	var shake_off := Vector2(sin(_t * 80.0) * 3.0 * s * maxf(flash_k, phase_k), 0.0)
 	rect.position += shake_off
 	draw_style_box(UITheme.style(bg, border, int(14.0 * s), 2), rect)
-	draw_line(rect.position + Vector2(14.0 * s, 2.0 * s), rect.position + Vector2(bar_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.15), 1.4, true)
+	draw_line(rect.position + Vector2(14.0 * s, 2.0 * s), rect.position + Vector2(bar_w - 14.0 * s, 2.0 * s), Color(1, 1, 1, 0.15), 1.4, false)
 	# boss name + phase label
 	var boss_name := _boss_name_ru if is_ru else _boss_name_en
 	if boss_name == "":
@@ -1039,7 +1045,7 @@ func _draw_boss_bar(vp: Vector2, s: float, top_y: float, accent: Color, accent2:
 				fill = fill.lerp(Color(1.0, 0.80, 0.55, 0.95), 0.35 * phase_k)
 		_draw_chamfer(sr, 3.5 * s, fill, brd, 1.3)
 		if alive:
-			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 2.6 * s), Vector2(sr.end.x - 4.0 * s, sr.position.y + 2.6 * s), Color(1, 1, 1, 0.30), 1.1, true)
+			draw_line(Vector2(sr.position.x + 4.0 * s, sr.position.y + 2.6 * s), Vector2(sr.end.x - 4.0 * s, sr.position.y + 2.6 * s), Color(1, 1, 1, 0.30), 1.1, false)
 	# tiny core counter pill on the right edge of the bar (optional detail)
 	draw_circle(rect.position + Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(accent.r, accent.g, accent.b, 0.78))
 	draw_circle(rect.end - Vector2(8.0 * s, rect.size.y * 0.5), 3.0 * s, Color(accent2.r, accent2.g, accent2.b, 0.62))
@@ -1059,7 +1065,7 @@ func _draw_heart(center: Vector2, r: float, filled: bool, tint: Color) -> void:
 
 func _draw_diamond(center: Vector2, r: float, tint: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([center + Vector2(0, -r), center + Vector2(r * 0.75, 0), center + Vector2(0, r), center + Vector2(-r * 0.75, 0)]), tint)
-	draw_line(center + Vector2(0, -r), center + Vector2(0, r), Color(1, 1, 1, 0.6), 1.0, true)
+	draw_line(center + Vector2(0, -r), center + Vector2(0, r), Color(1, 1, 1, 0.6), 1.0, false)
 
 func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color, accent2: Color, charge: float, transitioning: bool, opacity: float, s: float) -> void:
 	# soft outer halo + glass capsule shadow
@@ -1068,30 +1074,30 @@ func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color,
 	draw_circle(center, r + 2.0 * s, Color(0.035, 0.050, 0.140, 0.90 * maxf(opacity, 0.8)))
 	draw_circle(center, r, Color(0.055, 0.075, 0.21, 0.92))
 	draw_circle(center + Vector2(0, -r * 0.18), r * 0.82, Color(0.11, 0.15, 0.34, 0.30))
-	draw_arc(center, r, 0.0, TAU, 44, Color(accent.r, accent.g, accent.b, 0.66), 2.4, true)
-	draw_arc(center, r - 4.0 * s, -PI * 0.85, -PI * 0.18, 18, Color(1, 1, 1, 0.16), 1.8, true)
+	draw_arc(center, r, 0.0, TAU, 44, Color(accent.r, accent.g, accent.b, 0.66), 2.4, false)
+	draw_arc(center, r - 4.0 * s, -PI * 0.85, -PI * 0.18, 18, Color(1, 1, 1, 0.16), 1.8, false)
 	# cardinal ticks
 	for k in range(4):
 		var ta := TAU * float(k) / 4.0
 		var tv := Vector2(cos(ta + PI * 0.5), sin(ta + PI * 0.5))
-		draw_line(center + tv * (r - 1.5 * s), center + tv * (r + 4.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.48), 2.0, true)
+		draw_line(center + tv * (r - 1.5 * s), center + tv * (r + 4.0 * s), Color(accent2.r, accent2.g, accent2.b, 0.48), 2.0, false)
 	# cooldown / charge ring (thicker, clearly visible)
 	var ring_r := r + 6.0 * s
-	draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(0.22, 0.27, 0.48, 0.62), 5.5 * s, true)
+	draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(0.22, 0.27, 0.48, 0.62), 5.5 * s, false)
 	var clamped_charge := clampf(charge, 0.0, 1.0)
 	if clamped_charge > 0.001:
 		var ring_col := Color(accent2.r, accent2.g, accent2.b, 0.96) if clamped_charge >= 0.999 else Color(accent.r, accent.g, accent.b, 0.94)
-		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU * clamped_charge, maxi(6, int(52 * clamped_charge)), ring_col, 5.5 * s, true)
+		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU * clamped_charge, maxi(6, int(52 * clamped_charge)), ring_col, 5.5 * s, false)
 		# bright leading cap dot on charge ring
 		var cap_ang := -PI * 0.5 + TAU * clamped_charge
 		draw_circle(center + Vector2(cos(cap_ang), sin(cap_ang)) * ring_r, 3.4 * s, Color(1, 1, 1, 0.88))
 	if clamped_charge >= 0.999 and not transitioning:
 		# ready pulse halo around ring
 		var rp := 0.5 + 0.5 * sin(_t * 3.4)
-		draw_arc(center, ring_r + 3.0 * s, 0.0, TAU, 44, Color(accent2.r, accent2.g, accent2.b, 0.12 + 0.10 * rp), 1.6, true)
+		draw_arc(center, ring_r + 3.0 * s, 0.0, TAU, 44, Color(accent2.r, accent2.g, accent2.b, 0.12 + 0.10 * rp), 1.6, false)
 	if transitioning:
 		var pulse := 0.5 + 0.5 * sin(_t * 28.0)
-		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(1, 1, 1, 0.25 + 0.35 * pulse), 2.2, true)
+		draw_arc(center, ring_r, -PI * 0.5, -PI * 0.5 + TAU, 52, Color(1, 1, 1, 0.25 + 0.35 * pulse), 2.2, false)
 	# four direction arrows, active one enlarged/glowing
 	var dirs := [Vector2(0, 1), Vector2(0, -1), Vector2(-1, 0), Vector2(1, 0)]
 	for i in range(4):
@@ -1104,7 +1110,7 @@ func _draw_gravity_indicator(center: Vector2, r: float, dir: int, accent: Color,
 		var sw := r * (0.30 if active else 0.23)
 		if active:
 			draw_circle(center + d * (r * 0.58), r * 0.34, Color(accent2.r, accent2.g, accent2.b, 0.17))
-			draw_line(center + d * (r * 0.28), center + d * (r * 0.72), Color(accent2.r, accent2.g, accent2.b, 0.34), r * 0.22, true)
+			draw_line(center + d * (r * 0.28), center + d * (r * 0.72), Color(accent2.r, accent2.g, accent2.b, 0.34), r * 0.22, false)
 		draw_colored_polygon(PackedVector2Array([tip, base + side * sw, base - side * sw]), c)
 		# tiny direction dot at ring
 		draw_circle(center + d * (r + 0.5 * s), 2.0 * s, Color(c.r, c.g, c.b, 0.92 if active else 0.5))
@@ -1131,15 +1137,15 @@ func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color
 	sb.shadow_size = 8
 	draw_style_box(sb, rect)
 	# glass bevel + inner ring + corner brackets
-	draw_line(rect.position + Vector2(rect.size.x * 0.16, 3.0), rect.position + Vector2(rect.size.x * 0.84, 3.0), Color(1, 1, 1, 0.20), 2.0, true)
-	draw_line(rect.position + Vector2(3.0, rect.size.y * 0.2), rect.position + Vector2(3.0, rect.size.y * 0.8), Color(accent2.r, accent2.g, accent2.b, 0.32 if not active else 0.66), 2.0, true)
+	draw_line(rect.position + Vector2(rect.size.x * 0.16, 3.0), rect.position + Vector2(rect.size.x * 0.84, 3.0), Color(1, 1, 1, 0.20), 2.0, false)
+	draw_line(rect.position + Vector2(3.0, rect.size.y * 0.2), rect.position + Vector2(3.0, rect.size.y * 0.8), Color(accent2.r, accent2.g, accent2.b, 0.32 if not active else 0.66), 2.0, false)
 	var inner := rect.grow(-rect.size.x * 0.105)
-	draw_arc(c, inner.size.x * 0.5, 0.0, TAU, 40, Color(1, 1, 1, 0.06 if not active else 0.12), 1.2, true)
+	draw_arc(c, inner.size.x * 0.5, 0.0, TAU, 40, Color(1, 1, 1, 0.06 if not active else 0.12), 1.2, false)
 	draw_polyline(PackedVector2Array([
 		rect.position + Vector2(rect.size.x - 3.0, rect.size.y * 0.20),
 		rect.position + Vector2(rect.size.x - 3.0, rect.size.y * 0.80),
 		rect.position + Vector2(rect.size.x * 0.80, rect.size.y - 3.0)
-	]), Color(accent2.r, accent2.g, accent2.b, 0.50 if not active else 0.88), 1.8, true)
+	]), Color(accent2.r, accent2.g, accent2.b, 0.50 if not active else 0.88), 1.8, false)
 	# big chevron arrow with glow/shadow
 	var w := rect.size.x * 0.24
 	var h := rect.size.y * 0.20
@@ -1151,18 +1157,18 @@ func _draw_arrow_pad(rect: Rect2, points_left: bool, active: bool, accent: Color
 		pts = PackedVector2Array([c + Vector2(-w * 0.42, -h), c + Vector2(w * 0.58, 0), c + Vector2(-w * 0.42, h)])
 	var stroke_w := maxf(4.0, rect.size.x * 0.072)
 	if active:
-		draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, 0.45), stroke_w + 9.0, true)
-	draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.38), stroke_w + 3.4, true)
-	draw_polyline(pts, arrow_col, stroke_w, true)
+		draw_polyline(pts, Color(accent2.r, accent2.g, accent2.b, 0.45), stroke_w + 9.0, false)
+	draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.38), stroke_w + 3.4, false)
+	draw_polyline(pts, arrow_col, stroke_w, false)
 	# tiny directional kick bars inside pad
 	var bar_col := Color(accent2.r, accent2.g, accent2.b, 0.76 if active else 0.30)
 	var bar_x := rect.position.x + (rect.size.x * 0.19 if points_left else rect.size.x * 0.81)
 	for i in range(3):
 		var by := c.y - rect.size.y * 0.13 + float(i) * rect.size.y * 0.13
 		if points_left:
-			draw_line(Vector2(bar_x + 5.0, by), Vector2(bar_x, by), bar_col, 2.4, true)
+			draw_line(Vector2(bar_x + 5.0, by), Vector2(bar_x, by), bar_col, 2.4, false)
 		else:
-			draw_line(Vector2(bar_x - 5.0, by), Vector2(bar_x, by), bar_col, 2.4, true)
+			draw_line(Vector2(bar_x - 5.0, by), Vector2(bar_x, by), bar_col, 2.4, false)
 	# tiny hold label near the bottom edge
 	var lbl := GameState.txt("ЛЕВО", "LEFT") if points_left else GameState.txt("ВПРАВО", "RIGHT")
 	draw_string(ThemeDB.fallback_font, Vector2(rect.position.x, rect.end.y - 9.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, maxi(8, int(rect.size.x * 0.075)), Color(0.78, 0.86, 1.0, 0.46 if not active else 0.82))
@@ -1174,10 +1180,10 @@ func _draw_swipe_hint(center: Vector2, r: float, tint: Color, charge: float, s: 
 	var glass_r := r * 1.55
 	draw_circle(center, glass_r + 4.0 * s, Color(0.02, 0.03, 0.10, 0.34))
 	draw_circle(center, glass_r, Color(0.045, 0.065, 0.175, 0.62))
-	draw_arc(center, glass_r, 0.0, TAU, 32, Color(tint.r, tint.g, tint.b, alpha * 0.70), 1.6, true)
+	draw_arc(center, glass_r, 0.0, TAU, 32, Color(tint.r, tint.g, tint.b, alpha * 0.70), 1.6, false)
 	# charge arc around hint
 	if charge > 0.001 and charge < 0.999:
-		draw_arc(center, glass_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(charge, 0.0, 1.0), 28, Color(tint.r, tint.g, tint.b, 0.75), 2.4, true)
+		draw_arc(center, glass_r, -PI * 0.5, -PI * 0.5 + TAU * clampf(charge, 0.0, 1.0), 28, Color(tint.r, tint.g, tint.b, 0.75), 2.4, false)
 	for dv in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 		var d: Vector2 = dv
 		var tip: Vector2 = center + d * r

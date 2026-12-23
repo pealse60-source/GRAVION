@@ -60,7 +60,8 @@ class Crate:
 			if best_d > 8.0:
 				var dir := (best - global_position).normalized()
 				apply_central_force(dir * 420.0)
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body_entered(body: Node) -> void:
 		if broken:
@@ -90,7 +91,7 @@ class Crate:
 			palette = UITheme.WORLD_DEFAULT
 		var col := UITheme.col(palette, "accent")
 		var edge_col := UITheme.col(palette, "wall_edge")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var bg := Color(0.44, 0.29, 0.17)
 		var border := Color("#d79a5d")
 		var hi := Color(0.85, 0.62, 0.38)
@@ -129,17 +130,17 @@ class Crate:
 		draw_rect(Rect2(-11, -11, 2, 22), Color(1, 1, 1, 0.07), true)
 		draw_rect(Rect2(-11, 9, 22, 2), Color(0, 0, 0, 0.30), true)
 		draw_rect(Rect2(9, -11, 2, 22), Color(0, 0, 0, 0.24), true)
-		draw_rect(r, border, false, 2.0, true)
-		draw_rect(Rect2(-11, -11, 22, 22), Color(border.r, border.g, border.b, 0.35), false, 1.0, true)
+		draw_rect(r, border, false, 2.0, false)
+		draw_rect(Rect2(-11, -11, 22, 22), Color(border.r, border.g, border.b, 0.35), false, 1.0, false)
 		for corner_v in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.5, hi)
 		if kind == "magnetic":
-			draw_arc(Vector2(0, -1), 6.4, 0.15, PI - 0.15, 14, Color("#ff5c6c"), 2.8, true)
+			draw_arc(Vector2(0, -1), 6.4, 0.15, PI - 0.15, 14, Color("#ff5c6c"), 2.8, false)
 			draw_rect(Rect2(-8, 0, 4, 6), Color("#ff5c6c"), true)
 			draw_rect(Rect2(4, 0, 4, 6), Color("#5b8bff"), true)
-			draw_line(Vector2(-6, 0), Vector2(-6, 4), Color("#ff9aa4"), 1.0, true)
-			draw_line(Vector2(6, 0), Vector2(6, 4), Color("#9db6ff"), 1.0, true)
+			draw_line(Vector2(-6, 0), Vector2(-6, 4), Color("#ff9aa4"), 1.0, false)
+			draw_line(Vector2(6, 0), Vector2(6, 4), Color("#9db6ff"), 1.0, false)
 		elif kind == "energy":
 			var ep := 0.7 + 0.3 * sin(_t * 5.0)
 			if glow_on:
@@ -147,15 +148,15 @@ class Crate:
 			var dc := PackedVector2Array([Vector2(0, -7), Vector2(6, 0), Vector2(0, 7), Vector2(-6, 0)])
 			draw_colored_polygon(dc, Color(border.r, border.g, border.b, 0.9))
 			draw_colored_polygon(PackedVector2Array([Vector2(0, -3.4), Vector2(2.8, 0), Vector2(0, 3.4), Vector2(-2.8, 0)]), Color(1, 1, 1, 0.85))
-			draw_polyline(PackedVector2Array([dc[0], dc[1], dc[2], dc[3], dc[0]]), hi, 1.2, true)
+			draw_polyline(PackedVector2Array([dc[0], dc[1], dc[2], dc[3], dc[0]]), hi, 1.2, false)
 		elif kind == "breakable":
 			draw_rect(Rect2(-9, -9, 18, 18), Color(0, 0, 0, 0.16), true)
-			draw_polyline(PackedVector2Array([Vector2(-8, -10), Vector2(-2, -2), Vector2(-9, 4), Vector2(-1, 10)]), Color(1, 0.8, 0.4, 0.95), 1.8, true)
-			draw_polyline(PackedVector2Array([Vector2(6, -10), Vector2(2, -1), Vector2(8, 5)]), Color(1, 0.8, 0.4, 0.9), 1.6, true)
-			draw_line(Vector2(-2, -2), Vector2(4, -3), Color(1, 0.72, 0.35, 0.7), 1.2, true)
+			draw_polyline(PackedVector2Array([Vector2(-8, -10), Vector2(-2, -2), Vector2(-9, 4), Vector2(-1, 10)]), Color(1, 0.8, 0.4, 0.95), 1.8, false)
+			draw_polyline(PackedVector2Array([Vector2(6, -10), Vector2(2, -1), Vector2(8, 5)]), Color(1, 0.8, 0.4, 0.9), 1.6, false)
+			draw_line(Vector2(-2, -2), Vector2(4, -3), Color(1, 0.72, 0.35, 0.7), 1.2, false)
 			draw_rect(Rect2(-3, 6, 6, 3), Color("#ffcf7a"), true)
 		elif kind == "heavy":
-			draw_rect(Rect2(-8, -8, 16, 16), Color(0.38, 0.42, 0.50), false, 1.6, true)
+			draw_rect(Rect2(-8, -8, 16, 16), Color(0.38, 0.42, 0.50), false, 1.6, false)
 			draw_rect(Rect2(-6, -6, 12, 12), Color(0, 0, 0, 0.22), true)
 			draw_circle(Vector2.ZERO, 4.0, border.darkened(0.25))
 			draw_circle(Vector2.ZERO, 2.4, hi)
@@ -164,8 +165,8 @@ class Crate:
 				draw_circle(cx, 1.1, Color(0.9, 0.93, 1.0, 0.6))
 		else:
 			draw_rect(Rect2(-9, -9, 18, 18), Color(0, 0, 0, 0.16), true)
-			draw_line(Vector2(-8, -8), Vector2(8, 8), Color(border.r, border.g, border.b, 0.7), 1.8, true)
-			draw_line(Vector2(8, -8), Vector2(-8, 8), Color(border.r, border.g, border.b, 0.45), 1.4, true)
+			draw_line(Vector2(-8, -8), Vector2(8, 8), Color(border.r, border.g, border.b, 0.7), 1.8, false)
+			draw_line(Vector2(8, -8), Vector2(-8, 8), Color(border.r, border.g, border.b, 0.45), 1.4, false)
 			draw_circle(Vector2.ZERO, 3.0, hi)
 			draw_circle(Vector2.ZERO, 1.4, inner)
 		if glow_on:
@@ -197,7 +198,8 @@ class PressureButton:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(_body: Node) -> void:
 		if pressed:
@@ -220,13 +222,13 @@ class PressureButton:
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.5 + 0.5 * sin(_t * 4.5)
 		draw_rect(Rect2(-14, -14, 28, 28), Color(0, 0, 0, 0.28), true)
 		draw_rect(Rect2(-14, -14, 28, 28), Color(0.12, 0.14, 0.30), true)
 		draw_rect(Rect2(-14, -14, 28, 2), Color(1, 1, 1, 0.10), true)
 		draw_rect(Rect2(-14, -14, 2, 28), Color(1, 1, 1, 0.08), true)
-		draw_rect(Rect2(-14, -14, 28, 28), Color(accent.r, accent.g, accent.b, 0.9), false, 2.0, true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(accent.r, accent.g, accent.b, 0.9), false, 2.0, false)
 		for corner_v in [Vector2(-11, -11), Vector2(11, -11), Vector2(-11, 11), Vector2(11, 11)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.3, Color(0.80, 0.85, 1.0, 0.65))
@@ -234,16 +236,16 @@ class PressureButton:
 		draw_circle(Vector2.ZERO, 10.5, Color(0.05, 0.06, 0.16))
 		if glow_on:
 			draw_circle(Vector2.ZERO, 14.0, Color(state_col.r, state_col.g, state_col.b, 0.10 + 0.06 * pulse))
-		draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 28, Color(state_col.r, state_col.g, state_col.b, 0.85), 2.0, true)
+		draw_arc(Vector2.ZERO, 10.5, 0.0, TAU, 28, Color(state_col.r, state_col.g, state_col.b, 0.85), 2.0, false)
 		var pad_r := 6.6 if pressed else 8.2
 		draw_circle(Vector2.ZERO, pad_r + 1.2, Color(0, 0, 0, 0.35))
 		draw_circle(Vector2.ZERO, pad_r, state_col)
 		draw_circle(Vector2(-pad_r * 0.32, -pad_r * 0.32), pad_r * 0.42, Color(1, 1, 1, 0.45))
-		draw_arc(Vector2.ZERO, pad_r, 0.0, TAU, 22, Color(1, 1, 1, 0.35), 1.0, true)
+		draw_arc(Vector2.ZERO, pad_r, 0.0, TAU, 22, Color(1, 1, 1, 0.35), 1.0, false)
 		if pressed:
-			draw_arc(Vector2.ZERO, 12.5, 0.0, TAU, 26, Color(0.3, 0.9, 0.65, 0.35 + 0.3 * pulse), 1.4, true)
+			draw_arc(Vector2.ZERO, 12.5, 0.0, TAU, 26, Color(0.3, 0.9, 0.65, 0.35 + 0.3 * pulse), 1.4, false)
 		else:
-			draw_arc(Vector2.ZERO, 12.5 + pulse * 1.5, 0.0, TAU, 26, Color(accent2.r, accent2.g, accent2.b, 0.25 + 0.25 * (1.0 - pulse)), 1.2, true)
+			draw_arc(Vector2.ZERO, 12.5 + pulse * 1.5, 0.0, TAU, 26, Color(accent2.r, accent2.g, accent2.b, 0.25 + 0.25 * (1.0 - pulse)), 1.2, false)
 		if channel_requirement > 1:
 			_draw_lock_pips(accent2.r, accent2.g, accent2.b)
 
@@ -283,7 +285,8 @@ class Lever:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(_body: Node) -> void:
 		if pulled:
@@ -306,25 +309,25 @@ class Lever:
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var state_col := Color("#4be3a2") if pulled else Color("#ffb347")
 		var pulse := 0.5 + 0.5 * sin(_t * 3.8)
 		draw_rect(Rect2(-13, -13, 26, 26), Color(0, 0, 0, 0.28), true)
 		draw_rect(Rect2(-13, -13, 26, 26), Color(0.11, 0.13, 0.28), true)
 		draw_rect(Rect2(-13, -13, 26, 2), Color(1, 1, 1, 0.10), true)
-		draw_rect(Rect2(-13, -13, 26, 26), Color(accent.r, accent.g, accent.b, 0.85), false, 1.8, true)
+		draw_rect(Rect2(-13, -13, 26, 26), Color(accent.r, accent.g, accent.b, 0.85), false, 1.8, false)
 		for corner_v in [Vector2(-10, -10), Vector2(10, -10), Vector2(-10, 10), Vector2(10, 10)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.2, Color(0.8, 0.85, 1.0, 0.55))
 		if glow_on:
 			draw_circle(Vector2.ZERO, 14.0, Color(state_col.r, state_col.g, state_col.b, 0.08 + 0.05 * pulse))
-		draw_arc(Vector2.ZERO, 9.0, -PI * 0.85, -PI * 0.15, 14, Color(0.02, 0.03, 0.10, 0.75), 3.0, true)
-		draw_arc(Vector2.ZERO, 9.0, -PI * 0.85, -PI * 0.15, 14, Color(accent2.r, accent2.g, accent2.b, 0.30), 1.0, true)
+		draw_arc(Vector2.ZERO, 9.0, -PI * 0.85, -PI * 0.15, 14, Color(0.02, 0.03, 0.10, 0.75), 3.0, false)
+		draw_arc(Vector2.ZERO, 9.0, -PI * 0.85, -PI * 0.15, 14, Color(accent2.r, accent2.g, accent2.b, 0.30), 1.0, false)
 		var ang := (-PI * 0.35) if not pulled else (PI * 0.35)
 		var dir := Vector2.from_angle(ang)
-		draw_line(Vector2.ZERO, dir * 15.0, Color(0.02, 0.02, 0.08, 0.85), 6.4, true)
-		draw_line(Vector2.ZERO, dir * 15.0, Color(0.82, 0.84, 1.0, 0.95), 3.6, true)
-		draw_line(Vector2.ZERO, dir * 13.0, Color(1, 1, 1, 0.28), 1.2, true)
+		draw_line(Vector2.ZERO, dir * 15.0, Color(0.02, 0.02, 0.08, 0.85), 6.4, false)
+		draw_line(Vector2.ZERO, dir * 15.0, Color(0.82, 0.84, 1.0, 0.95), 3.6, false)
+		draw_line(Vector2.ZERO, dir * 13.0, Color(1, 1, 1, 0.28), 1.2, false)
 		draw_circle(Vector2.ZERO, 4.4, Color(0.03, 0.04, 0.12))
 		draw_circle(Vector2.ZERO, 3.3, Color(0.20, 0.22, 0.42))
 		draw_circle(Vector2.ZERO, 1.5, accent2)
@@ -385,32 +388,32 @@ class Door:
 		if opened:
 			var a := 1.0 - _open_t
 			draw_rect(Rect2(-16, -16, 32, 32), Color(0.08, 0.10, 0.22, 0.35 * a), true)
-			draw_line(Vector2(-14, -14), Vector2(14, -14), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 * a), 2.0, true)
-			draw_line(Vector2(-14, 14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 * a), 2.0, true)
+			draw_line(Vector2(-14, -14), Vector2(14, -14), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 * a), 2.0, false)
+			draw_line(Vector2(-14, 14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 * a), 2.0, false)
 			for sx_v in [-15.0, 15.0]:
 				var sx: float = float(sx_v)
 				draw_circle(Vector2(sx, 0), 4.6, Color(0.05, 0.07, 0.18, a))
-				draw_arc(Vector2(sx, 0), 4.2, 0.0, TAU, 14, Color(edge_col.r, edge_col.g, edge_col.b, 0.8 * a), 1.6, true)
+				draw_arc(Vector2(sx, 0), 4.2, 0.0, TAU, 14, Color(edge_col.r, edge_col.g, edge_col.b, 0.8 * a), 1.6, false)
 			return
 		draw_rect(Rect2(-16, -16, 32, 32), Color(0.04, 0.05, 0.14, 0.72), true)
 		if glow_on:
 			draw_rect(Rect2(-14, -15, 28, 30), Color(hz.r, hz.g, hz.b, 0.10 + 0.07 * pulse), true)
-			draw_line(Vector2(0, -16), Vector2(0, 16), Color(hz.r, hz.g, hz.b, 0.20), 9.0, true)
+			draw_line(Vector2(0, -16), Vector2(0, 16), Color(hz.r, hz.g, hz.b, 0.20), 9.0, false)
 		for i in range(4):
 			var yy := -11.0 + float(i) * 7.4
-			draw_line(Vector2(-12.5, yy), Vector2(12.5, yy), Color(hz.r, hz.g, hz.b, 0.35 + 0.25 * pulse), 1.8, true)
-			draw_line(Vector2(-10.5, yy + 2.0), Vector2(10.5, yy + 2.0), Color(1, 1, 1, 0.18 + 0.12 * pulse), 1.0, true)
-		draw_rect(Rect2(-16, -16, 32, 32), Color(0.10, 0.12, 0.26), false, 2.4, true)
+			draw_line(Vector2(-12.5, yy), Vector2(12.5, yy), Color(hz.r, hz.g, hz.b, 0.35 + 0.25 * pulse), 1.8, false)
+			draw_line(Vector2(-10.5, yy + 2.0), Vector2(10.5, yy + 2.0), Color(1, 1, 1, 0.18 + 0.12 * pulse), 1.0, false)
+		draw_rect(Rect2(-16, -16, 32, 32), Color(0.10, 0.12, 0.26), false, 2.4, false)
 		for em_v in [Vector2(-15, -15), Vector2(15, -15), Vector2(-15, 15), Vector2(15, 15)]:
 			var em: Vector2 = em_v
 			draw_rect(Rect2(em - Vector2(4, 4), Vector2(8, 8)), Color(0.11, 0.13, 0.28), true)
-			draw_rect(Rect2(em - Vector2(4, 4), Vector2(8, 8)), Color(edge_col.r, edge_col.g, edge_col.b, 0.85), false, 1.4, true)
+			draw_rect(Rect2(em - Vector2(4, 4), Vector2(8, 8)), Color(edge_col.r, edge_col.g, edge_col.b, 0.85), false, 1.4, false)
 			draw_circle(em, 2.0, Color(hz.r, hz.g, hz.b, 0.9))
 			draw_circle(em, 0.9, Color(1, 1, 1, 0.85))
 		draw_circle(Vector2.ZERO, 6.0, Color(0.05, 0.06, 0.16, 0.9))
 		draw_circle(Vector2.ZERO, 4.0, Color(hz.r, hz.g, hz.b, 0.85))
-		draw_line(Vector2(-2.2, 0), Vector2(2.2, 0), Color(1, 1, 1, 0.9), 1.6, true)
-		draw_line(Vector2(0, -2.2), Vector2(0, 2.2), Color(1, 1, 1, 0.9), 1.6, true)
+		draw_line(Vector2(-2.2, 0), Vector2(2.2, 0), Color(1, 1, 1, 0.9), 1.6, false)
+		draw_line(Vector2(0, -2.2), Vector2(0, 2.2), Color(1, 1, 1, 0.9), 1.6, false)
 		if channel_requirement > 1:
 			var n: int = mini(channel_requirement, 4)
 			var span := float(n - 1) * 4.4
@@ -426,7 +429,7 @@ class Door:
 		var edge_col := UITheme.col(palette, "wall_edge")
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		if style == "barrier":
 			_draw_barrier(edge_col, accent, accent2, glow_on)
 			return
@@ -434,10 +437,10 @@ class Door:
 			var a := 1.0 - _open_t
 			draw_rect(Rect2(-16, -16, 4, 32), Color(0.10, 0.12, 0.26, a), true)
 			draw_rect(Rect2(12, -16, 4, 32), Color(0.10, 0.12, 0.26, a), true)
-			draw_line(Vector2(-14, -14), Vector2(-14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, true)
-			draw_line(Vector2(14, -14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, true)
+			draw_line(Vector2(-14, -14), Vector2(-14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, false)
+			draw_line(Vector2(14, -14), Vector2(14, 14), Color(edge_col.r, edge_col.g, edge_col.b, 0.75 * a), 1.6, false)
 			if glow_on:
-				draw_line(Vector2(0, -13), Vector2(0, 13), Color(accent2.r, accent2.g, accent2.b, 0.35 * a), 4.0, true)
+				draw_line(Vector2(0, -13), Vector2(0, 13), Color(accent2.r, accent2.g, accent2.b, 0.35 * a), 4.0, false)
 			return
 		draw_rect(Rect2(-16, -16, 32, 32), Color(0, 0, 0, 0.35), true)
 		draw_rect(Rect2(-16, -16, 32, 32), Color(0.10, 0.12, 0.27), true)
@@ -445,13 +448,13 @@ class Door:
 		draw_rect(Rect2(-13, -13, 26, 2), Color(1, 1, 1, 0.10), true)
 		draw_rect(Rect2(-13, -13, 2, 26), Color(1, 1, 1, 0.07), true)
 		draw_rect(Rect2(-13, 11, 26, 2), Color(0, 0, 0, 0.30), true)
-		draw_line(Vector2(0, -13), Vector2(0, 13), Color(0, 0, 0, 0.35), 1.4, true)
+		draw_line(Vector2(0, -13), Vector2(0, 13), Color(0, 0, 0, 0.35), 1.4, false)
 		for i in range(3):
-			draw_line(Vector2(-9, -10 + i * 9), Vector2(9, -10 + i * 9), Color(accent.r, accent.g, accent.b, 0.60), 2.0, true)
+			draw_line(Vector2(-9, -10 + i * 9), Vector2(9, -10 + i * 9), Color(accent.r, accent.g, accent.b, 0.60), 2.0, false)
 		for i in range(2):
 			draw_rect(Rect2(-12, -6 + i * 12, 3, 6), Color(accent2.r, accent2.g, accent2.b, 0.55), true)
 			draw_rect(Rect2(9, -6 + i * 12, 3, 6), Color(accent2.r, accent2.g, accent2.b, 0.55), true)
-		draw_rect(Rect2(-16, -16, 32, 32), Color(edge_col.r, edge_col.g, edge_col.b, 0.95), false, 2.4, true)
+		draw_rect(Rect2(-16, -16, 32, 32), Color(edge_col.r, edge_col.g, edge_col.b, 0.95), false, 2.4, false)
 		for corner_v in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.4, Color(0.85, 0.88, 1.0, 0.6))
@@ -531,16 +534,16 @@ class Breakable:
 		draw_rect(Rect2(-17, 15, 34, 2), Color(0, 0, 0, 0.32), true)
 		draw_rect(Rect2(15, -17, 2, 34), Color(0, 0, 0, 0.26), true)
 		for i in range(3):
-			draw_line(Vector2(-13 + i * 4, 15), Vector2(-9 + i * 4, 11), Color(orange.r, orange.g, orange.b, 0.55), 1.6, true)
-			draw_line(Vector2(3 + i * 4, -11), Vector2(7 + i * 4, -15), Color(orange.r, orange.g, orange.b, 0.55), 1.6, true)
+			draw_line(Vector2(-13 + i * 4, 15), Vector2(-9 + i * 4, 11), Color(orange.r, orange.g, orange.b, 0.55), 1.6, false)
+			draw_line(Vector2(3 + i * 4, -11), Vector2(7 + i * 4, -15), Color(orange.r, orange.g, orange.b, 0.55), 1.6, false)
 		var crack := PackedVector2Array([Vector2(-10, -12), Vector2(-2, -3), Vector2(-9, 5), Vector2(2, 13)])
-		draw_polyline(crack, Color(0.10, 0.06, 0.03, 0.75), 3.2, true)
-		draw_polyline(crack, amber, 1.8, true)
-		draw_polyline(PackedVector2Array([Vector2(8, -12), Vector2(3, -2), Vector2(10, 7)]), Color(0.10, 0.06, 0.03, 0.75), 2.8, true)
-		draw_polyline(PackedVector2Array([Vector2(8, -12), Vector2(3, -2), Vector2(10, 7)]), amber, 1.6, true)
-		draw_line(Vector2(-2, -3), Vector2(4, -5), Color(1, 0.78, 0.42, 0.85), 1.2, true)
+		draw_polyline(crack, Color(0.10, 0.06, 0.03, 0.75), 3.2, false)
+		draw_polyline(crack, amber, 1.8, false)
+		draw_polyline(PackedVector2Array([Vector2(8, -12), Vector2(3, -2), Vector2(10, 7)]), Color(0.10, 0.06, 0.03, 0.75), 2.8, false)
+		draw_polyline(PackedVector2Array([Vector2(8, -12), Vector2(3, -2), Vector2(10, 7)]), amber, 1.6, false)
+		draw_line(Vector2(-2, -3), Vector2(4, -5), Color(1, 0.78, 0.42, 0.85), 1.2, false)
 		draw_circle(Vector2(2, 13), 2.2, Color(orange.r, orange.g, orange.b, 0.75))
-		draw_rect(Rect2(-18, -18, 36, 36), Color(0.86, 0.62, 0.38, 0.95), false, 2.2, true)
+		draw_rect(Rect2(-18, -18, 36, 36), Color(0.86, 0.62, 0.38, 0.95), false, 2.2, false)
 
 
 class Platform:
@@ -586,7 +589,7 @@ class Platform:
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent2")
 		var accent2 := UITheme.col(palette, "accent")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse: float = 0.65 + 0.35 * sin(_t * 3.0) if active else 0.35
 		var body_col := Color(0.12, 0.14, 0.32)
 		var top_col := Color(0.24, 0.28, 0.55)
@@ -607,18 +610,18 @@ class Platform:
 		draw_rect(Rect2(-12, -3, 24, 5), Color(0.06, 0.08, 0.20), true)
 		if glow_on and active:
 			draw_rect(Rect2(-14, 1, 28, 5), Color(edge_col.r, edge_col.g, edge_col.b, 0.16), true)
-		draw_line(Vector2(-11, 0), Vector2(11, 0), Color(edge_col.r, edge_col.g, edge_col.b, 0.9), 2.0, true)
-		draw_line(Vector2(-14, 6), Vector2(14, 6), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 + 0.35 * pulse), 1.6, true)
+		draw_line(Vector2(-11, 0), Vector2(11, 0), Color(edge_col.r, edge_col.g, edge_col.b, 0.9), 2.0, false)
+		draw_line(Vector2(-14, 6), Vector2(14, 6), Color(edge_col.r, edge_col.g, edge_col.b, 0.55 + 0.35 * pulse), 1.6, false)
 		draw_circle(Vector2(-10, 0), 2.4, accent2)
 		draw_circle(Vector2(10, 0), 2.4, accent2)
 		draw_circle(Vector2(-14, -5), 1.2, Color(0.85, 0.88, 1.0, 0.55))
 		draw_circle(Vector2(14, -5), 1.2, Color(0.85, 0.88, 1.0, 0.55))
-		draw_rect(Rect2(-16, -8, 32, 16), Color(edge_col.r, edge_col.g, edge_col.b, 0.92), false, 2.0, true)
+		draw_rect(Rect2(-16, -8, 32, 16), Color(edge_col.r, edge_col.g, edge_col.b, 0.92), false, 2.0, false)
 		if glow_on:
 			for tx_v in [-10.0, 10.0]:
 				var tx: float = float(tx_v)
 				draw_circle(Vector2(tx, 9.0), 3.6, Color(accent2.r, accent2.g, accent2.b, 0.12 + 0.10 * pulse))
-				draw_line(Vector2(tx, 7.0), Vector2(tx, 10.0 + pulse * 2.0), Color(accent2.r, accent2.g, accent2.b, 0.45), 1.6, true)
+				draw_line(Vector2(tx, 7.0), Vector2(tx, 10.0 + pulse * 2.0), Color(accent2.r, accent2.g, accent2.b, 0.45), 1.6, false)
 
 
 class Hazard:
@@ -653,33 +656,34 @@ class Hazard:
 					b.take_damage(1, global_position)
 					_cooldown = 0.45
 					break
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
 		var hz := UITheme.col(palette, "hazard")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		if kind == "spikes":
 			draw_rect(Rect2(-16, 10, 32, 6), Color(0.08, 0.09, 0.20), true)
 			draw_rect(Rect2(-16, 10, 32, 2), Color(1, 1, 1, 0.12), true)
-			draw_line(Vector2(-15, 12), Vector2(15, 12), Color(hz.r, hz.g, hz.b, 0.85), 1.8, true)
+			draw_line(Vector2(-15, 12), Vector2(15, 12), Color(hz.r, hz.g, hz.b, 0.85), 1.8, false)
 			draw_colored_polygon(PackedVector2Array([Vector2(-14, 13), Vector2(-8, -8), Vector2(-2, 13)]), Color(0.32, 0.35, 0.50))
 			draw_colored_polygon(PackedVector2Array([Vector2(-4, 13), Vector2(3, -12), Vector2(9, 13)]), Color(0.42, 0.46, 0.62))
 			draw_colored_polygon(PackedVector2Array([Vector2(7, 13), Vector2(14, -7), Vector2(17, 13)]), Color(0.27, 0.30, 0.44))
-			draw_line(Vector2(-8, -8), Vector2(-8, 12), Color(1, 1, 1, 0.40), 1.3, true)
-			draw_line(Vector2(3, -12), Vector2(3, 12), Color(1, 1, 1, 0.45), 1.4, true)
-			draw_line(Vector2(14, -7), Vector2(14, 12), Color(1, 1, 1, 0.32), 1.2, true)
-			draw_line(Vector2(-8, -8), Vector2(-5, -1), Color(hz.r, hz.g, hz.b, 0.9), 1.8, true)
-			draw_line(Vector2(3, -12), Vector2(6, -4), Color(hz.r, hz.g, hz.b, 0.9), 2.0, true)
-			draw_line(Vector2(14, -7), Vector2(16, -2), Color(hz.r, hz.g, hz.b, 0.9), 1.6, true)
+			draw_line(Vector2(-8, -8), Vector2(-8, 12), Color(1, 1, 1, 0.40), 1.3, false)
+			draw_line(Vector2(3, -12), Vector2(3, 12), Color(1, 1, 1, 0.45), 1.4, false)
+			draw_line(Vector2(14, -7), Vector2(14, 12), Color(1, 1, 1, 0.32), 1.2, false)
+			draw_line(Vector2(-8, -8), Vector2(-5, -1), Color(hz.r, hz.g, hz.b, 0.9), 1.8, false)
+			draw_line(Vector2(3, -12), Vector2(6, -4), Color(hz.r, hz.g, hz.b, 0.9), 2.0, false)
+			draw_line(Vector2(14, -7), Vector2(16, -2), Color(hz.r, hz.g, hz.b, 0.9), 1.6, false)
 		elif kind == "laser":
 			var laser_a := 0.55 + 0.25 * sin(_t * 8.0)
 			if glow_on:
-				draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.16), 12.0, true)
-			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.35), 7.0, true)
-			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, laser_a), 2.6, true)
-			draw_line(Vector2(-15, 0), Vector2(15, 0), Color(1, 1, 1, 0.75 * laser_a), 1.0, true)
+				draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.16), 12.0, false)
+			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, 0.35), 7.0, false)
+			draw_line(Vector2(-17, 0), Vector2(17, 0), Color(hz.r, hz.g, hz.b, laser_a), 2.6, false)
+			draw_line(Vector2(-15, 0), Vector2(15, 0), Color(1, 1, 1, 0.75 * laser_a), 1.0, false)
 			for sx_v in [-16.0, 16.0]:
 				var sx: float = float(sx_v)
 				draw_circle(Vector2(sx, 0), 5.2, Color(0.04, 0.05, 0.14))
@@ -697,26 +701,26 @@ class Hazard:
 				for j in range(8):
 					var xx := -16.0 + float(j) * 4.4
 					pts.append(Vector2(xx, yy + sin(_t * 3.2 + float(j) * 0.9 + float(i)) * 2.2))
-				draw_polyline(pts, Color(acid.r, acid.g, acid.b, 0.72 - float(i) * 0.16), 1.8, true)
+				draw_polyline(pts, Color(acid.r, acid.g, acid.b, 0.72 - float(i) * 0.16), 1.8, false)
 			for i in range(3):
 				var bx := -9.0 + float(i) * 9.0
 				var by := -8.0 + sin(_t * 2.4 + float(i) * 1.7) * 4.0
 				draw_circle(Vector2(bx, by), 2.2 + 0.5 * sin(_t * 4.0 + float(i)), Color(acid.r, acid.g, acid.b, 0.68 * aa))
-			draw_rect(Rect2(-17, -17, 34, 34), Color(acid.r, acid.g, acid.b, 0.82), false, 2.0, true)
+			draw_rect(Rect2(-17, -17, 34, 34), Color(acid.r, acid.g, acid.b, 0.82), false, 2.0, false)
 		elif kind == "swing":
 			var a2 := 0.55 + 0.25 * sin(_t * 7.0)
 			var sw := sin(_t * 3.4) * 0.75
 			draw_rect(Rect2(-17, -17, 34, 34), Color(0.10, 0.05, 0.16, 0.42), true)
-			draw_line(Vector2(0, -16), Vector2(0, -4), Color(0.72, 0.76, 0.92, 0.72), 2.2, true)
+			draw_line(Vector2(0, -16), Vector2(0, -4), Color(0.72, 0.76, 0.92, 0.72), 2.2, false)
 			draw_circle(Vector2(0, -5), 3.0, Color(0.48, 0.52, 0.72))
 			var bl := Vector2(sin(sw), cos(sw))
 			var bp := bl * 8.0
 			if glow_on:
-				draw_line(Vector2(0, -4), bp, Color(hz.r, hz.g, hz.b, 0.28), 7.0, true)
-			draw_line(Vector2(0, -4), bp, Color(0.82, 0.86, 1.0, 0.92), 3.0, true)
+				draw_line(Vector2(0, -4), bp, Color(hz.r, hz.g, hz.b, 0.28), 7.0, false)
+			draw_line(Vector2(0, -4), bp, Color(0.82, 0.86, 1.0, 0.92), 3.0, false)
 			draw_colored_polygon(PackedVector2Array([bp + bl * 8.0, bp + Vector2(-bl.y, bl.x) * 10.0 - bl * 4.0, bp - Vector2(-bl.y, bl.x) * 10.0 - bl * 4.0]), Color(0.80, 0.84, 0.98, 0.95))
-			draw_line(bp + bl * 8.0, bp, Color(hz.r, hz.g, hz.b, a2), 1.8, true)
-			draw_arc(Vector2(0, -4), 19.0, PI * 0.5 - 0.8, PI * 0.5 + 0.8, 16, Color(hz.r, hz.g, hz.b, 0.22), 1.4, true)
+			draw_line(bp + bl * 8.0, bp, Color(hz.r, hz.g, hz.b, a2), 1.8, false)
+			draw_arc(Vector2(0, -4), 19.0, PI * 0.5 - 0.8, PI * 0.5 + 0.8, 16, Color(hz.r, hz.g, hz.b, 0.22), 1.4, false)
 		else:
 			var field_a := 0.55 + 0.25 * sin(_t * 8.0)
 			draw_rect(Rect2(-16, -11, 32, 22), Color(0.10, 0.05, 0.16, 0.35), true)
@@ -724,10 +728,10 @@ class Hazard:
 				draw_rect(Rect2(-17, -12, 34, 24), Color(hz.r, hz.g, hz.b, 0.10 + 0.05 * field_a), true)
 			for i in range(4):
 				var yy := -10.0 + float(i) * 6.6
-				draw_line(Vector2(-15, yy), Vector2(15, yy), Color(hz.r, hz.g, hz.b, 0.16 + 0.08 * field_a), 1.4, true)
-			draw_rect(Rect2(-16, -11, 32, 22), Color(hz.r, hz.g, hz.b, field_a), false, 2.0, true)
-			draw_line(Vector2(-12, -7), Vector2(10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, true)
-			draw_line(Vector2(12, -7), Vector2(-10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, true)
+				draw_line(Vector2(-15, yy), Vector2(15, yy), Color(hz.r, hz.g, hz.b, 0.16 + 0.08 * field_a), 1.4, false)
+			draw_rect(Rect2(-16, -11, 32, 22), Color(hz.r, hz.g, hz.b, field_a), false, 2.0, false)
+			draw_line(Vector2(-12, -7), Vector2(10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, false)
+			draw_line(Vector2(12, -7), Vector2(-10, 7), Color(hz.r, hz.g, hz.b, field_a * 0.8), 1.8, false)
 			for corner_v in [Vector2(-16, -11), Vector2(16, -11), Vector2(-16, 11), Vector2(16, 11)]:
 				var corner: Vector2 = corner_v
 				draw_circle(corner, 1.6, Color(1, 1, 1, 0.55))
@@ -758,7 +762,8 @@ class Portal:
 		_t += delta
 		if _cooldown > 0.0:
 			_cooldown = maxf(0.0, _cooldown - delta)
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(body: Node) -> void:
 		if _cooldown > 0.0 or linked_room == null or not active or not body.is_in_group("robot"):
@@ -788,12 +793,12 @@ class Portal:
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.75 + 0.25 * sin(_t * 4.5)
 		if not active:
 			# Channel-gated portal offline: dormant floor socket.
-			draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 28, Color(0.30, 0.32, 0.44, 0.42), 1.6, true)
-			draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 22, Color(0.24, 0.26, 0.36, 0.32), 1.2, true)
+			draw_arc(Vector2.ZERO, 15.0, 0.0, TAU, 28, Color(0.30, 0.32, 0.44, 0.42), 1.6, false)
+			draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 22, Color(0.24, 0.26, 0.36, 0.32), 1.2, false)
 			for i in range(4):
 				var a := TAU * float(i) / 4.0 + PI * 0.25
 				draw_circle(Vector2(cos(a), sin(a)) * 12.5, 1.5, Color(0.42, 0.44, 0.58, 0.5))
@@ -803,9 +808,9 @@ class Portal:
 			draw_circle(Vector2.ZERO, 19.0, Color(accent.r, accent.g, accent.b, 0.12 + 0.04 * pulse))
 			draw_circle(Vector2.ZERO, 12.0, Color(accent2.r, accent2.g, accent2.b, 0.09))
 		draw_circle(Vector2.ZERO, 14.0, Color(0.06, 0.04, 0.18, 0.85))
-		draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 30, Color(accent.r, accent.g, accent.b, 0.65), 1.8, true)
+		draw_arc(Vector2.ZERO, 14.0, 0.0, TAU, 30, Color(accent.r, accent.g, accent.b, 0.65), 1.8, false)
 		for i in range(3):
-			draw_arc(Vector2.ZERO, 6.0 + i * 4.0 + sin(_t * 3.0 + i) * 1.2, _t * (i + 1), _t * (i + 1) + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.85 * pulse), 2.2, true)
+			draw_arc(Vector2.ZERO, 6.0 + i * 4.0 + sin(_t * 3.0 + i) * 1.2, _t * (i + 1), _t * (i + 1) + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.85 * pulse), 2.2, false)
 		draw_circle(Vector2.ZERO, 5.0, Color(0.03, 0.02, 0.10))
 		draw_circle(Vector2.ZERO, 2.8 + sin(_t * 5.0) * 0.5, Color(accent2.r, accent2.g, accent2.b, 0.75))
 		draw_circle(Vector2.ZERO, 1.3, Color(1, 1, 1, 0.9))
@@ -839,7 +844,8 @@ class Collectible:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(body: Node) -> void:
 		if taken or not body.is_in_group("robot"):
@@ -859,12 +865,12 @@ class Collectible:
 		var c := Color(str(item.get("color", "#39d5ff")))
 		var bob := sin(_t * 3.4) * 3.0
 		var p := Vector2(0, bob)
-		var glow_on := bool(GameState.settings.get("glow", true))
-		draw_arc(Vector2(0, 12), 9.0, 0.0, TAU, 18, Color(c.r, c.g, c.b, 0.22), 1.4, true)
+		var glow_on := GameState.fx_glow_enabled()
+		draw_arc(Vector2(0, 12), 9.0, 0.0, TAU, 18, Color(c.r, c.g, c.b, 0.22), 1.4, false)
 		if glow_on:
 			draw_circle(p, 17.0, Color(c.r, c.g, c.b, 0.12))
 			draw_circle(p, 9.0, Color(c.r, c.g, c.b, 0.20))
-			draw_line(p + Vector2(0, -10), p + Vector2(0, -19), Color(c.r, c.g, c.b, 0.20), 2.0, true)
+			draw_line(p + Vector2(0, -10), p + Vector2(0, -19), Color(c.r, c.g, c.b, 0.20), 2.0, false)
 		for i in range(4):
 			var a := _t * 1.8 + TAU * float(i) / 4.0
 			var sp := p + Vector2(cos(a), sin(a) * 0.65) * 13.0
@@ -874,27 +880,27 @@ class Collectible:
 			"gear":
 				for i in range(8):
 					var a := TAU * float(i) / 8.0 + _t * 0.8
-					draw_line(p + Vector2.from_angle(a) * 6.0, p + Vector2.from_angle(a) * 10.5, c, 3.0, true)
-				draw_arc(p, 6.0, 0, TAU, 16, c, 3.0, true)
+					draw_line(p + Vector2.from_angle(a) * 6.0, p + Vector2.from_angle(a) * 10.5, c, 3.0, false)
+				draw_arc(p, 6.0, 0, TAU, 16, c, 3.0, false)
 				draw_circle(p, 2.5, Color(0.08, 0.08, 0.2))
 			"cube":
 				var s := 8.0
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5)]), Color(c.r, c.g, c.b, 0.85))
-				draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5), p + Vector2(0, -s)]), Color(1, 1, 1, 0.9), 1.6, true)
+				draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, -s * 0.5), p + Vector2(s, s * 0.5), p + Vector2(0, s), p + Vector2(-s, s * 0.5), p + Vector2(-s, -s * 0.5), p + Vector2(0, -s)]), Color(1, 1, 1, 0.9), 1.6, false)
 			"core":
 				draw_circle(p, 8.0, c)
 				draw_circle(p, 4.0, Color(1, 1, 1, 0.65))
-				draw_arc(p, 11.0, _t, _t + PI * 1.4, 16, Color(c.r, c.g, c.b, 0.7), 1.6, true)
+				draw_arc(p, 11.0, _t, _t + PI * 1.4, 16, Color(c.r, c.g, c.b, 0.7), 1.6, false)
 			"shard":
 				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -11), p + Vector2(7, 0), p + Vector2(0, 11), p + Vector2(-7, 0)]), Color(c.r, c.g, c.b, 0.9))
-				draw_line(p + Vector2(0, -11), p + Vector2(0, 11), Color(1, 1, 1, 0.7), 1.4, true)
+				draw_line(p + Vector2(0, -11), p + Vector2(0, 11), Color(1, 1, 1, 0.7), 1.4, false)
 			_:
 				draw_rect(Rect2(p + Vector2(-9, -7), Vector2(18, 14)), Color(0.04, 0.06, 0.16, 0.85), true)
 				draw_rect(Rect2(p + Vector2(-8, -6), Vector2(16, 12)), c, true)
-				draw_rect(Rect2(p + Vector2(-5, -3), Vector2(10, 6)), Color(1, 1, 1, 0.5), false, 1.2, true)
+				draw_rect(Rect2(p + Vector2(-5, -3), Vector2(10, 6)), Color(1, 1, 1, 0.5), false, 1.2, false)
 				for i in range(3):
-					draw_line(p + Vector2(-11, -7 + i * 5), p + Vector2(-8, -7 + i * 5), c, 2.0, true)
-					draw_line(p + Vector2(8, -7 + i * 5), p + Vector2(11, -7 + i * 5), c, 2.0, true)
+					draw_line(p + Vector2(-11, -7 + i * 5), p + Vector2(-8, -7 + i * 5), c, 2.0, false)
+					draw_line(p + Vector2(8, -7 + i * 5), p + Vector2(11, -7 + i * 5), c, 2.0, false)
 
 
 class StoryPickup:
@@ -919,7 +925,8 @@ class StoryPickup:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(body: Node) -> void:
 		if taken or not body.is_in_group("robot"):
@@ -936,7 +943,7 @@ class StoryPickup:
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent2")
 		var accent2 := UITheme.col(palette, "accent")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var p := Vector2(0, sin(_t * 3.0) * 2.5)
 		var pulse := 0.6 + 0.4 * sin(_t * 4.0)
 		if glow_on:
@@ -946,12 +953,12 @@ class StoryPickup:
 		draw_rect(Rect2(p + Vector2(-7, -9), Vector2(14, 16)), Color(0.07, 0.09, 0.22), true)
 		draw_rect(Rect2(p + Vector2(-9, -11), Vector2(18, 2)), Color(1, 1, 1, 0.12), true)
 		for i in range(3):
-			draw_line(p + Vector2(-5, -5 + i * 5), p + Vector2(5, -5 + i * 5), Color(accent.r, accent.g, accent.b, 0.75), 1.6, true)
-		draw_rect(Rect2(p + Vector2(-9, -11), Vector2(18, 22)), Color(accent.r, accent.g, accent.b, 0.95), false, 1.8, true)
+			draw_line(p + Vector2(-5, -5 + i * 5), p + Vector2(5, -5 + i * 5), Color(accent.r, accent.g, accent.b, 0.75), 1.6, false)
+		draw_rect(Rect2(p + Vector2(-9, -11), Vector2(18, 22)), Color(accent.r, accent.g, accent.b, 0.95), false, 1.8, false)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(5, -11), p + Vector2(9, -11), p + Vector2(9, -7)]), Color(accent.r, accent.g, accent.b, 0.8))
 		draw_circle(p + Vector2(5.5, 9.0), 1.4, Color(accent2.r, accent2.g, accent2.b, 0.9))
 		if glow_on:
-			draw_arc(p, 14.0, _t * 1.2, _t * 1.2 + PI * 1.1, 16, Color(accent.r, accent.g, accent.b, 0.35), 1.2, true)
+			draw_arc(p, 14.0, _t * 1.2, _t * 1.2 + PI * 1.1, 16, Color(accent.r, accent.g, accent.b, 0.35), 1.2, false)
 
 
 class ExitPortal:
@@ -974,7 +981,8 @@ class ExitPortal:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _on_body(body: Node) -> void:
 		if not locked and body.is_in_group("robot"):
@@ -991,7 +999,7 @@ class ExitPortal:
 		var col := Color(1.0, 0.4, 0.5) if locked else UITheme.col(palette, "accent2")
 		var accent := UITheme.col(palette, "accent")
 		var edge_col := UITheme.col(palette, "wall_edge")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.8 + 0.2 * sin(_t * 4.0)
 		if glow_on:
 			draw_circle(Vector2.ZERO, 27.0, Color(col.r, col.g, col.b, 0.12))
@@ -1005,23 +1013,23 @@ class ExitPortal:
 			var yy := -10.0 + float(i) * 7.0
 			draw_rect(Rect2(-11, yy, 2.0, 3.5), Color(col.r, col.g, col.b, 0.45 + 0.25 * pulse), true)
 			draw_rect(Rect2(9, yy, 2.0, 3.5), Color(col.r, col.g, col.b, 0.45 + 0.25 * pulse), true)
-		draw_rect(Rect2(-13, -16, 26, 32), Color(col.r, col.g, col.b, 0.95), false, 2.4, true)
+		draw_rect(Rect2(-13, -16, 26, 32), Color(col.r, col.g, col.b, 0.95), false, 2.4, false)
 		for corner_v in [Vector2(-13, -16), Vector2(13, -16), Vector2(-13, 16), Vector2(13, 16)]:
 			var corner: Vector2 = corner_v
 			draw_circle(corner, 1.8, edge_col)
 		if locked:
 			for i in range(3):
-				draw_line(Vector2(-9, -11 + i * 10), Vector2(9, -11 + i * 10), Color(col.r, col.g, col.b, 0.65), 2.4, true)
+				draw_line(Vector2(-9, -11 + i * 10), Vector2(9, -11 + i * 10), Color(col.r, col.g, col.b, 0.65), 2.4, false)
 			draw_circle(Vector2.ZERO, 6.5, Color(col.r, col.g, col.b, 0.35))
 			draw_circle(Vector2.ZERO, 4.8, Color(0.08, 0.06, 0.16))
-			draw_arc(Vector2.ZERO, 3.2, 0.0, TAU, 14, Color(col.r, col.g, col.b, 0.8), 1.6, true)
+			draw_arc(Vector2.ZERO, 3.2, 0.0, TAU, 14, Color(col.r, col.g, col.b, 0.8), 1.6, false)
 		else:
 			draw_circle(Vector2.ZERO, 10.0, Color(col.r, col.g, col.b, 0.10 + 0.06 * pulse))
 			for i in range(2):
-				draw_arc(Vector2.ZERO, 5.0 + i * 3.5 + sin(_t * 5.0 + i) * 1.0, _t * 2.0, _t * 2.0 + PI * 1.5, 14, Color(col.r, col.g, col.b, pulse), 1.8, true)
-			draw_arc(Vector2.ZERO, 11.0, -PI * 0.5, PI * 0.5, 12, Color(accent.r, accent.g, accent.b, 0.6), 1.4, true)
+				draw_arc(Vector2.ZERO, 5.0 + i * 3.5 + sin(_t * 5.0 + i) * 1.0, _t * 2.0, _t * 2.0 + PI * 1.5, 14, Color(col.r, col.g, col.b, pulse), 1.8, false)
+			draw_arc(Vector2.ZERO, 11.0, -PI * 0.5, PI * 0.5, 12, Color(accent.r, accent.g, accent.b, 0.6), 1.4, false)
 			draw_circle(Vector2.ZERO, 3.2, Color(1, 1, 1, 0.85))
-			draw_line(Vector2(0, -12), Vector2(0, -14), Color(col.r, col.g, col.b, 0.8), 1.8, true)
+			draw_line(Vector2(0, -12), Vector2(0, -14), Color(col.r, col.g, col.b, 0.8), 1.8, false)
 
 
 class Bridge:
@@ -1059,27 +1067,28 @@ class Bridge:
 		_t += delta
 		if active:
 			_active_t = minf(1.0, _active_t + delta * 3.2)
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
 		var edge := UITheme.col(palette, "wall_edge")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		if not active:
 			var a := 0.32 + 0.16 * sin(_t * 2.6)
 			draw_rect(Rect2(-17, -17, 34, 34), Color(0.03, 0.04, 0.10, 0.78), true)
 			for i in range(5):
 				var yy := -14.0 + float(i) * 7.0
-				draw_line(Vector2(-15, yy), Vector2(15, yy + 8.0), Color(edge.r, edge.g, edge.b, a * 0.28), 1.4, true)
-				draw_line(Vector2(-15, yy + 8.0), Vector2(15, yy), Color(edge.r, edge.g, edge.b, a * 0.20), 1.0, true)
-			draw_rect(Rect2(-16, -16, 32, 32), Color(0.78, 0.30, 0.26, a * 0.55), false, 1.8, true)
-			draw_rect(Rect2(-12, -12, 24, 24), Color(0.78, 0.30, 0.26, a * 0.25), false, 1.0, true)
+				draw_line(Vector2(-15, yy), Vector2(15, yy + 8.0), Color(edge.r, edge.g, edge.b, a * 0.28), 1.4, false)
+				draw_line(Vector2(-15, yy + 8.0), Vector2(15, yy), Color(edge.r, edge.g, edge.b, a * 0.20), 1.0, false)
+			draw_rect(Rect2(-16, -16, 32, 32), Color(0.78, 0.30, 0.26, a * 0.55), false, 1.8, false)
+			draw_rect(Rect2(-12, -12, 24, 24), Color(0.78, 0.30, 0.26, a * 0.25), false, 1.0, false)
 			for c_v in [Vector2(-15, -15), Vector2(15, -15), Vector2(-15, 15), Vector2(15, 15)]:
 				var c: Vector2 = c_v
 				draw_circle(c, 2.2, Color(edge.r, edge.g, edge.b, 0.70))
-				draw_line(c, c + Vector2(1 if c.x < 0 else -1, 0) * 5.0, Color(edge.r, edge.g, edge.b, 0.72), 1.4, true)
+				draw_line(c, c + Vector2(1 if c.x < 0 else -1, 0) * 5.0, Color(edge.r, edge.g, edge.b, 0.72), 1.4, false)
 			return
 		var k := smoothstep(0.0, 1.0, _active_t)
 		var pulse := 0.72 + 0.28 * sin(_t * 4.0)
@@ -1091,11 +1100,11 @@ class Bridge:
 		draw_rect(Rect2(11, -14, 3, 28), Color(0, 0, 0, 0.28 * k), true)
 		for i in range(3):
 			var xx := -9.0 + float(i) * 9.0
-			draw_line(Vector2(xx, -11), Vector2(xx + 5.0, 11), Color(accent2.r, accent2.g, accent2.b, 0.36 * k), 1.5, true)
-			draw_line(Vector2(xx + 5.0, 11), Vector2(xx, -11), Color(1, 1, 1, 0.10 * k), 1.0, true)
-		draw_rect(Rect2(-16, -16, 32, 32), Color(edge.r, edge.g, edge.b, 0.95 * k), false, 2.2, true)
+			draw_line(Vector2(xx, -11), Vector2(xx + 5.0, 11), Color(accent2.r, accent2.g, accent2.b, 0.36 * k), 1.5, false)
+			draw_line(Vector2(xx + 5.0, 11), Vector2(xx, -11), Color(1, 1, 1, 0.10 * k), 1.0, false)
+		draw_rect(Rect2(-16, -16, 32, 32), Color(edge.r, edge.g, edge.b, 0.95 * k), false, 2.2, false)
 		if glow_on:
-			draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.10 + 0.06 * pulse), false, 4.0, true)
+			draw_rect(Rect2(-17, -17, 34, 34), Color(edge.r, edge.g, edge.b, 0.10 + 0.06 * pulse), false, 4.0, false)
 			for c_v in [Vector2(-15, -15), Vector2(15, -15), Vector2(-15, 15), Vector2(15, 15)]:
 				var c: Vector2 = c_v
 				draw_circle(c, 4.0, Color(edge.r, edge.g, edge.b, 0.22 * pulse))
@@ -1146,7 +1155,8 @@ class FragileTile:
 			_load_t = minf(1.0, _load_t + delta * 1.6)
 		elif loaded:
 			break_tile()
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func break_tile() -> void:
 		if broken:
@@ -1168,7 +1178,7 @@ class FragileTile:
 			palette = UITheme.WORLD_DEFAULT
 		var amber := Color("#ffb347")
 		var edge_col := UITheme.col(palette, "wall_edge")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.55 + 0.45 * sin(_t * 3.4)
 		draw_rect(Rect2(-18, -18, 36, 36), Color(0.10, 0.11, 0.22), true)
 		draw_rect(Rect2(-17, -17, 34, 34), Color(0.19, 0.17, 0.26), true)
@@ -1178,11 +1188,11 @@ class FragileTile:
 		draw_rect(Rect2(-17, 15, 34, 2), Color(0, 0, 0, 0.34), true)
 		draw_rect(Rect2(15, -17, 2, 34), Color(0, 0, 0, 0.28), true)
 		var crack := PackedVector2Array([Vector2(-11, -13), Vector2(-3, -5), Vector2(-11, 2), Vector2(-2, 9), Vector2(-7, 14)])
-		draw_polyline(crack, Color(0.08, 0.05, 0.04, 0.85), 3.2, true)
-		draw_polyline(crack, Color(amber.r, amber.g, amber.b, 0.72 + 0.25 * pulse), 1.8, true)
-		draw_polyline(PackedVector2Array([Vector2(10, -14), Vector2(4, -4), Vector2(12, 4), Vector2(5, 13)]), Color(0.08, 0.05, 0.04, 0.82), 2.8, true)
-		draw_polyline(PackedVector2Array([Vector2(10, -14), Vector2(4, -4), Vector2(12, 4), Vector2(5, 13)]), Color(amber.r, amber.g, amber.b, 0.66 + 0.22 * pulse), 1.6, true)
-		draw_rect(Rect2(-17, -17, 34, 34), Color(amber.r, amber.g, amber.b, (0.55 + 0.25 * pulse) if load_high() else 0.45), false, 1.8, true)
+		draw_polyline(crack, Color(0.08, 0.05, 0.04, 0.85), 3.2, false)
+		draw_polyline(crack, Color(amber.r, amber.g, amber.b, 0.72 + 0.25 * pulse), 1.8, false)
+		draw_polyline(PackedVector2Array([Vector2(10, -14), Vector2(4, -4), Vector2(12, 4), Vector2(5, 13)]), Color(0.08, 0.05, 0.04, 0.82), 2.8, false)
+		draw_polyline(PackedVector2Array([Vector2(10, -14), Vector2(4, -4), Vector2(12, 4), Vector2(5, 13)]), Color(amber.r, amber.g, amber.b, 0.66 + 0.22 * pulse), 1.6, false)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(amber.r, amber.g, amber.b, (0.55 + 0.25 * pulse) if load_high() else 0.45), false, 1.8, false)
 		if glow_on:
 			draw_circle(Vector2.ZERO, 6.0, Color(amber.r, amber.g, amber.b, 0.08 + 0.06 * pulse))
 		for c_v in [Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
@@ -1202,7 +1212,8 @@ class FlowTile:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _draw() -> void:
 		if palette.is_empty():
@@ -1210,16 +1221,16 @@ class FlowTile:
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
 		var edge_col := UITheme.col(palette, "wall_edge")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
 		var perp := Vector2(-d.y, d.x)
 		var pulse := 0.62 + 0.38 * sin(_t * 4.2)
 		draw_rect(Rect2(-17, -17, 34, 34), Color(0.04, 0.06, 0.13, 0.72), true)
 		draw_rect(Rect2(-15, -15, 30, 30), Color(0.10, 0.12, 0.22), true)
-		draw_line(-perp * 14.0 + d * 14.0, perp * 14.0 + d * 14.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 2.2, true)
-		draw_line(-perp * 14.0 - d * 14.0, perp * 14.0 - d * 14.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 2.2, true)
-		draw_line(-perp * 14.0, -perp * 14.0 + d * 10.0, Color(accent.r, accent.g, accent.b, 0.75), 2.4, true)
-		draw_line(perp * 14.0, perp * 14.0 + d * 10.0, Color(accent.r, accent.g, accent.b, 0.75), 2.4, true)
+		draw_line(-perp * 14.0 + d * 14.0, perp * 14.0 + d * 14.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 2.2, false)
+		draw_line(-perp * 14.0 - d * 14.0, perp * 14.0 - d * 14.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.42), 2.2, false)
+		draw_line(-perp * 14.0, -perp * 14.0 + d * 10.0, Color(accent.r, accent.g, accent.b, 0.75), 2.4, false)
+		draw_line(perp * 14.0, perp * 14.0 + d * 10.0, Color(accent.r, accent.g, accent.b, 0.75), 2.4, false)
 		for i in range(3):
 			var phase := fposmod(_t * 0.95 + float(i) / 3.0, 1.0)
 			var along := -11.0 + phase * 22.0
@@ -1233,9 +1244,9 @@ class FlowTile:
 			])
 			var a := 0.35 + 0.55 * (1.0 - absf(phase - 0.5) * 2.0)
 			if glow_on:
-				draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), Color(accent2.r, accent2.g, accent2.b, a * 0.35), 5.0, true)
-			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), Color(accent2.r, accent2.g, accent2.b, a), 2.0, true)
-		draw_rect(Rect2(-17, -17, 34, 34), Color(edge_col.r, edge_col.g, edge_col.b, 0.28 + 0.16 * pulse), false, 1.4, true)
+				draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), Color(accent2.r, accent2.g, accent2.b, a * 0.35), 5.0, false)
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2]]), Color(accent2.r, accent2.g, accent2.b, a), 2.0, false)
+		draw_rect(Rect2(-17, -17, 34, 34), Color(edge_col.r, edge_col.g, edge_col.b, 0.28 + 0.16 * pulse), false, 1.4, false)
 		for c_v in [Vector2(-14, -14), Vector2(14, -14), Vector2(-14, 14), Vector2(14, 14)]:
 			var c: Vector2 = c_v
 			draw_circle(c, 1.2, Color(edge_col.r, edge_col.g, edge_col.b, 0.72))
@@ -1267,14 +1278,15 @@ class PushCrate:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
 		var accent := UITheme.col(palette, "accent")
 		var accent2 := UITheme.col(palette, "accent2")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.6 + 0.4 * sin(_t * 2.8)
 		var body_col := Color(0.29, 0.21, 0.12)
 		var inner_col := Color(0.40, 0.29, 0.16)
@@ -1308,11 +1320,11 @@ class PushCrate:
 		draw_rect(Rect2(-15, 13, 30, 2), Color(0, 0, 0, 0.34), true)
 		draw_rect(Rect2(13, -15, 2, 30), Color(0, 0, 0, 0.28), true)
 		# cross-brace + push arrows
-		draw_line(Vector2(-10, -10), Vector2(10, 10), brace_col, 2.4, true)
-		draw_line(Vector2(10, -10), Vector2(-10, 10), brace_col, 2.4, true)
+		draw_line(Vector2(-10, -10), Vector2(10, 10), brace_col, 2.4, false)
+		draw_line(Vector2(10, -10), Vector2(-10, 10), brace_col, 2.4, false)
 		if glow_on:
-			draw_rect(Rect2(-17, -17, 34, 34), Color(accent.r, accent.g, accent.b, 0.10 + 0.06 * pulse), false, 3.0, true)
-		draw_rect(Rect2(-15, -15, 30, 30), edge_col, false, 2.0, true)
+			draw_rect(Rect2(-17, -17, 34, 34), Color(accent.r, accent.g, accent.b, 0.10 + 0.06 * pulse), false, 3.0, false)
+		draw_rect(Rect2(-15, -15, 30, 30), edge_col, false, 2.0, false)
 		for c_v in [Vector2(-12, -12), Vector2(12, -12), Vector2(-12, 12), Vector2(12, 12)]:
 			var c: Vector2 = c_v
 			draw_circle(c, 1.8, accent2)
@@ -1329,7 +1341,8 @@ class CratePlate:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func press_from_crate() -> void:
 		if pressed:
@@ -1342,20 +1355,20 @@ class CratePlate:
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var state_col := Color("#4be3a2") if pressed else Color("#ffb347")
 		var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 		draw_rect(Rect2(-15, -15, 30, 30), Color(0, 0, 0, 0.30), true)
 		draw_rect(Rect2(-14, -14, 28, 28), Color(0.16, 0.13, 0.12), true)
 		draw_rect(Rect2(-14, -14, 28, 2), Color(1, 1, 1, 0.12), true)
-		draw_rect(Rect2(-14, -14, 28, 28), Color(state_col.r, state_col.g, state_col.b, 0.88), false, 2.2, true)
+		draw_rect(Rect2(-14, -14, 28, 28), Color(state_col.r, state_col.g, state_col.b, 0.88), false, 2.2, false)
 		draw_circle(Vector2.ZERO, 9.5, Color(0.06, 0.06, 0.10))
-		draw_arc(Vector2.ZERO, 9.5, 0.0, TAU, 24, Color(state_col.r, state_col.g, state_col.b, 0.85), 2.0, true)
+		draw_arc(Vector2.ZERO, 9.5, 0.0, TAU, 24, Color(state_col.r, state_col.g, state_col.b, 0.85), 2.0, false)
 		# heavy crate-only glyph: nested squares with a down chevron
 		draw_rect(Rect2(-5.0, -5.0, 10.0, 10.0), state_col, true)
 		draw_rect(Rect2(-2.6, -2.6, 5.2, 5.2), Color(0.08, 0.08, 0.12), true)
-		draw_line(Vector2(-7.0, 8.0), Vector2(0, 11.0), Color(state_col.r, state_col.g, state_col.b, 0.65 + 0.3 * pulse), 1.8, true)
-		draw_line(Vector2(0, 11.0), Vector2(7.0, 8.0), Color(state_col.r, state_col.g, state_col.b, 0.65 + 0.3 * pulse), 1.8, true)
+		draw_line(Vector2(-7.0, 8.0), Vector2(0, 11.0), Color(state_col.r, state_col.g, state_col.b, 0.65 + 0.3 * pulse), 1.8, false)
+		draw_line(Vector2(0, 11.0), Vector2(7.0, 8.0), Color(state_col.r, state_col.g, state_col.b, 0.65 + 0.3 * pulse), 1.8, false)
 		if glow_on:
 			draw_circle(Vector2.ZERO, 13.0, Color(state_col.r, state_col.g, state_col.b, 0.08 + 0.05 * pulse))
 
@@ -1371,13 +1384,14 @@ class ZoneTile:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if GameState.should_redraw_fx(self, delta):
+			queue_redraw()
 
 	func _draw() -> void:
 		if palette.is_empty():
 			palette = UITheme.WORLD_DEFAULT
 		var edge_col := UITheme.col(palette, "wall_edge")
-		var glow_on := bool(GameState.settings.get("glow", true))
+		var glow_on := GameState.fx_glow_enabled()
 		var pulse := 0.62 + 0.38 * sin(_t * 3.4)
 		var d := dir.normalized() if dir.length() > 0.01 else Vector2.RIGHT
 		var perp := Vector2(-d.y, d.x)
@@ -1396,8 +1410,8 @@ class ZoneTile:
 					cp - d * 3.0 + perp * 6.0,
 					cp - d * 3.0 - perp * 6.0,
 				])
-				draw_polyline(PackedVector2Array([tri[1], tri[0], tri[2]]), Color(col.r, col.g, col.b, 0.75), 2.2, true)
-			draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.72), 1.6, true)
+				draw_polyline(PackedVector2Array([tri[1], tri[0], tri[2]]), Color(col.r, col.g, col.b, 0.75), 2.2, false)
+			draw_arc(Vector2.ZERO, 13.0, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.72), 1.6, false)
 			draw_circle(Vector2.ZERO, 3.0, Color(col.r, col.g, col.b, 0.85))
 		elif kind == "slide":
 			var col2 := Color("#64e4ff")
@@ -1406,10 +1420,10 @@ class ZoneTile:
 			# slick diagonal sheen lines
 			for i in range(4):
 				var yy := -13.0 + float(i) * 8.5
-				draw_line(Vector2(-13, yy + 5.0), Vector2(13, yy - 5.0), Color(col2.r, col2.g, col2.b, 0.24 + 0.10 * pulse), 2.0, true)
+				draw_line(Vector2(-13, yy + 5.0), Vector2(13, yy - 5.0), Color(col2.r, col2.g, col2.b, 0.24 + 0.10 * pulse), 2.0, false)
 			if glow_on:
-				draw_rect(Rect2(-16, -16, 32, 32), Color(col2.r, col2.g, col2.b, 0.08 + 0.05 * pulse), false, 3.0, true)
-			draw_rect(Rect2(-17, -17, 34, 34), Color(col2.r, col2.g, col2.b, 0.70), false, 1.6, true)
+				draw_rect(Rect2(-16, -16, 32, 32), Color(col2.r, col2.g, col2.b, 0.08 + 0.05 * pulse), false, 3.0, false)
+			draw_rect(Rect2(-17, -17, 34, 34), Color(col2.r, col2.g, col2.b, 0.70), false, 1.6, false)
 			draw_circle(Vector2(-8, 8), 2.0, Color(col2.r, col2.g, col2.b, 0.8))
 			draw_circle(Vector2(8, -8), 2.0, Color(col2.r, col2.g, col2.b, 0.8))
 		else:
@@ -1420,11 +1434,11 @@ class ZoneTile:
 			if glow_on:
 				draw_rect(Rect2(-16, -16, 32, 32), Color(col3.r, col3.g, col3.b, 0.08 + 0.05 * pulse), true)
 			# field rails and pole arrows
-			draw_line(-perp * 12.0, perp * 12.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.5), 2.0, true)
+			draw_line(-perp * 12.0, perp * 12.0, Color(edge_col.r, edge_col.g, edge_col.b, 0.5), 2.0, false)
 			for i in range(2):
 				var cp2 := -d * 5.0 + d * float(i) * 10.0
-				draw_line(cp2 - d * 5.0, cp2 + d * 5.0, Color(col3.r, col3.g, col3.b, 0.82), 2.2, true)
-				draw_line(cp2 + d * 5.0, cp2 + d * 1.5 + perp * 3.0, Color(col3.r, col3.g, col3.b, 0.82), 2.0, true)
-				draw_line(cp2 + d * 5.0, cp2 + d * 1.5 - perp * 3.0, Color(col3.r, col3.g, col3.b, 0.82), 2.0, true)
-			draw_rect(Rect2(-17, -17, 34, 34), Color(col3.r, col3.g, col3.b, 0.75), false, 1.6, true)
+				draw_line(cp2 - d * 5.0, cp2 + d * 5.0, Color(col3.r, col3.g, col3.b, 0.82), 2.2, false)
+				draw_line(cp2 + d * 5.0, cp2 + d * 1.5 + perp * 3.0, Color(col3.r, col3.g, col3.b, 0.82), 2.0, false)
+				draw_line(cp2 + d * 5.0, cp2 + d * 1.5 - perp * 3.0, Color(col3.r, col3.g, col3.b, 0.82), 2.0, false)
+			draw_rect(Rect2(-17, -17, 34, 34), Color(col3.r, col3.g, col3.b, 0.75), false, 1.6, false)
 			draw_circle(Vector2(0, 0), 3.4, Color(col3.r, col3.g, col3.b, 0.9))

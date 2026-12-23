@@ -1,10 +1,64 @@
 # PROJECT STATUS — GRAVION
 
-STATUS: IN PROGRESS (исправлен Parse Error room.gd:752: `moved: bool`; ошибок парсинга room.gd/boss.gd нет, validate/verify — остались 2 старых ошибки лимитов trial_03/trial_09; звук 37 WAV, VFX/UI готовы)
+STATUS: IN PROGRESS (OPTIMIZATION_TASK выполнен: culling комнаты, статика RoomArt, троттлинг redraw, пул/лимиты частиц, antialias off, качество/FSB/VSync/MSAA off, debug-монитор; 175 уровней и 7 боссов сохранены; validate/verify — OK)
 CURRENT_STAGE: 9
-CURRENT_TASK: исправление Parse Error room.gd:752 (`moved` из Variant → явный bool) (выполнено)
-NEXT_TASK: рантайм-проверка NIGHT_2–NIGHT_4 в Godot 4.2+/4.8 на устройстве; экспорт APK и замер FPS
-LAST_COMMIT: fix parse error room.gd:752 (`moved: bool`); документация обновлена; validate/verify прошли без новых ошибок (остались 2 старых trial-лимита)
+CURRENT_TASK: OPTIMIZATION_TASK — устранение лагов на Android (выполнено)
+NEXT_TASK: рантайм-проверка оптимизаций/FPS/настроек качества и NIGHT_2–NIGHT_4 в Godot 4.2+/4.8 на устройстве; экспорт APK
+LAST_COMMIT: оптимизация производительности (culling, redraw/пул частиц, antialias, качество/VSync/MSAA, debug-монитор); документация обновлена; validate/verify — OK
+
+## 2026-12-23 — OPTIMIZATION_TASK (производительность Android, выполнено)
+- **Что было самым тяжёлым (аудит):** безусловный `queue_redraw()` каждый кадр в `_process`
+  у `HUD`, `MainMenu` (включая вложенные кнопки), `NeonButton/NeonCard/NeonSlider/NeonToggle`,
+  `UIBackdrop`, объектов `objects.gd`, `Robot`, `Boss` и `Room`; `RoomArt` рисовал все `#`-тайлы
+  комнаты без culling; массовый `antialiased=true` в `draw_line/draw_arc/draw_polyline/draw_rect`;
+  частицы/кольца без общего лимита и пула; `StyleBoxFlat` пересоздавались в `_draw`; в
+  `project.godot` был включён MSAA 2D; настройки качества не влияли на эффекты.
+- **`room.gd`:** `RoomArt` рисует только тайлы/сетку в прямоугольнике камеры + 2 тайла запаса
+  (локальный rect через `get_global_transform_with_canvas()`), перерисовывается только при
+  сдвиге камеры/смене настроек; статика (фон/стены/сетка/звёзды) остаётся на отдельном
+  `CanvasItem` с `z_index=-1`. `Room._process` больше не вызывает `queue_redraw()` каждый кадр:
+  короткие bursts/gravity_fx перерисовываются по событию (лимиты: 40 живых частиц, 4 burst-пула,
+  4 gravity_fx), ambient-поле/магнит — ~10 Гц; словари частиц/вспышек переиспользуются через пул;
+  поле/шевроны/поверхности culling по камере; glow/частицы отключаются через `GameState.fx_*`.
+- **`objects.gd`:** объекты обновляют `_t` и перерисовываются через
+  `GameState.should_redraw_fx()` (~10 Гц) или по событию (нажатие/открытие/канал/сбор);
+  `Door` анимируется только пока `_open_t < 1.0`; на Low ambient-анимации замораживаются;
+  при смене настроек `Room` немедленно перерисовывает себя и дочерние объекты.
+- **`robot.gd`:** пул словарей частиц (лимит 36 вместо 56, переиспользование при спавне/смерти);
+  `queue_redraw()` в `_physics_process` только при движении/активных FX/состояниях; в покое —
+  ~8 Гц (на Low заморожено, события/урон/смена состояния перерисовывают сразу); массовый
+  antialias отключён.
+- **`boss.gd`:** тяжёлая логика остаётся в `_physics_process`; перерисовка 60 Гц только при
+  активных снарядах/опасностях/телеграфах, в покое — ~28 Гц; кольца ограничены 24 через пул-
+  обрезку; glow/antialias учитывают настройки.
+- **HUD/UI:** `HUD._process` перерисовывает HUD не чаще 10 Гц (события HP/тосты/босс/настройки
+  вызывают `queue_redraw()` сразу); `NeonButton`, `NeonCard`, `NeonSlider`, `NeonToggle`,
+  `UIBackdrop` и вложенные кнопки меню не перерисовываются в покое (только hover/нажатие/
+  изменение значения; пульс primary/boss — 8–15 Гц); `StyleBoxFlat` кэшируются в `NeonToggle/
+  NeonSlider/NeonCard`; `UIBackdrop` разделён на статический дочерний слой (фон/сетка/nebula)
+  и лёгкий overlay (звёзды/частицы/луч, 10 Гц), на Low overlay отключён.
+- **`main_menu.gd`:** фон — подготовленный PNG, левый градиент предрендерен в `GradientTexture2D`
+  (вместо 48 `draw_rect` каждый кадр); анимация меню 20 Гц на High / ~12 Гц на Medium, на Low
+  статичный кадр (логотип сразу видим); облака/птицы/частицы урезаны на Medium (2 птицы, 8
+  частиц) и отключены на Low; параллакс только на High; кнопки меню обновляются только при
+  hover/press и пульсируют ≤15 Гц.
+- **Antialiasing/рендер/настройки:** все массовые `draw_line/draw_polyline/draw_arc/draw_rect`
+  переведены на `antialiased=false`; `StyleBoxFlat.anti_aliasing=false`; в `project.godot`
+  `msaa_2d=0`, `screen_space_aa=0`, `window/vsync/vsync_mode=0`; `GameState._apply_quality()`
+  принудительно держит MSAA 2D/3D и screen-space AA выключенными. Дефолт для мобилки:
+  `quality=1` (Среднее), `fps_limit=60`, `vsync=false`, `debug_monitor=false`; в настройки
+  добавлены VSync и «Монитор производительности»; `GameState.fx_particles_enabled()/
+  fx_glow_enabled()/fx_parallax_enabled()/fx_ambient_enabled()/should_redraw_fx()` реально
+  управляют частицами, свечением, параллаксом, ambient-анимациями и antialias; на Low
+  отключаются частицы/свечение/параллакс/ambient-анимации.
+- **Профилирование:** в `main.gd` добавлен включаемый оверлей (CanvasLayer поверх fade) с
+  FPS/лимитом FPS, Draw Calls, Nodes/objects, Process ms, Physics ms; обновление 4 Гц.
+- **Испытания:** устранены старые ошибки лимитов свайпов, не связанные с оптимизацией:
+  `trial_03` 6→7 и `trial_09` 7→9 (оптимальные решения BFS требуют 7 и 9 свайпов).
+- **Проверки:** `python3 tools/validate_project.py` → **VALIDATION OK**;
+  `python3 tools/verify_levels.py` → **VERIFY: 175 levels checked, 0 failed**. Godot через
+  proot/headless не запускался (запрет ТЗ); реальный FPS/Draw Calls/Process Time и качество
+  картинки на устройстве нужно подтвердить при первом запуске в Godot 4.2+/4.8.
 
 ## 2026-12-23 — исправление Parse Error `room.gd:752` (выполнено)
 - `scripts/gameplay/room.gd:752`: `var moved := cell != push_crate.cell` → явный тип

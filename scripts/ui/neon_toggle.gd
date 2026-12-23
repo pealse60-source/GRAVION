@@ -11,6 +11,7 @@ var _anim := 0.0
 var _hovered := false
 var _hover := 0.0
 var _last_fire_ms := -100000
+var _sb: StyleBoxFlat = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -35,13 +36,17 @@ func set_pressed_silent(on: bool) -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	var prev_anim := _anim
+	var prev_hover := _hover
 	_anim = move_toward(_anim, 1.0 if button_pressed else 0.0, delta * 9.0)
 	_hover = move_toward(_hover, 1.0 if (_hovered or has_focus()) else 0.0, delta * 9.0)
-	queue_redraw()
+	if absf(_anim - prev_anim) > 0.0004 or absf(_hover - prev_hover) > 0.0004:
+		queue_redraw()
 
 func _toggle() -> void:
 	Audio.play_sfx("sfx_ui_press", 1.0)
 	button_pressed = not button_pressed
+	queue_redraw()
 	toggled.emit(button_pressed)
 
 func _gui_input(event: InputEvent) -> void:
@@ -86,12 +91,13 @@ func _draw() -> void:
 	if _anim > 0.01:
 		for gi in range(2):
 			draw_circle(Vector2(w - rad, h * 0.5), rad + 4.0 + float(gi) * 5.0, Color(accent2.r, accent2.g, accent2.b, 0.07 * _anim))
-	var sb := StyleBoxFlat.new()
+	var sb: StyleBoxFlat = _sb if _sb != null else StyleBoxFlat.new()
+	_sb = sb
 	sb.bg_color = fill
 	sb.border_color = border
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(int(ceil(rad)))
-	sb.anti_aliasing = true
+	sb.anti_aliasing = false
 	draw_style_box(sb, track)
 	var knob_x := lerpf(rad + 1.0, w - rad - 1.0, _anim)
 	var kr := rad - 5.0 + _hover * 0.6

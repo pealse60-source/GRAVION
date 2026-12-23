@@ -23,7 +23,9 @@ const DEFAULT_SETTINGS := {
 	"master_volume": 0.85, "music_volume": 0.65, "sfx_volume": 0.8, "robot_volume": 0.8,
 	"mute": false, "hud_scale": 1.05, "button_size": 1.15, "button_opacity": 0.85,
 	"button_offset_x": 0.0, "button_offset_y": 0.0, "hide_optional": false,
-	"quality": 2, "particles": true, "glow": true, "fps_limit": 60,
+	# Mobile-friendly defaults: medium quality, 60 fps cap, no vsync lock.
+	"quality": 1, "particles": true, "glow": true, "fps_limit": 60, "vsync": false,
+	"debug_monitor": false,
 	"swipe_sensitivity": 1.0, "swipe_min_length": 42.0, "swipe_area": 0.8,
 	"arrows_size": 1.2, "arrows_position": 2, "language": "ru", "vibration": true,
 }
@@ -34,6 +36,7 @@ func _ready() -> void:
 	progress = _default_progress()
 	load_game()
 	_apply_fps_limit()
+	_apply_vsync()
 	_apply_quality()
 	Audio.apply_settings()
 
@@ -233,6 +236,7 @@ func reset_settings() -> void:
 	settings_changed.emit()
 	language_changed.emit()
 	_apply_fps_limit()
+	_apply_vsync()
 	_apply_quality()
 	Audio.apply_settings()
 
@@ -243,6 +247,8 @@ func set_setting(key: String, value) -> void:
 		language_changed.emit()
 	if key == "fps_limit":
 		_apply_fps_limit()
+	elif key == "vsync":
+		_apply_vsync()
 	elif key == "quality":
 		_apply_quality()
 	Audio.apply_settings()
@@ -252,20 +258,49 @@ func _apply_fps_limit() -> void:
 	var lim := int(settings.get("fps_limit", 60))
 	Engine.max_fps = lim if lim > 0 else 0
 
+func _apply_vsync() -> void:
+	# Android/Mali benefits from an explicit 60 fps cap instead of forcing vsync.
+	DisplayServer.window_set_vsync_mode(
+		DisplayServer.VSYNC_ENABLED if bool(settings.get("vsync", false)) else DisplayServer.VSYNC_DISABLED)
+
 func _apply_quality() -> void:
-	# Quality controls only cheap, reversible render settings; gameplay code
-	# already respects the separate particles/glow toggles.
+	# Quality only drives lightweight effect switches; 2D MSAA stays off on GLES3.
 	var vp := get_viewport()
-	if vp == null:
-		return
-	var q := int(settings.get("quality", 2))
-	match q:
-		0:
-			vp.msaa_2d = Viewport.MSAA_DISABLED
-		1, 2:
-			vp.msaa_2d = Viewport.MSAA_2X
-		_:
-			vp.msaa_2d = Viewport.MSAA_2X
+	if vp != null:
+		vp.msaa_2d = Viewport.MSAA_DISABLED
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+
+func quality_level() -> int:
+	return clampi(int(settings.get("quality", 1)), 0, 2)
+
+func fx_ambient_enabled() -> bool:
+	# Low quality freezes ambient pulses/animations (still reacts to state changes).
+	return quality_level() >= 1
+
+func fx_particles_enabled() -> bool:
+	return quality_level() >= 1 and bool(settings.get("particles", true))
+
+func fx_glow_enabled() -> bool:
+	return quality_level() >= 1 and bool(settings.get("glow", true))
+
+func fx_parallax_enabled() -> bool:
+	return quality_level() >= 2
+
+func fx_antialias_enabled() -> bool:
+	# Large procedural shapes only; mass line/polyline AA is always disabled.
+	return quality_level() >= 2
+
+func should_redraw_fx(node: CanvasItem, delta: float, interval := 0.1) -> bool:
+	# Throttle ambient canvas animations to ~10 Hz instead of redrawing every frame.
+	if node == null or not is_instance_valid(node) or not fx_ambient_enabled():
+		return false
+	var acc := float(node.get_meta("fx_redraw_acc", 0.0)) + delta
+	if acc >= interval:
+		node.set_meta("fx_redraw_acc", fposmod(acc, interval))
+		return true
+	node.set_meta("fx_redraw_acc", acc)
+	return false
 
 func get_level(id) -> Dictionary:
 	if typeof(id) == TYPE_INT:

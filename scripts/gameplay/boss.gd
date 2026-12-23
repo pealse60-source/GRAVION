@@ -57,6 +57,7 @@ var _cycle_index := 0
 var _stun_left := 0.0
 var _shield_flash := 0.0
 var _telegraph_flash := 0.0
+var _redraw_accum := 0.0
 var _arena_flash := 0.0
 var _final_stage := false
 var _final_stage_timer := 0.0
@@ -607,7 +608,14 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	_time += delta
 	_phase_time += delta
-	queue_redraw()
+	# Smooth 60 Hz visual updates only while projectiles/hazards/telegraphs are
+	# live; idle pulsing rings run at ~28 Hz instead of every physics tick.
+	_redraw_accum += delta
+	var busy_fx := not projectiles.is_empty() or not _hazards.is_empty() \
+		or _telegraph_flash > 0.0 or _shield_flash > 0.0
+	if busy_fx or _redraw_accum >= 0.035:
+		_redraw_accum = 0.0
+		queue_redraw()
 	_update_rings(delta)
 	_update_hazards(delta)
 	_update_projectiles(delta)
@@ -783,6 +791,8 @@ func _update_hazards(delta: float) -> void:
 				_hazards.remove_at(i)
 
 func _add_ring(pos: Vector2, tint: Color, start_r := 14.0, life := 0.45, width := 2.2, grow := 150.0) -> void:
+	while rings.size() >= 24:
+		rings.pop_front()
 	rings.append({"pos": pos, "r": start_r, "life": life, "max": life, "color": tint, "width": width, "grow": grow})
 
 func _update_rings(delta: float) -> void:
@@ -1267,7 +1277,7 @@ func _station_ai_attack() -> void:
 func _draw() -> void:
 	if palette.is_empty():
 		palette = UITheme.WORLD_DEFAULT
-	var glow_on := bool(GameState.settings.get("glow", true))
+	var glow_on := GameState.fx_glow_enabled()
 	var accent := UITheme.col(palette, "accent")
 	var accent2 := UITheme.col(palette, "accent2")
 	var hazard := UITheme.col(palette, "hazard")
@@ -1289,32 +1299,32 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 				var b: Vector2 = _patrol_pts[(i + 1) % _patrol_pts.size()]
 				draw_dashed_line(a, b, Color(accent2.r, accent2.g, accent2.b, 0.18), 1.5, 10.0)
 			for i in range(3):
-				draw_arc(boss_pos, 44.0 + float(i) * 14.0 + sin(_t * 2.0 + float(i)) * 3.0, _t * 0.4 + float(i), _t * 0.4 + float(i) + PI * 0.7, 24, Color(accent2.r, accent2.g, accent2.b, 0.13), 1.5, true)
+				draw_arc(boss_pos, 44.0 + float(i) * 14.0 + sin(_t * 2.0 + float(i)) * 3.0, _t * 0.4 + float(i), _t * 0.4 + float(i) + PI * 0.7, 24, Color(accent2.r, accent2.g, accent2.b, 0.13), 1.5, false)
 		"magnet_colossus":
 			var pcol := _polarity_color()
 			for i in range(3):
 				var rr := 80.0 + float(i) * 46.0 + sin(_t * 2.0 + float(i)) * 5.0
-				draw_arc(boss_pos, rr, 0.0, TAU, 44, Color(pcol.r, pcol.g, pcol.b, 0.10 + 0.05 * sin(_t * 3.0 + float(i))), 1.8, true)
+				draw_arc(boss_pos, rr, 0.0, TAU, 44, Color(pcol.r, pcol.g, pcol.b, 0.10 + 0.05 * sin(_t * 3.0 + float(i))), 1.8, false)
 			if robot != null and is_instance_valid(robot):
 				draw_dashed_line(boss_pos, robot.position, Color(pcol.r, pcol.g, pcol.b, 0.16), 1.4, 8.0)
 		"hunter":
 			for tp in _trap_points:
 				var tpos: Vector2 = tp
 				var pulse := 0.5 + 0.5 * sin(_t * 5.0 + tpos.x * 0.05)
-				draw_arc(tpos, 20.0 + pulse * 3.0, 0.0, TAU, 24, Color(1.0, 0.72, 0.32, 0.30 + 0.25 * pulse), 1.8, true)
-				draw_line(tpos + Vector2(-9, -9), tpos + Vector2(9, 9), Color(1.0, 0.72, 0.32, 0.42), 1.6, true)
-				draw_line(tpos + Vector2(9, -9), tpos + Vector2(-9, 9), Color(1.0, 0.72, 0.32, 0.42), 1.6, true)
+				draw_arc(tpos, 20.0 + pulse * 3.0, 0.0, TAU, 24, Color(1.0, 0.72, 0.32, 0.30 + 0.25 * pulse), 1.8, false)
+				draw_line(tpos + Vector2(-9, -9), tpos + Vector2(9, 9), Color(1.0, 0.72, 0.32, 0.42), 1.6, false)
+				draw_line(tpos + Vector2(9, -9), tpos + Vector2(-9, 9), Color(1.0, 0.72, 0.32, 0.42), 1.6, false)
 			for sp in _shaft_points:
 				var spos: Vector2 = sp
-				draw_arc(spos, 15.0, 0.0, TAU, 20, Color(accent.r, accent.g, accent.b, 0.22), 1.4, true)
-				draw_arc(spos, 8.0 + sin(_t * 4.0) * 2.0, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.2, true)
+				draw_arc(spos, 15.0, 0.0, TAU, 20, Color(accent.r, accent.g, accent.b, 0.22), 1.4, false)
+				draw_arc(spos, 8.0 + sin(_t * 4.0) * 2.0, 0.0, TAU, 16, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.2, false)
 			if _tp_warn > 0.0:
-				draw_arc(_tp_dest, 22.0 + (0.55 - _tp_warn) * 36.0, 0.0, TAU, 24, Color(accent.r, accent.g, accent.b, 0.62), 2.2, true)
+				draw_arc(_tp_dest, 22.0 + (0.55 - _tp_warn) * 36.0, 0.0, TAU, 24, Color(accent.r, accent.g, accent.b, 0.62), 2.2, false)
 			if _hunter_aiming:
 				var tpos2 := _pounce_target
-				draw_arc(tpos2, 16.0, 0.0, TAU, 20, Color(1.0, 0.36, 0.54, 0.9), 2.0, true)
-				draw_line(tpos2 + Vector2(-22, 0), tpos2 + Vector2(22, 0), Color(1.0, 0.36, 0.54, 0.72), 1.5, true)
-				draw_line(tpos2 + Vector2(0, -22), tpos2 + Vector2(0, 22), Color(1.0, 0.36, 0.54, 0.72), 1.5, true)
+				draw_arc(tpos2, 16.0, 0.0, TAU, 20, Color(1.0, 0.36, 0.54, 0.9), 2.0, false)
+				draw_line(tpos2 + Vector2(-22, 0), tpos2 + Vector2(22, 0), Color(1.0, 0.36, 0.54, 0.72), 1.5, false)
+				draw_line(tpos2 + Vector2(0, -22), tpos2 + Vector2(0, 22), Color(1.0, 0.36, 0.54, 0.72), 1.5, false)
 				draw_dashed_line(_hunter_pos, tpos2, Color(1.0, 0.36, 0.54, 0.30), 1.6, 8.0)
 		"portal_keeper":
 			for i in range(_portal_all_pos.size()):
@@ -1326,7 +1336,7 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 					col = col.lerp(Color("#ffd166"), 0.5 + 0.5 * sin(_t * 22.0))
 				for j in range(2):
 					var rot := _t * (1.2 if j == 0 else -0.9) + float(i) * 0.7 + float(j) * PI
-					draw_arc(ppos, 16.0 + float(j) * 4.0, rot, rot + PI * 1.35, 18, Color(col.r, col.g, col.b, (0.72 - 0.2 * float(j)) * alpha_k), 2.0, true)
+					draw_arc(ppos, 16.0 + float(j) * 4.0, rot, rot + PI * 1.35, 18, Color(col.r, col.g, col.b, (0.72 - 0.2 * float(j)) * alpha_k), 2.0, false)
 				draw_circle(ppos, 5.0 + sin(_t * 4.0 + float(i)) * 1.2, Color(col.r, col.g, col.b, 0.5 * alpha_k))
 			var pairs := 2 if phase == 1 else 4
 			for k in range(0, mini(pairs, _portal_all_pos.size()) - 1, 2):
@@ -1340,7 +1350,7 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 				var zcol := Color("#b6ff5e")
 				var pulse := 0.5 + 0.5 * sin(_t * 3.2 + float(zi) * 1.1)
 				draw_circle(zpos, float(z["radius"]), Color(zcol.r, zcol.g, zcol.b, 0.055 + 0.02 * pulse))
-				draw_arc(zpos, float(z["radius"]), 0.0, TAU, 32, Color(zcol.r, zcol.g, zcol.b, 0.32 + 0.16 * pulse), 1.8, true)
+				draw_arc(zpos, float(z["radius"]), 0.0, TAU, 32, Color(zcol.r, zcol.g, zcol.b, 0.32 + 0.16 * pulse), 1.8, false)
 				for q in range(3):
 					var off := (float(q) - 1.0) * 16.0
 					var base := zpos + Vector2(-zdir.y, zdir.x) * off
@@ -1352,17 +1362,17 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 				var cut_c := sp + shift
 				draw_set_transform(cut_c, sin(ph) * 0.18, Vector2.ONE)
 				draw_rect(Rect2(-20, -13, 40, 26), Color(0.36, 0.22, 0.48, 0.30), true)
-				draw_rect(Rect2(-20, -13, 40, 26), Color(hazard.r, hazard.g, hazard.b, 0.45), false, 2.0, true)
-				draw_line(Vector2(-14, 0), Vector2(14, 0), Color(accent2.r, accent2.g, accent2.b, 0.35), 1.4, true)
+				draw_rect(Rect2(-20, -13, 40, 26), Color(hazard.r, hazard.g, hazard.b, 0.45), false, 2.0, false)
+				draw_line(Vector2(-14, 0), Vector2(14, 0), Color(accent2.r, accent2.g, accent2.b, 0.35), 1.4, false)
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"central_defender":
 			for i in range(_portal_extra.size()):
 				var pe: Vector2 = _portal_extra[i]
-				draw_arc(pe, 15.0, _t * 1.4 + float(i) * PI, _t * 1.4 + float(i) * PI + PI * 1.4, 18, Color(accent.r, accent.g, accent.b, 0.26), 1.8, true)
+				draw_arc(pe, 15.0, _t * 1.4 + float(i) * PI, _t * 1.4 + float(i) * PI + PI * 1.4, 18, Color(accent.r, accent.g, accent.b, 0.26), 1.8, false)
 			for i in range(cores.size()):
 				var c: Dictionary = cores[i]
 				var cpos: Vector2 = c["anchor"]
-				draw_arc(cpos, 22.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.16), 1.3, true)
+				draw_arc(cpos, 22.0, 0.0, TAU, 24, Color(accent2.r, accent2.g, accent2.b, 0.16), 1.3, false)
 		"station_ai":
 			var shift := float(phase - 1)
 			var tint := _boss_tint.lerp(Color("#ff7af5"), 0.4 + 0.15 * shift)
@@ -1372,7 +1382,7 @@ func _draw_arena_backdrop(glow_on: bool, accent: Color, accent2: Color, hazard: 
 			var gpos := _clamp_room(boss_pos + Vector2(0.0, 86.0))
 			for k in range(3):
 				var rr := 18.0 + float(k) * 8.0 + sin(_t * 3.0 + float(k) * 1.2) * 3.0
-				draw_arc(gpos, rr, _ai_shield_rot * (1.0 if k % 2 == 0 else -1.0), _ai_shield_rot * (1.0 if k % 2 == 0 else -1.0) + PI * 1.4, 22, Color(1.0, 0.48, 0.96, 0.22 + 0.08 * float(k)), 1.8, true)
+				draw_arc(gpos, rr, _ai_shield_rot * (1.0 if k % 2 == 0 else -1.0), _ai_shield_rot * (1.0 if k % 2 == 0 else -1.0) + PI * 1.4, 22, Color(1.0, 0.48, 0.96, 0.22 + 0.08 * float(k)), 1.8, false)
 			for c in cores:
 				if bool(c["alive"]):
 					var cpos2: Vector2 = c["pos"]
@@ -1393,7 +1403,7 @@ func _draw_rings() -> void:
 		var pos: Vector2 = rd["pos"]
 		var rr := float(rd["r"])
 		var w := float(rd.get("width", 2.2))
-		draw_arc(pos, rr, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.42 * life), w, true)
+		draw_arc(pos, rr, 0.0, TAU, 28, Color(c.r, c.g, c.b, 0.42 * life), w, false)
 
 func _draw_arrow(pos: Vector2, dir: Vector2, size: float, color: Color, width := 2.0) -> void:
 	var n := dir.normalized()
@@ -1401,9 +1411,9 @@ func _draw_arrow(pos: Vector2, dir: Vector2, size: float, color: Color, width :=
 		n = Vector2.DOWN
 	var tip := pos + n * size
 	var side := Vector2(-n.y, n.x) * width * 1.6
-	draw_line(pos - n * size * 0.6, tip, color, width, true)
-	draw_line(tip, tip - n * size * 0.7 + side, color, width, true)
-	draw_line(tip, tip - n * size * 0.7 - side, color, width, true)
+	draw_line(pos - n * size * 0.6, tip, color, width, false)
+	draw_line(tip, tip - n * size * 0.7 + side, color, width, false)
+	draw_line(tip, tip - n * size * 0.7 - side, color, width, false)
 
 func _draw_pads() -> void:
 	for pad in pads:
@@ -1415,18 +1425,18 @@ func _draw_pads() -> void:
 		var base_col := Color("#ffd166") if ready else Color(0.42, 0.46, 0.62, 0.55)
 		var pulse := 0.6 + 0.4 * sin(_t * 4.0 + ppos.x * 0.03)
 		draw_circle(ppos, 24.0, Color(0.04, 0.06, 0.14, 0.55))
-		draw_arc(ppos, 23.0, 0.0, TAU, 28, Color(base_col.r, base_col.g, base_col.b, 0.55 + 0.25 * pulse if ready else 0.35), 2.0, true)
+		draw_arc(ppos, 23.0, 0.0, TAU, 28, Color(base_col.r, base_col.g, base_col.b, 0.55 + 0.25 * pulse if ready else 0.35), 2.0, false)
 		if ready:
 			var dvec := _dir_vec(int(pd["dir"]))
 			_draw_arrow(ppos, dvec, 11.0, Color(base_col.r, base_col.g, base_col.b, 0.85 if aligned else 0.62), 2.2)
-			draw_arc(ppos, 18.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 22, Color(1.0, 0.94, 0.62, 0.95), 3.0, true)
+			draw_arc(ppos, 18.0, -PI * 0.5, -PI * 0.5 + TAU * prog, 22, Color(1.0, 0.94, 0.62, 0.95), 3.0, false)
 			if prog > 0.02:
 				draw_circle(ppos, 5.0 + prog * 4.0, Color(1.0, 0.94, 0.62, 0.35 + 0.4 * prog))
 		else:
 			var cd := clampf(float(pd["cooldown"]) / 6.5, 0.0, 1.0)
-			draw_arc(ppos, 17.0, -PI * 0.5, -PI * 0.5 + TAU * cd, 18, Color(0.55, 0.58, 0.74, 0.35), 2.0, true)
-			draw_line(ppos + Vector2(-6, -6), ppos + Vector2(6, 6), Color(0.55, 0.58, 0.74, 0.42), 1.6, true)
-			draw_line(ppos + Vector2(6, -6), ppos + Vector2(-6, 6), Color(0.55, 0.58, 0.74, 0.42), 1.6, true)
+			draw_arc(ppos, 17.0, -PI * 0.5, -PI * 0.5 + TAU * cd, 18, Color(0.55, 0.58, 0.74, 0.35), 2.0, false)
+			draw_line(ppos + Vector2(-6, -6), ppos + Vector2(6, 6), Color(0.55, 0.58, 0.74, 0.42), 1.6, false)
+			draw_line(ppos + Vector2(6, -6), ppos + Vector2(-6, 6), Color(0.55, 0.58, 0.74, 0.42), 1.6, false)
 
 func _draw_hazards(glow_on: bool) -> void:
 	for h in _hazards:
@@ -1442,26 +1452,26 @@ func _draw_hazards(glow_on: bool) -> void:
 				"circle":
 					var cp: Vector2 = hd["pos"]
 					draw_circle(cp, float(hd["radius"]) + 8.0, Color(col.r, col.g, col.b, 0.06 + 0.06 * warn_k))
-					draw_arc(cp, float(hd["radius"]) + 8.0, 0.0, TAU, 32, Color(col.r, col.g, col.b, a), 2.2, true)
-					draw_arc(cp, (float(hd["radius"]) + 8.0) * warn_k, 0.0, TAU, 24, Color(col.r, col.g, col.b, a * 0.65), 1.6, true)
+					draw_arc(cp, float(hd["radius"]) + 8.0, 0.0, TAU, 32, Color(col.r, col.g, col.b, a), 2.2, false)
+					draw_arc(cp, (float(hd["radius"]) + 8.0) * warn_k, 0.0, TAU, 24, Color(col.r, col.g, col.b, a * 0.65), 1.6, false)
 				"line":
 					var la: Vector2 = hd["a"]
 					var lb: Vector2 = hd["b"]
 					draw_dashed_line(la, lb, Color(col.r, col.g, col.b, a * 0.85), 2.0, 12.0)
-					draw_line(la, lb, Color(col.r, col.g, col.b, a * 0.28), float(hd["width"]) * 0.4, true)
+					draw_line(la, lb, Color(col.r, col.g, col.b, a * 0.28), float(hd["width"]) * 0.4, false)
 					draw_circle(la, 5.0, Color(col.r, col.g, col.b, a))
 					draw_circle(lb, 5.0, Color(col.r, col.g, col.b, a))
 				"shock":
 					var sp: Vector2 = hd["pos"]
-					draw_arc(sp, float(hd["radius"]), 0.0, TAU, 44, Color(col.r, col.g, col.b, a * 0.8), 2.2, true)
-					draw_arc(sp, float(hd["radius"]) * warn_k, 0.0, TAU, 36, Color(col.r, col.g, col.b, a * 0.45), 1.6, true)
+					draw_arc(sp, float(hd["radius"]), 0.0, TAU, 44, Color(col.r, col.g, col.b, a * 0.8), 2.2, false)
+					draw_arc(sp, float(hd["radius"]) * warn_k, 0.0, TAU, 36, Color(col.r, col.g, col.b, a * 0.45), 1.6, false)
 				"shrink":
 					var sc: Vector2 = hd["center"]
 					var hw := float(hd["half_w"])
 					var hh := float(hd["half_h"])
-					draw_rect(Rect2(sc.x - hw, sc.y - hh, hw * 2.0, hh * 2.0), Color(col.r, col.g, col.b, a * 0.55), false, 2.4, true)
-					draw_line(sc + Vector2(-hw - 10, 0), sc + Vector2(-hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, true)
-					draw_line(sc + Vector2(hw - 10, 0), sc + Vector2(hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, true)
+					draw_rect(Rect2(sc.x - hw, sc.y - hh, hw * 2.0, hh * 2.0), Color(col.r, col.g, col.b, a * 0.55), false, 2.4, false)
+					draw_line(sc + Vector2(-hw - 10, 0), sc + Vector2(-hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, false)
+					draw_line(sc + Vector2(hw - 10, 0), sc + Vector2(hw + 10, 0), Color(col.r, col.g, col.b, a), 3.0, false)
 		else:
 			var lk := clampf(lv / maxf(0.001, float(hd["max_live"])), 0.0, 1.0)
 			var a2 := 0.55 + 0.4 * lk
@@ -1469,33 +1479,33 @@ func _draw_hazards(glow_on: bool) -> void:
 				"circle":
 					var c2: Vector2 = hd["pos"]
 					draw_circle(c2, float(hd["radius"]) + 8.0, Color(col.r, col.g, col.b, 0.20 + 0.12 * lk))
-					draw_arc(c2, float(hd["radius"]) + 8.0, 0.0, TAU, 32, Color(col.r, col.g, col.b, a2), 3.0, true)
+					draw_arc(c2, float(hd["radius"]) + 8.0, 0.0, TAU, 32, Color(col.r, col.g, col.b, a2), 3.0, false)
 					draw_circle(c2, 6.0 + 3.0 * lk, Color(1.0, 0.95, 0.98, 0.75))
 				"line":
 					var l2a: Vector2 = hd["a"]
 					var l2b: Vector2 = hd["b"]
 					var lw := float(hd["width"])
 					if glow_on:
-						draw_line(l2a, l2b, Color(col.r, col.g, col.b, 0.16), lw + 14.0, true)
-					draw_line(l2a, l2b, Color(col.r, col.g, col.b, 0.72), lw, true)
-					draw_line(l2a, l2b, Color(1.0, 0.95, 0.98, 0.72 * lk), maxf(2.0, lw * 0.3), true)
+						draw_line(l2a, l2b, Color(col.r, col.g, col.b, 0.16), lw + 14.0, false)
+					draw_line(l2a, l2b, Color(col.r, col.g, col.b, 0.72), lw, false)
+					draw_line(l2a, l2b, Color(1.0, 0.95, 0.98, 0.72 * lk), maxf(2.0, lw * 0.3), false)
 				"shock":
 					var s2: Vector2 = hd["pos"]
 					var t := 1.0 - lk
 					var cur_r := float(hd["radius"]) * t
 					if glow_on:
-						draw_arc(s2, cur_r, 0.0, TAU, 44, Color(col.r, col.g, col.b, 0.25), 16.0, true)
-					draw_arc(s2, cur_r, 0.0, TAU, 44, Color(col.r, col.g, col.b, a2), 4.0, true)
+						draw_arc(s2, cur_r, 0.0, TAU, 44, Color(col.r, col.g, col.b, 0.25), 16.0, false)
+					draw_arc(s2, cur_r, 0.0, TAU, 44, Color(col.r, col.g, col.b, a2), 4.0, false)
 				"shrink":
 					var s3: Vector2 = hd["center"]
 					var t2 := 1.0 - lk
 					var cur_hw := lerpf(float(hd["half_w"]), 18.0, t2)
 					var cur_hh := lerpf(float(hd["half_h"]), 18.0, t2)
-					draw_line(s3 + Vector2(-cur_hw, -cur_hh), s3 + Vector2(-cur_hw, cur_hh), Color(col.r, col.g, col.b, a2), 4.0, true)
-					draw_line(s3 + Vector2(cur_hw, -cur_hh), s3 + Vector2(cur_hw, cur_hh), Color(col.r, col.g, col.b, a2), 4.0, true)
+					draw_line(s3 + Vector2(-cur_hw, -cur_hh), s3 + Vector2(-cur_hw, cur_hh), Color(col.r, col.g, col.b, a2), 4.0, false)
+					draw_line(s3 + Vector2(cur_hw, -cur_hh), s3 + Vector2(cur_hw, cur_hh), Color(col.r, col.g, col.b, a2), 4.0, false)
 					if glow_on:
-						draw_line(s3 + Vector2(-cur_hw, -cur_hh), s3 + Vector2(-cur_hw, cur_hh), Color(col.r, col.g, col.b, 0.16), 14.0, true)
-						draw_line(s3 + Vector2(cur_hw, -cur_hh), s3 + Vector2(cur_hw, cur_hh), Color(col.r, col.g, col.b, 0.16), 14.0, true)
+						draw_line(s3 + Vector2(-cur_hw, -cur_hh), s3 + Vector2(-cur_hw, cur_hh), Color(col.r, col.g, col.b, 0.16), 14.0, false)
+						draw_line(s3 + Vector2(cur_hw, -cur_hh), s3 + Vector2(cur_hw, cur_hh), Color(col.r, col.g, col.b, 0.16), 14.0, false)
 
 func _draw_cores(glow_on: bool, accent2: Color, hazard: Color) -> void:
 	var vulnerable := _cores_vulnerable()
@@ -1503,7 +1513,7 @@ func _draw_cores(glow_on: bool, accent2: Color, hazard: Color) -> void:
 		var c: Dictionary = cores[i]
 		var p := _core_visual_pos(i)
 		if not bool(c.get("alive", false)):
-			draw_arc(p, 11.0, 0.0, TAU, 18, Color(0.40, 0.42, 0.58, 0.32), 1.6, true)
+			draw_arc(p, 11.0, 0.0, TAU, 18, Color(0.40, 0.42, 0.58, 0.32), 1.6, false)
 			draw_circle(p, 3.0, Color(0.35, 0.36, 0.50, 0.35))
 			continue
 		var pulse := 0.72 + 0.28 * sin(_t * 4.6 + float(i) * 1.2)
@@ -1512,7 +1522,7 @@ func _draw_cores(glow_on: bool, accent2: Color, hazard: Color) -> void:
 				UITheme.draw_glow_circle(self, p, 24.0, accent2)
 				draw_circle(p, 16.0, Color(accent2.r, accent2.g, accent2.b, 0.18))
 			draw_circle(p, 9.5, Color(0.10, 0.08, 0.26))
-			draw_arc(p, 12.0, _t * 1.9 + float(i), _t * 1.9 + float(i) + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.95 * pulse), 2.5, true)
+			draw_arc(p, 12.0, _t * 1.9 + float(i), _t * 1.9 + float(i) + PI * 1.4, 18, Color(accent2.r, accent2.g, accent2.b, 0.95 * pulse), 2.5, false)
 			draw_circle(p, 4.8 + sin(_t * 5.0 + float(i)) * 0.8, Color(1.0, 0.95, 1.0, 0.94))
 		else:
 			var blinking := _warn_played and _cycle_timer <= 1.0
@@ -1520,15 +1530,15 @@ func _draw_cores(glow_on: bool, accent2: Color, hazard: Color) -> void:
 			var scol := Color(0.58, 0.78, 1.0, sh)
 			if _shield_flash > 0.0:
 				scol = Color(1.0, 0.92, 0.78, 0.85)
-			draw_arc(p, 17.0, 0.0, TAU, 24, scol, 2.2, true)
+			draw_arc(p, 17.0, 0.0, TAU, 24, scol, 2.2, false)
 			for k in range(6):
 				var a := TAU * float(k) / 6.0 + _t * (0.8 if blinking else 0.25)
 				var q := p + Vector2.from_angle(a) * 17.0
-				draw_line(q + Vector2.from_angle(a + PI * 0.5) * 3.0, q + Vector2.from_angle(a - PI * 0.5) * 3.0, scol, 1.6, true)
+				draw_line(q + Vector2.from_angle(a + PI * 0.5) * 3.0, q + Vector2.from_angle(a - PI * 0.5) * 3.0, scol, 1.6, false)
 			draw_circle(p, 8.0, Color(0.10, 0.10, 0.24, 0.88))
 			draw_circle(p, 4.2, Color(accent2.r * 0.55, accent2.g * 0.55, accent2.b * 0.55, 0.72))
-			draw_line(p + Vector2(-3.5, 0), p + Vector2(3.5, 0), Color(1, 1, 1, 0.42), 1.4, true)
-			draw_line(p + Vector2(0, -3.5), p + Vector2(0, 3.5), Color(1, 1, 1, 0.42), 1.4, true)
+			draw_line(p + Vector2(-3.5, 0), p + Vector2(3.5, 0), Color(1, 1, 1, 0.42), 1.4, false)
+			draw_line(p + Vector2(0, -3.5), p + Vector2(0, 3.5), Color(1, 1, 1, 0.42), 1.4, false)
 
 func _draw_projectiles(glow_on: bool) -> void:
 	for p in projectiles:
@@ -1569,16 +1579,16 @@ func _draw_boss_shape(glow_on: bool, accent: Color, accent2: Color, hazard: Colo
 
 func _draw_shield_bubble(pos: Vector2, radius: float, color: Color) -> void:
 	var pulse := 0.6 + 0.4 * sin(_t * 3.0)
-	draw_arc(pos, radius, _t * 0.5, _t * 0.5 + TAU, 36, Color(color.r, color.g, color.b, 0.35 + 0.25 * pulse), 2.0, true)
+	draw_arc(pos, radius, _t * 0.5, _t * 0.5 + TAU, 36, Color(color.r, color.g, color.b, 0.35 + 0.25 * pulse), 2.0, false)
 	for k in range(6):
 		var a := _t * 0.35 + TAU * float(k) / 6.0
-		draw_arc(pos + Vector2.from_angle(a) * radius * 0.82, radius * 0.18, a + PI * 0.2, a + PI * 0.8, 8, Color(color.r, color.g, color.b, 0.45 + 0.3 * pulse), 1.6, true)
+		draw_arc(pos + Vector2.from_angle(a) * radius * 0.82, radius * 0.18, a + PI * 0.2, a + PI * 0.8, 8, Color(color.r, color.g, color.b, 0.45 + 0.3 * pulse), 1.6, false)
 
 func _draw_dead_wreck(pos: Vector2, tint: Color) -> void:
-	draw_arc(pos, 30.0, 0.0, TAU, 24, Color(1, 1, 1, 0.10), 2.0, true)
+	draw_arc(pos, 30.0, 0.0, TAU, 24, Color(1, 1, 1, 0.10), 2.0, false)
 	for k in range(5):
 		var a := TAU * float(k) / 5.0 + 0.4
-		draw_line(pos + Vector2.from_angle(a) * 10.0, pos + Vector2.from_angle(a + 0.5) * 28.0, Color(tint.r, tint.g, tint.b, 0.20), 2.0, true)
+		draw_line(pos + Vector2.from_angle(a) * 10.0, pos + Vector2.from_angle(a + 0.5) * 28.0, Color(tint.r, tint.g, tint.b, 0.20), 2.0, false)
 		draw_circle(pos + Vector2.from_angle(a + 0.5) * 28.0, 2.2, Color(tint.r, tint.g, tint.b, 0.30))
 
 func _draw_guardian(glow_on: bool, accent: Color, accent2: Color, hazard: Color) -> void:
@@ -1593,14 +1603,14 @@ func _draw_guardian(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 		var p1 := c + Vector2.from_angle(ang - half) * reach
 		var p2 := c + Vector2.from_angle(ang + half) * reach
 		draw_colored_polygon(PackedVector2Array([c, p1, p2]), Color(accent2.r, accent2.g, accent2.b, 0.07 + 0.04 * float(phase - 1)))
-		draw_line(c, p1, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.4, true)
-		draw_line(c, p2, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.4, true)
+		draw_line(c, p1, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.4, false)
+		draw_line(c, p2, Color(accent2.r, accent2.g, accent2.b, 0.24), 1.4, false)
 	# shoulder wings + cannons
 	var wing_col := Color(0.24, 0.28, 0.50)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-28, -18), c + Vector2(-62, -34), c + Vector2(-58, -14), c + Vector2(-34, -4)]), wing_col)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(28, -18), c + Vector2(62, -34), c + Vector2(58, -14), c + Vector2(34, -4)]), wing_col)
-	draw_line(c + Vector2(-44, -24), c + Vector2(-72, -30), Color(0.48, 0.56, 0.78), 5.0, true)
-	draw_line(c + Vector2(44, -24), c + Vector2(72, -30), Color(0.48, 0.56, 0.78), 5.0, true)
+	draw_line(c + Vector2(-44, -24), c + Vector2(-72, -30), Color(0.48, 0.56, 0.78), 5.0, false)
+	draw_line(c + Vector2(44, -24), c + Vector2(72, -30), Color(0.48, 0.56, 0.78), 5.0, false)
 	draw_circle(c + Vector2(-73, -30), 4.0, accent2)
 	draw_circle(c + Vector2(73, -30), 4.0, accent2)
 	# hover thrusters
@@ -1613,8 +1623,8 @@ func _draw_guardian(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 		var a := TAU * float(k) / 6.0 + PI / 6.0
 		hex_pts.append(c + Vector2.from_angle(a) * 34.0)
 	draw_colored_polygon(hex_pts, Color(0.19, 0.16, 0.40))
-	draw_polyline(PackedVector2Array([hex_pts[0], hex_pts[1], hex_pts[2], hex_pts[3], hex_pts[4], hex_pts[5], hex_pts[0]]), Color(accent.r, accent.g, accent.b, 0.85), 2.6, true)
-	draw_arc(c, 24.0, _t * 0.8, _t * 0.8 + PI * 1.5, 22, Color(accent2.r, accent2.g, accent2.b, 0.5), 1.8, true)
+	draw_polyline(PackedVector2Array([hex_pts[0], hex_pts[1], hex_pts[2], hex_pts[3], hex_pts[4], hex_pts[5], hex_pts[0]]), Color(accent.r, accent.g, accent.b, 0.85), 2.6, false)
+	draw_arc(c, 24.0, _t * 0.8, _t * 0.8 + PI * 1.5, 22, Color(accent2.r, accent2.g, accent2.b, 0.5), 1.8, false)
 	# visor + eye tracking
 	var eye_col := hazard if (phase >= 3 or _vuln_left > 0.0) else accent2
 	draw_rect(Rect2(c.x - 19.0, c.y - 6.0, 38.0, 10.0), Color(0.05, 0.06, 0.14, 0.92), true)
@@ -1627,7 +1637,7 @@ func _draw_guardian(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 		var px := c.x - float(max_phases - 1) * 5.0 + float(k) * 10.0
 		draw_circle(Vector2(px, c.y + 26.0), 2.4, Color(1.0, 0.86, 0.56, 0.9) if k < phase else Color(1, 1, 1, 0.18))
 	if phase >= 2:
-		draw_polyline(PackedVector2Array([c + Vector2(-20, 10), c + Vector2(-12, 18), c + Vector2(-18, 26)]), Color(1, 0.62, 0.42, 0.75), 1.6, true)
+		draw_polyline(PackedVector2Array([c + Vector2(-20, 10), c + Vector2(-12, 18), c + Vector2(-18, 26)]), Color(1, 0.62, 0.42, 0.75), 1.6, false)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(c, 44.0, Color(accent2.r, accent2.g, accent2.b, 0.2))
 
@@ -1639,7 +1649,7 @@ func _draw_colossus(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 	for k in range(2):
 		var rr := 56.0 + float(k) * 12.0 + sin(_t * 3.0 + float(k)) * 4.0
 		var a0 := _t * (1.2 if _polarity > 0 else -1.2) + float(k)
-		draw_arc(base, rr, a0, a0 + PI * 1.2, 26, Color(pcol.r, pcol.g, pcol.b, 0.25), 2.0, true)
+		draw_arc(base, rr, a0, a0 + PI * 1.2, 26, Color(pcol.r, pcol.g, pcol.b, 0.25), 2.0, false)
 	var ang := -PI * 0.5
 	if robot != null and is_instance_valid(robot):
 		var dv := robot.position - base
@@ -1647,16 +1657,16 @@ func _draw_colossus(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 			ang = dv.angle()
 	draw_set_transform(base, ang, Vector2.ONE)
 	# horseshoe magnet opening toward the robot
-	draw_arc(Vector2(-18, 0), 32.0, PI * 0.5, PI * 1.5, 22, Color(0.30, 0.34, 0.44), 20.0, true)
-	draw_arc(Vector2(-18, 0), 32.0, PI * 0.5, PI * 1.5, 22, pcol.lerp(Color(0.55, 0.56, 0.64), 0.3), 16.0, true)
+	draw_arc(Vector2(-18, 0), 32.0, PI * 0.5, PI * 1.5, 22, Color(0.30, 0.34, 0.44), 20.0, false)
+	draw_arc(Vector2(-18, 0), 32.0, PI * 0.5, PI * 1.5, 22, pcol.lerp(Color(0.55, 0.56, 0.64), 0.3), 16.0, false)
 	for sy in [-32.0, 32.0]:
 		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(0.26, 0.30, 0.40), true)
-		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(pcol.r, pcol.g, pcol.b, 0.78), false, 2.0, true)
+		draw_rect(Rect2(-18.0, float(sy) - 8.0, 44.0, 16.0), Color(pcol.r, pcol.g, pcol.b, 0.78), false, 2.0, false)
 		draw_rect(Rect2(18.0, float(sy) - 7.0, 8.0, 14.0), Color(1.0, 0.92, 0.90, 0.78), true)
-		draw_line(Vector2(-8.0, float(sy)), Vector2(14.0, float(sy)), Color(1, 1, 1, 0.22), 1.6, true)
+		draw_line(Vector2(-8.0, float(sy)), Vector2(14.0, float(sy)), Color(1, 1, 1, 0.22), 1.6, false)
 	# central coil
 	draw_circle(Vector2(-4, 0), 22.0, Color(0.14, 0.15, 0.26))
-	draw_arc(Vector2(-4, 0), 22.0, 0.0, TAU, 26, Color(pcol.r, pcol.g, pcol.b, 0.85), 2.4, true)
+	draw_arc(Vector2(-4, 0), 22.0, 0.0, TAU, 26, Color(pcol.r, pcol.g, pcol.b, 0.85), 2.4, false)
 	for k in range(4):
 		var a := _t * (1.6 if _polarity > 0 else -1.6) + TAU * float(k) / 4.0
 		draw_circle(Vector2(-4, 0) + Vector2.from_angle(a) * 15.0, 3.2, Color(1, 0.92, 0.78, 0.85))
@@ -1671,7 +1681,7 @@ func _draw_colossus(glow_on: bool, accent: Color, accent2: Color, hazard: Color)
 		var bp := base + Vector2.from_angle(a2) * 56.0
 		draw_set_transform(bp, a2, Vector2.ONE)
 		draw_rect(Rect2(-11, -7, 22, 14), Color(0.22, 0.24, 0.36), true)
-		draw_rect(Rect2(-11, -7, 22, 14), Color(pcol.r, pcol.g, pcol.b, 0.65), false, 1.8, true)
+		draw_rect(Rect2(-11, -7, 22, 14), Color(pcol.r, pcol.g, pcol.b, 0.65), false, 1.8, false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(base, 48.0, Color(pcol.r, pcol.g, pcol.b, 0.2))
@@ -1692,26 +1702,26 @@ func _draw_hunter(glow_on: bool, _accent: Color, _accent2: Color, _hazard: Color
 		UITheme.draw_glow_circle(self, h, 46.0, Color("#ff5c8a"))
 	for k in range(3):
 		var ga := ang + PI + float(k) * 0.08
-		draw_arc(h + Vector2.from_angle(ga) * (20.0 + float(k) * 14.0), 6.0 - float(k) * 1.2, 0.0, TAU, 12, Color(0.56, 0.32, 0.78, 0.20 - 0.04 * float(k)), 2.0, true)
+		draw_arc(h + Vector2.from_angle(ga) * (20.0 + float(k) * 14.0), 6.0 - float(k) * 1.2, 0.0, TAU, 12, Color(0.56, 0.32, 0.78, 0.20 - 0.04 * float(k)), 2.0, false)
 	draw_set_transform(h, ang, Vector2(1.0 + (0.12 if aiming else 0.0), 1.0))
 	var tail_pts := PackedVector2Array()
 	for k in range(7):
 		var tx := -18.0 - float(k) * 8.0
 		var ty := sin(_t * 6.0 - float(k) * 0.7) * 6.0 * (float(k) / 6.0 + 0.2)
 		tail_pts.append(Vector2(tx, ty))
-	draw_polyline(tail_pts, Color(0.30, 0.22, 0.46), 4.0, true)
-	draw_polyline(tail_pts, Color(1.0, 0.36, 0.54, 0.55), 1.6, true)
+	draw_polyline(tail_pts, Color(0.30, 0.22, 0.46), 4.0, false)
+	draw_polyline(tail_pts, Color(1.0, 0.36, 0.54, 0.55), 1.6, false)
 	draw_circle(tail_pts[tail_pts.size() - 1], 3.2, Color("#ff5c8a"))
 	for sx in [-10.0, 8.0]:
 		for sy in [-1.0, 1.0]:
 			var hip := Vector2(float(sx), 10.0 * float(sy))
 			var knee := Vector2(float(sx) - 8.0, 20.0 * float(sy) + sin(_t * 8.0 + float(sx)) * 2.0)
 			var foot := Vector2(float(sx) + 8.0, 25.0 * float(sy))
-			draw_polyline(PackedVector2Array([hip, knee, foot]), Color(0.26, 0.20, 0.38), 4.0, true)
+			draw_polyline(PackedVector2Array([hip, knee, foot]), Color(0.26, 0.20, 0.38), 4.0, false)
 			draw_circle(knee, 2.6, Color(0.62, 0.42, 0.78))
 	var body_pts := PackedVector2Array([Vector2(34, 0), Vector2(8, -13), Vector2(-16, -10), Vector2(-24, 0), Vector2(-16, 10), Vector2(8, 13)])
 	draw_colored_polygon(body_pts, Color(0.18, 0.13, 0.30))
-	draw_polyline(PackedVector2Array([body_pts[0], body_pts[1], body_pts[2], body_pts[3], body_pts[4], body_pts[5], body_pts[0]]), Color(1.0, 0.36, 0.54, 0.8), 2.2, true)
+	draw_polyline(PackedVector2Array([body_pts[0], body_pts[1], body_pts[2], body_pts[3], body_pts[4], body_pts[5], body_pts[0]]), Color(1.0, 0.36, 0.54, 0.8), 2.2, false)
 	draw_colored_polygon(PackedVector2Array([Vector2(-6, -10), Vector2(-18, -20), Vector2(-20, -8)]), Color(0.36, 0.24, 0.52))
 	draw_colored_polygon(PackedVector2Array([Vector2(-6, 10), Vector2(-18, 20), Vector2(-20, 8)]), Color(0.36, 0.24, 0.52))
 	var eye_glow := 1.0 if aiming else 0.72 + 0.28 * sin(_t * 5.0)
@@ -1733,20 +1743,20 @@ func _draw_portal_keeper(glow_on: bool, accent: Color, accent2: Color, _hazard: 
 	for k in range(2):
 		var rot := _t * (0.8 if k == 0 else -1.1)
 		var rr := 42.0 + float(k) * 10.0
-		draw_arc(c, rr, rot, rot + PI * 1.25, 26, Color(accent.r, accent.g, accent.b, 0.38), 2.0, true)
-		draw_arc(c, rr, rot + PI, rot + PI * 2.25, 26, Color(pcol.r, pcol.g, pcol.b, 0.32), 1.8, true)
+		draw_arc(c, rr, rot, rot + PI * 1.25, 26, Color(accent.r, accent.g, accent.b, 0.38), 2.0, false)
+		draw_arc(c, rr, rot + PI, rot + PI * 2.25, 26, Color(pcol.r, pcol.g, pcol.b, 0.32), 1.8, false)
 	for k in range(3):
 		var a := _t * (0.9 + 0.2 * float(k)) + TAU * float(k) / 3.0
 		var bp := c + Vector2.from_angle(a) * 58.0
 		draw_set_transform(bp, a, Vector2.ONE)
-		draw_arc(Vector2.ZERO, 10.0, -PI * 0.6, PI * 0.6, 12, Color(pcol.r, pcol.g, pcol.b, 0.8), 3.0, true)
+		draw_arc(Vector2.ZERO, 10.0, -PI * 0.6, PI * 0.6, 12, Color(pcol.r, pcol.g, pcol.b, 0.8), 3.0, false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		draw_circle(bp, 2.4, Color(1, 1, 1, 0.75))
 	var ob_pts := PackedVector2Array([c + Vector2(0, -46), c + Vector2(22, -18), c + Vector2(16, 34), c + Vector2(0, 46), c + Vector2(-16, 34), c + Vector2(-22, -18)])
 	draw_colored_polygon(ob_pts, Color(0.13, 0.11, 0.28))
-	draw_polyline(PackedVector2Array([ob_pts[0], ob_pts[1], ob_pts[2], ob_pts[3], ob_pts[4], ob_pts[5], ob_pts[0]]), Color(pcol.r, pcol.g, pcol.b, 0.78), 2.4, true)
-	draw_line(c + Vector2(0, -36), c + Vector2(0, 36), Color(accent2.r, accent2.g, accent2.b, 0.35), 1.6, true)
-	draw_line(c + Vector2(-12, -10), c + Vector2(12, -10), Color(accent2.r, accent2.g, accent2.b, 0.25), 1.2, true)
+	draw_polyline(PackedVector2Array([ob_pts[0], ob_pts[1], ob_pts[2], ob_pts[3], ob_pts[4], ob_pts[5], ob_pts[0]]), Color(pcol.r, pcol.g, pcol.b, 0.78), 2.4, false)
+	draw_line(c + Vector2(0, -36), c + Vector2(0, 36), Color(accent2.r, accent2.g, accent2.b, 0.35), 1.6, false)
+	draw_line(c + Vector2(-12, -10), c + Vector2(12, -10), Color(accent2.r, accent2.g, accent2.b, 0.25), 1.2, false)
 	for k in range(3):
 		var ey := float(k - 1) * 13.0
 		var active_eye := k <= phase - 1 or _cores_vulnerable()
@@ -1755,7 +1765,7 @@ func _draw_portal_keeper(glow_on: bool, accent: Color, accent2: Color, _hazard: 
 		if k == 0:
 			draw_circle(c + Vector2(0, ey - 2.0), 2.0, Color(1, 1, 1, 0.9))
 	if _swap_pending:
-		draw_arc(c, 30.0 + (0.85 - _swap_warn) * 24.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.45, 0.55), 2.2, true)
+		draw_arc(c, 30.0 + (0.85 - _swap_warn) * 24.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.45, 0.55), 2.2, false)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(c, 50.0, Color(0.70, 0.42, 1.0, 0.2))
 
@@ -1768,7 +1778,7 @@ func _draw_distorter(glow_on: bool, _accent: Color, accent2: Color, _hazard: Col
 	if phase >= 2:
 		for k in range(2):
 			var off := Vector2(sin(_t * 17.0 + float(k) * 2.0) * 6.0, cos(_t * 13.0 + float(k)) * 5.0)
-			draw_arc(c + off, 26.0 + float(k) * 4.0, _t * 1.2, _t * 1.2 + PI, 18, Color(pcol.r, pcol.g, pcol.b, 0.20), 1.6, true)
+			draw_arc(c + off, 26.0 + float(k) * 4.0, _t * 1.2, _t * 1.2 + PI, 18, Color(pcol.r, pcol.g, pcol.b, 0.20), 1.6, false)
 	for k in range(5):
 		var a := _t * (0.65 + 0.12 * float(k)) + TAU * float(k) / 5.0
 		var rad := 42.0 + float(k % 2) * 12.0
@@ -1777,19 +1787,19 @@ func _draw_distorter(glow_on: bool, _accent: Color, accent2: Color, _hazard: Col
 		var w := 22.0 if k % 2 == 0 else 14.0
 		var h := 8.0 if k % 2 == 0 else 12.0
 		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(0.22, 0.16, 0.38))
-		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(lcol.r, lcol.g, lcol.b, 0.65), false, 1.8, true)
+		draw_rect(Rect2(-w * 0.5, -h * 0.5, w, h), Color(lcol.r, lcol.g, lcol.b, 0.65), false, 1.8, false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	draw_set_transform(c, sin(_t * 1.6) * 0.12 + (0.15 if phase >= 3 else 0.0), Vector2.ONE)
 	var prism := PackedVector2Array([Vector2(0, -36), Vector2(26, -6), Vector2(16, 34), Vector2(0, 24), Vector2(-18, 32), Vector2(-26, -8)])
 	draw_colored_polygon(prism, Color(0.15, 0.10, 0.28))
-	draw_polyline(PackedVector2Array([prism[0], prism[1], prism[2], prism[3], prism[4], prism[5], prism[0]]), Color(pcol.r, pcol.g, pcol.b, 0.85), 2.4, true)
-	draw_polyline(PackedVector2Array([Vector2(-8, -28), Vector2(2, -10), Vector2(-6, 6), Vector2(4, 22)]), Color(lcol.r, lcol.g, lcol.b, 0.75), 2.0, true)
-	draw_polyline(PackedVector2Array([Vector2(12, -16), Vector2(6, 2), Vector2(14, 18)]), Color(lcol.r, lcol.g, lcol.b, 0.55), 1.6, true)
+	draw_polyline(PackedVector2Array([prism[0], prism[1], prism[2], prism[3], prism[4], prism[5], prism[0]]), Color(pcol.r, pcol.g, pcol.b, 0.85), 2.4, false)
+	draw_polyline(PackedVector2Array([Vector2(-8, -28), Vector2(2, -10), Vector2(-6, 6), Vector2(4, 22)]), Color(lcol.r, lcol.g, lcol.b, 0.75), 2.0, false)
+	draw_polyline(PackedVector2Array([Vector2(12, -16), Vector2(6, 2), Vector2(14, 18)]), Color(lcol.r, lcol.g, lcol.b, 0.55), 1.6, false)
 	draw_circle(Vector2(0, 0), 10.0 + sin(_t * 5.0) * 1.5, Color(pcol.r, pcol.g, pcol.b, 0.55))
 	draw_circle(Vector2(0, 0), 5.5, Color(1.0, 0.95, 1.0, 0.92))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if _gravity_warn > 0.0:
-		draw_arc(c, 62.0 + sin(_t * 22.0) * 4.0, 0.0, TAU, 30, Color(1.0, 0.6, 0.4, 0.45), 2.4, true)
+		draw_arc(c, 62.0 + sin(_t * 22.0) * 4.0, 0.0, TAU, 30, Color(1.0, 0.6, 0.4, 0.45), 2.4, false)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(c, 46.0, Color(pcol.r, pcol.g, pcol.b, 0.2))
 
@@ -1807,38 +1817,38 @@ func _draw_central_defender(glow_on: bool, accent2: Color, hazard: Color, _accen
 		if alive:
 			var pr := 23.0 + sin(_t * 4.0 + float(i)) * 2.0
 			var rot := _t * (0.8 + 0.2 * float(i))
-			draw_arc(cp, pr, rot, rot + PI * 1.5, 20, Color(modcol.r, modcol.g, modcol.b, 0.72), 2.4, true)
+			draw_arc(cp, pr, rot, rot + PI * 1.5, 20, Color(modcol.r, modcol.g, modcol.b, 0.72), 2.4, false)
 			draw_circle(cp, 14.0, Color(0.14, 0.13, 0.28, 0.35))
 			if i == 0:
-				draw_line(cp + Vector2(-11, 0), cp + Vector2(11, 0), modcol, 2.2, true)
-				draw_line(cp + Vector2(0, -11), cp + Vector2(0, 11), modcol, 2.2, true)
+				draw_line(cp + Vector2(-11, 0), cp + Vector2(11, 0), modcol, 2.2, false)
+				draw_line(cp + Vector2(0, -11), cp + Vector2(0, 11), modcol, 2.2, false)
 				draw_circle(cp, 4.5, Color(1, 0.9, 0.9, 0.8))
 			elif i == 1:
-				draw_arc(cp, 9.0, PI * 0.5, PI * 1.5, 12, modcol, 4.0, true)
+				draw_arc(cp, 9.0, PI * 0.5, PI * 1.5, 12, modcol, 4.0, false)
 				draw_circle(cp + Vector2(8, -8), 2.6, modcol)
 				draw_circle(cp + Vector2(8, 8), 2.6, modcol)
 			else:
-				draw_arc(cp, 9.0, _t * 2.0, _t * 2.0 + PI * 1.4, 14, modcol, 2.2, true)
+				draw_arc(cp, 9.0, _t * 2.0, _t * 2.0 + PI * 1.4, 14, modcol, 2.2, false)
 				draw_circle(cp, 3.5, modcol)
 		else:
-			draw_arc(cp, 20.0, 0.0, TAU, 18, Color(0.45, 0.46, 0.58, 0.25), 1.6, true)
-			draw_line(cp + Vector2(-8, -8), cp + Vector2(8, 8), Color(0.5, 0.5, 0.6, 0.32), 1.6, true)
+			draw_arc(cp, 20.0, 0.0, TAU, 18, Color(0.45, 0.46, 0.58, 0.25), 1.6, false)
+			draw_line(cp + Vector2(-8, -8), cp + Vector2(8, 8), Color(0.5, 0.5, 0.6, 0.32), 1.6, false)
 	# outer armored rings
 	var ring_rot := _t * 0.6
-	draw_arc(c, 42.0, ring_rot, ring_rot + PI * 1.9, 30, Color(pcol.r, pcol.g, pcol.b, 0.7), 3.0, true)
-	draw_arc(c, 48.0, -_t * 0.5, -_t * 0.5 + PI * 1.3, 26, Color(accent2.r, accent2.g, accent2.b, 0.35), 2.0, true)
+	draw_arc(c, 42.0, ring_rot, ring_rot + PI * 1.9, 30, Color(pcol.r, pcol.g, pcol.b, 0.7), 3.0, false)
+	draw_arc(c, 48.0, -_t * 0.5, -_t * 0.5 + PI * 1.3, 26, Color(accent2.r, accent2.g, accent2.b, 0.35), 2.0, false)
 	# heavy legs
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			var hip := c + Vector2(26.0 * float(sx), 18.0 * float(sy))
 			var knee := c + Vector2(48.0 * float(sx), 24.0 * float(sy) + sin(_t * 3.0 + float(sx)) * 2.0)
 			var foot := c + Vector2(54.0 * float(sx), 40.0 * float(sy))
-			draw_polyline(PackedVector2Array([hip, knee, foot]), Color(0.28, 0.28, 0.42), 6.0, true)
+			draw_polyline(PackedVector2Array([hip, knee, foot]), Color(0.28, 0.28, 0.42), 6.0, false)
 			draw_circle(knee, 4.5, Color(0.55, 0.58, 0.78))
 			draw_circle(foot, 3.6, pcol)
 	# armored orb body
 	draw_circle(c, 32.0, Color(0.16, 0.15, 0.34))
-	draw_arc(c, 32.0, 0.0, TAU, 30, Color(pcol.r, pcol.g, pcol.b, 0.85), 3.0, true)
+	draw_arc(c, 32.0, 0.0, TAU, 30, Color(pcol.r, pcol.g, pcol.b, 0.85), 3.0, false)
 	draw_circle(c, 20.0, Color(0.10, 0.10, 0.24))
 	var ec := hazard if _cores_vulnerable() else accent2
 	draw_circle(c, 12.0 + sin(_t * 4.0) * 1.5, Color(ec.r, ec.g, ec.b, 0.4))
@@ -1848,7 +1858,7 @@ func _draw_central_defender(glow_on: bool, accent2: Color, hazard: Color, _accen
 		var ra := TAU * float(k) / 8.0 + _t * 0.2
 		draw_circle(c + Vector2.from_angle(ra) * 36.0, 2.0, Color(0.78, 0.82, 1.0, 0.5))
 	if _magnet_pull > 0.0:
-		draw_arc(c, 54.0 + (1.6 - _magnet_pull) * 20.0, 0.0, TAU, 28, Color(0.36, 0.55, 1.0, 0.5), 2.2, true)
+		draw_arc(c, 54.0 + (1.6 - _magnet_pull) * 20.0, 0.0, TAU, 28, Color(0.36, 0.55, 1.0, 0.5), 2.2, false)
 	if not _cores_vulnerable() and active:
 		_draw_shield_bubble(c, 52.0, Color(pcol.r, pcol.g, pcol.b, 0.2))
 
@@ -1869,15 +1879,15 @@ func _draw_station_ai(glow_on: bool, accent2: Color, _accent: Color, _hazard: Co
 		var gap := PI * (0.35 + 0.12 * float(k % 2))
 		for q in range(2):
 			var a0 := base_a + float(q) * PI + float(k) * 0.5
-			draw_arc(c, rr, a0, a0 + PI - gap, 26, Color(pcol.r, pcol.g, pcol.b, (0.42 - 0.06 * float(k)) * flick), 2.6, true)
+			draw_arc(c, rr, a0, a0 + PI - gap, 26, Color(pcol.r, pcol.g, pcol.b, (0.42 - 0.06 * float(k)) * flick), 2.6, false)
 	for cc in cores:
 		if bool(cc["alive"]):
 			var cp: Vector2 = cc["pos"]
 			var mid := (c + cp) * 0.5 + Vector2(0, sin(_t * 3.0 + cp.x * 0.02) * 18.0)
-			draw_polyline(PackedVector2Array([c, mid, cp]), Color(pcol.r, pcol.g, pcol.b, 0.24 * flick), 2.0, true)
+			draw_polyline(PackedVector2Array([c, mid, cp]), Color(pcol.r, pcol.g, pcol.b, 0.24 * flick), 2.0, false)
 	var tri := PackedVector2Array([c + Vector2(0, -36), c + Vector2(36, 26), c + Vector2(-36, 26)])
 	draw_colored_polygon(tri, Color(0.12, 0.06, 0.24, 0.9 * flick))
-	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(1.0, 0.48, 0.96, 0.85 * flick), 2.6, true)
+	draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(1.0, 0.48, 0.96, 0.85 * flick), 2.6, false)
 	draw_circle(c, 26.0 + sin(_t * 3.0) * 2.0, Color(pcol.r, pcol.g, pcol.b, 0.28 * flick))
 	var look := Vector2(0, 0.2)
 	if robot != null and is_instance_valid(robot):
@@ -1892,8 +1902,8 @@ func _draw_station_ai(glow_on: bool, accent2: Color, _accent: Color, _hazard: Co
 			var a2 := _ai_shield_rot * 0.8 + TAU * float(k) / 6.0
 			var sp := c + Vector2.from_angle(a2) * 64.0
 			draw_circle(sp, 3.5, Color(accent2.r, accent2.g, accent2.b, 0.7))
-			draw_line(sp, c + Vector2.from_angle(a2) * 44.0, Color(accent2.r, accent2.g, accent2.b, 0.2), 1.5, true)
+			draw_line(sp, c + Vector2.from_angle(a2) * 44.0, Color(accent2.r, accent2.g, accent2.b, 0.2), 1.5, false)
 	if _final_stage:
-		draw_arc(c, 80.0 + fmod(_t * 30.0, 40.0), 0.0, TAU, 36, Color(1.0, 0.9, 0.65, 0.4), 2.0, true)
+		draw_arc(c, 80.0 + fmod(_t * 30.0, 40.0), 0.0, TAU, 36, Color(1.0, 0.9, 0.65, 0.4), 2.0, false)
 	if not _cores_vulnerable() and active and not _final_stage:
 		_draw_shield_bubble(c, 76.0, Color(pcol.r, pcol.g, pcol.b, 0.18))

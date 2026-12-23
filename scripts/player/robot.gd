@@ -25,7 +25,7 @@ const HEAD_Y := -9.5
 const VISUAL_SCALE := 1.10
 const VISUAL_LIFT := -0.8
 const GRAVITY_FX_TIME := 0.26
-const MAX_PARTICLES := 56
+const MAX_PARTICLES := 36
 const GRAVITY_KICK_TIME := 0.24
 const DAMAGE_FLASH_TIME := 0.24
 
@@ -51,6 +51,8 @@ var _land_squash := 0.0
 var _gravity_fx := 0.0
 var _gravity_fx_dir := Vector2(0, 1)
 var _particles: Array = []
+var _particle_pool: Array = []
+var _idle_redraw_accum := 0.0
 var _step_accum := 0.0
 var _damage_flash := 0.0
 var _grav_kick := 0.0
@@ -77,6 +79,8 @@ func _ready() -> void:
 	add_child(shape)
 	_set_state("idle")
 	_blink_timer = randf_range(2.2, 4.6)
+	if not GameState.settings_changed.is_connected(queue_redraw):
+		GameState.settings_changed.connect(queue_redraw)
 
 func setup(grav: GravityController, pal: Dictionary) -> void:
 	gravity = grav
@@ -163,6 +167,7 @@ func _physics_process(delta: float) -> void:
 		if _state_timer <= 0.0 and state in ["hurt", "gravity", "interact"]:
 			_set_state("idle")
 	_update_danger(delta)
+	var had_particles := not _particles.is_empty()
 	_update_particles(delta)
 	if dead:
 		_dead_fx_timer -= delta
@@ -170,7 +175,8 @@ func _physics_process(delta: float) -> void:
 			_dead_fx_timer = randf_range(0.18, 0.36)
 			_spawn_dead_fx()
 		velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
-		queue_redraw()
+		if not _particles.is_empty() or had_particles or _dead_fx_timer <= 0.0:
+			queue_redraw()
 		return
 	if state == "win":
 		_win_fx_timer -= delta
@@ -178,7 +184,8 @@ func _physics_process(delta: float) -> void:
 			_win_fx_timer = randf_range(0.10, 0.20)
 			_spawn_win_sparkle()
 	if gravity == null:
-		queue_redraw()
+		if velocity.length_squared() > 4.0 or had_particles or not _particles.is_empty():
+			queue_redraw()
 		return
 	var g := gravity.gravity_vector()
 	up_direction = -g
@@ -298,7 +305,22 @@ func _physics_process(delta: float) -> void:
 		_trail[i] = _trail[i].move_toward(_trail[i] + g * -6.0, delta * 20.0)
 		if i > 0 and _trail[i].distance_to(_trail[i - 1]) < 1.0:
 			_trail.remove_at(i)
-	queue_redraw()
+	# Redraw every physics tick only while something visible is actually moving;
+	# at rest, keep the idle breathing/blink on a throttled ~8 Hz cadence and
+	# freeze it entirely on Low quality (state changes still redraw immediately).
+	var anim_active := velocity.length_squared() > 9.0 or not _on_floor \
+		or _state_timer > 0.0 or _damage_flash > 0.0 or _gravity_fx > 0.0 \
+		or _blink_left > 0.0 or _land_squash > 0.0 or _turn_timer > 0.0 \
+		or had_particles or not _particles.is_empty() or not _trail.is_empty() \
+		or state == "win" or state == "hurt" or state == "gravity"
+	if anim_active:
+		_idle_redraw_accum = 0.0
+		queue_redraw()
+	elif GameState.fx_ambient_enabled():
+		_idle_redraw_accum += delta
+		if _idle_redraw_accum >= 0.12:
+			_idle_redraw_accum = 0.0
+			queue_redraw()
 
 func _set_state(s: String) -> void:
 	if state == s:
@@ -361,18 +383,28 @@ func interact_flash() -> void:
 # ---------------------------------------------------------------------------
 
 func _fx_enabled() -> bool:
-	return bool(GameState.settings.get("particles", true))
+	return GameState.fx_particles_enabled()
 
 func _spawn_fx_particle(pos: Vector2, vel: Vector2, life: float, size: float, color: Color, kind := "dot", grav_scale := 0.0) -> void:
 	if not _fx_enabled():
 		return
+	var part: Dictionary
 	if _particles.size() >= MAX_PARTICLES:
-		_particles.pop_front()
-	_particles.append({
-		"p": pos, "v": vel, "life": life, "max_life": life,
-		"size": size, "color": color, "kind": kind, "grav": grav_scale,
-	})
-	queue_redraw()
+		# Recycle the oldest live particle dict instead of allocating a new one.
+		part = _particles.pop_front()
+	elif not _particle_pool.is_empty():
+		part = _particle_pool.pop_back()
+	else:
+		part = {}
+	part["p"] = pos
+	part["v"] = vel
+	part["life"] = life
+	part["max_life"] = life
+	part["size"] = size
+	part["color"] = color
+	part["kind"] = kind
+	part["grav"] = grav_scale
+	_particles.append(part)
 
 func _spawn_step_dust(g: Vector2, tangent: Vector2, dir_sign: float, landing: bool) -> void:
 	if not _fx_enabled():
@@ -478,6 +510,7 @@ func _update_particles(delta: float) -> void:
 		var p: Dictionary = _particles[i]
 		p["life"] = float(p["life"]) - delta
 		if float(p["life"]) <= 0.0:
+			_particle_pool.append(p)
 			_particles.remove_at(i)
 			continue
 		var v: Vector2 = p["v"]
@@ -487,7 +520,6 @@ func _update_particles(delta: float) -> void:
 		v *= pow(0.16, delta) if str(p["kind"]) != "spark" else pow(0.30, delta)
 		p["v"] = v
 		p["p"] = (p["p"] as Vector2) + v * delta
-	queue_redraw()
 
 func _update_danger(delta: float) -> void:
 	_danger_check -= delta
@@ -532,7 +564,7 @@ func _draw_chamfer_rect(center: Vector2, box: Vector2, cut: float, fill: Color, 
 	if bw > 0.0:
 		var closed := PackedVector2Array(pts)
 		closed.append(pts[0])
-		draw_polyline(closed, border, bw, true)
+		draw_polyline(closed, border, bw, false)
 
 func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 	var pts := PackedVector2Array()
@@ -543,10 +575,10 @@ func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 
 func _draw_limb(from: Vector2, elbow: Vector2, hand: Vector2, outline: Color, metal: Color, joint: Color, accent2: Color, glow: bool, claw_open := 0.0) -> void:
 	# dark under-stroke acts as a readable contour/shadow
-	draw_line(from, elbow, outline, 5.4, true)
-	draw_line(elbow, hand, outline, 4.8, true)
-	draw_line(from, elbow, metal, 3.4, true)
-	draw_line(elbow, hand, metal, 2.8, true)
+	draw_line(from, elbow, outline, 5.4, false)
+	draw_line(elbow, hand, outline, 4.8, false)
+	draw_line(from, elbow, metal, 3.4, false)
+	draw_line(elbow, hand, metal, 2.8, false)
 	draw_circle(elbow, 2.3, joint)
 	draw_circle(elbow, 1.0, accent2.darkened(0.15))
 	# hand / manipulator pincer
@@ -558,25 +590,25 @@ func _draw_limb(from: Vector2, elbow: Vector2, hand: Vector2, outline: Color, me
 		dir = Vector2(0, 1)
 	var side := Vector2(-dir.y, dir.x)
 	var prong := 3.0 + claw_open
-	draw_line(hand, hand + dir * prong + side * 1.4, outline, 2.0, true)
-	draw_line(hand, hand + dir * prong - side * 1.4, outline, 2.0, true)
+	draw_line(hand, hand + dir * prong + side * 1.4, outline, 2.0, false)
+	draw_line(hand, hand + dir * prong - side * 1.4, outline, 2.0, false)
 	if glow:
 		draw_circle(hand, 3.6, Color(accent2.r, accent2.g, accent2.b, 0.16))
 
 func _draw_leg(hip: Vector2, knee: Vector2, foot: Vector2, outline: Color, metal_dark: Color, metal_light: Color, joint: Color, accent2: Color, is_back: bool) -> void:
 	var body_col := metal_dark.darkened(0.12) if is_back else metal_dark
-	draw_line(hip, knee, outline, 5.6, true)
-	draw_line(knee, foot + Vector2(0, -1.5), outline, 5.8, true)
-	draw_line(hip, knee, body_col, 3.6, true)
-	draw_line(knee, foot + Vector2(0, -1.5), body_col, 3.8, true)
+	draw_line(hip, knee, outline, 5.6, false)
+	draw_line(knee, foot + Vector2(0, -1.5), outline, 5.8, false)
+	draw_line(hip, knee, body_col, 3.6, false)
+	draw_line(knee, foot + Vector2(0, -1.5), body_col, 3.8, false)
 	draw_circle(knee, 2.4, outline)
 	draw_circle(knee, 1.5, joint)
 	# boot (toe extends forward along local +x)
 	var boot := Rect2(foot + Vector2(-3.2, -2.4), Vector2(7.6, 3.6))
 	draw_rect(Rect2(boot.position - Vector2(0.6, 0.6), boot.size + Vector2(1.2, 1.2)), outline, true)
 	draw_rect(boot, metal_light if not is_back else metal_light.darkened(0.18), true)
-	draw_line(Vector2(foot.x - 1.8, foot.y - 2.2), Vector2(foot.x + 3.6, foot.y - 2.2), Color(1, 1, 1, 0.35), 1.0, true)
-	draw_line(Vector2(foot.x + 3.0, foot.y - 1.0), Vector2(foot.x + 3.0, foot.y + 0.9), Color(accent2.r, accent2.g, accent2.b, 0.8), 1.0, true)
+	draw_line(Vector2(foot.x - 1.8, foot.y - 2.2), Vector2(foot.x + 3.6, foot.y - 2.2), Color(1, 1, 1, 0.35), 1.0, false)
+	draw_line(Vector2(foot.x + 3.0, foot.y - 1.0), Vector2(foot.x + 3.0, foot.y + 0.9), Color(accent2.r, accent2.g, accent2.b, 0.8), 1.0, false)
 
 func _draw() -> void:
 	if palette.is_empty():
@@ -592,7 +624,7 @@ func _draw() -> void:
 	var core_col := accent
 	if core_col.g > core_col.r * 1.15 and core_col.g > core_col.b * 1.15:
 		core_col = glow_col
-	var glow_on := bool(GameState.settings.get("glow", true))
+	var glow_on := GameState.fx_glow_enabled()
 
 	# --- dust trail drawn in unrotated local/world space ---
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -613,15 +645,15 @@ func _draw() -> void:
 		match str(part["kind"]):
 			"spark":
 				var tail := pp - pv.normalized() * minf(pv.length() * 0.035, 6.0)
-				draw_line(tail, pp, Color(pc.r, pc.g, pc.b, pc.a * pk), maxf(1.0, psz * 1.15), true)
+				draw_line(tail, pp, Color(pc.r, pc.g, pc.b, pc.a * pk), maxf(1.0, psz * 1.15), false)
 				draw_circle(pp, maxf(0.6, psz * 0.62), Color(pc.r, pc.g, pc.b, minf(1.0, pk * 1.25)))
 			"dust":
 				draw_circle(pp, psz * (1.25 - 0.35 * pk), Color(pc.r, pc.g, pc.b, pc.a * pk * 0.72))
 			"star":
 				var sa := pc.a * pk
 				var sr := psz * (0.8 + 0.4 * pk)
-				draw_line(pp + Vector2(-sr * 1.8, 0), pp + Vector2(sr * 1.8, 0), Color(pc.r, pc.g, pc.b, sa), 1.2, true)
-				draw_line(pp + Vector2(0, -sr * 1.8), pp + Vector2(0, sr * 1.8), Color(pc.r, pc.g, pc.b, sa), 1.2, true)
+				draw_line(pp + Vector2(-sr * 1.8, 0), pp + Vector2(sr * 1.8, 0), Color(pc.r, pc.g, pc.b, sa), 1.2, false)
+				draw_line(pp + Vector2(0, -sr * 1.8), pp + Vector2(0, sr * 1.8), Color(pc.r, pc.g, pc.b, sa), 1.2, false)
 				draw_circle(pp, sr * 0.55, Color(1, 1, 1, sa * 0.9))
 			_:
 				draw_circle(pp, psz * pk, Color(pc.r, pc.g, pc.b, pc.a * pk))
@@ -647,13 +679,13 @@ func _draw() -> void:
 				var base := perp * off
 				var p0 := base + gd * (9.0 + fxk * 8.0)
 				var p1 := base + gd * (17.0 + fxk * 14.0)
-				draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.85), 1.5, true)
+				draw_line(p0, p1, Color(accent2.r, accent2.g, accent2.b, fxa * 0.85), 1.5, false)
 			# small chevron pointing in the new gravity direction
 			var tip := gd * (27.0 + fxk * 8.0)
 			var back := tip - gd * 7.0
 			draw_polyline(PackedVector2Array([
 				back + perp * 4.2, tip, back - perp * 4.2
-			]), Color(accent2.r, accent2.g, accent2.b, fxa), 1.6, true)
+			]), Color(accent2.r, accent2.g, accent2.b, fxa), 1.6, false)
 
 	var is_walk := state == "move"
 	var is_fall := state == "fall"
@@ -768,12 +800,12 @@ func _draw() -> void:
 			draw_circle(Vector2(fx, FOOT_Y + 0.5), 3.4,
 				Color(accent2.r, accent2.g, accent2.b, 0.08 + 0.10 * cling_p))
 			draw_line(Vector2(fx - 3.4, FOOT_Y + 0.9), Vector2(fx - 1.0, FOOT_Y + 0.9),
-				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, true)
+				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, false)
 			draw_line(Vector2(fx + 1.0, FOOT_Y + 0.9), Vector2(fx + 3.4, FOOT_Y + 0.9),
-				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, true)
+				Color(accent2.r, accent2.g, accent2.b, fa), 1.3, false)
 			var pulse_w := 1.6 + 4.0 * cling_p
 			draw_line(Vector2(fx - pulse_w, FOOT_Y + 1.9), Vector2(fx + pulse_w, FOOT_Y + 1.9),
-				Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.18 * (1.0 - cling_p)), 1.3, true)
+				Color(accent2.r, accent2.g, accent2.b, 0.10 + 0.18 * (1.0 - cling_p)), 1.3, false)
 
 	# --- limb animation parameters ---
 	var phase := t * 13.0
@@ -814,7 +846,7 @@ func _draw() -> void:
 
 	# --- backpack (behind torso) ---
 	_draw_chamfer_rect(Vector2(-9.6, 1.8), Vector2(5.4, 8.8), 1.2, metal_dark, outline, 0.9)
-	draw_line(Vector2(-11.4, -1.6), Vector2(-11.4, 4.8), Color(accent.r, accent.g, accent.b, 0.75), 1.2, true)
+	draw_line(Vector2(-11.4, -1.6), Vector2(-11.4, 4.8), Color(accent.r, accent.g, accent.b, 0.75), 1.2, false)
 	draw_circle(Vector2(-9.6, 4.6), 1.0, accent2)
 
 	# --- back arm ---
@@ -838,13 +870,13 @@ func _draw() -> void:
 	# --- torso ---
 	_draw_chamfer_rect(Vector2(0, 2.0), Vector2(16.0, 9.6), 2.1, metal_light, outline, 1.2)
 	# upper torso highlight bevel
-	draw_line(Vector2(-6.6, -2.0), Vector2(5.0, -2.0), Color(1, 1, 1, 0.32), 1.1, true)
-	draw_line(Vector2(6.4, -1.4), Vector2(6.4, 4.8), Color(1, 1, 1, 0.14), 1.0, true)
+	draw_line(Vector2(-6.6, -2.0), Vector2(5.0, -2.0), Color(1, 1, 1, 0.32), 1.1, false)
+	draw_line(Vector2(6.4, -1.4), Vector2(6.4, 4.8), Color(1, 1, 1, 0.14), 1.0, false)
 	# chest inset panel
 	_draw_chamfer_rect(Vector2(0, 2.2), Vector2(11.6, 6.2), 1.4, metal_dark, Color(accent.r, accent.g, accent.b, 0.45), 0.9)
 	# panel seams
-	draw_line(Vector2(-4.6, -2.0), Vector2(-4.6, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, true)
-	draw_line(Vector2(4.2, -1.6), Vector2(4.2, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, true)
+	draw_line(Vector2(-4.6, -2.0), Vector2(-4.6, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, false)
+	draw_line(Vector2(4.2, -1.6), Vector2(4.2, 5.8), Color(0.05, 0.05, 0.16, 0.55), 1.0, false)
 	# chest core (diamond)
 	var core_pulse := 0.72 + 0.28 * sin(t * 4.2)
 	if is_interact:
@@ -866,8 +898,8 @@ func _draw() -> void:
 	draw_colored_polygon(core_in, Color(1, 1, 1, 0.72 * core_pulse))
 	if is_hurt or is_dead:
 		# crack sparks on damaged torso
-		draw_line(Vector2(-6, 0), Vector2(-2, 2), Color("#ff5c8a"), 1.0, true)
-		draw_line(Vector2(5, 4), Vector2(2, 3), Color("#ff5c8a"), 1.0, true)
+		draw_line(Vector2(-6, 0), Vector2(-2, 2), Color("#ff5c8a"), 1.0, false)
+		draw_line(Vector2(5, 4), Vector2(2, 3), Color("#ff5c8a"), 1.0, false)
 
 	# hip belt
 	draw_rect(Rect2(-7.4, 6.1, 14.8, 1.6), Color(0.08, 0.07, 0.22, 0.85), true)
@@ -889,7 +921,7 @@ func _draw() -> void:
 
 	# --- neck ---
 	draw_rect(Rect2(-2.8, -4.0, 5.6, 2.0), metal_dark, true)
-	draw_line(Vector2(-2.8, -2.6), Vector2(2.8, -2.6), Color(accent.r, accent.g, accent.b, 0.5), 0.9, true)
+	draw_line(Vector2(-2.8, -2.6), Vector2(2.8, -2.6), Color(accent.r, accent.g, accent.b, 0.5), 0.9, false)
 
 	# --- head ---
 	var head_off := Vector2(0, HEAD_Y)
@@ -909,37 +941,37 @@ func _draw() -> void:
 		var ear := head_off + Vector2(esf * 11.3, 0.2)
 		draw_circle(ear, 3.1, outline.darkened(0.15))
 		draw_circle(ear, 2.5, metal_dark)
-		draw_arc(ear, 1.6, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.85 if not is_dead else 0.2), 1.1, true)
+		draw_arc(ear, 1.6, 0.0, TAU, 14, Color(accent2.r, accent2.g, accent2.b, 0.85 if not is_dead else 0.2), 1.1, false)
 		if glow_on and not is_dead:
 			draw_circle(ear, 1.0, Color(accent2.r, accent2.g, accent2.b, 0.85))
 	# antenna
 	var ant_sway := sin(t * 5.0) * 0.35
 	var ant_base := head_off + Vector2(5.2, -5.7)
 	var ant_tip := head_off + Vector2(6.6 + ant_sway, -7.1)
-	draw_line(ant_base, ant_tip, outline.darkened(0.2), 2.3, true)
-	draw_line(ant_base, ant_tip, metal_hi, 1.3, true)
+	draw_line(ant_base, ant_tip, outline.darkened(0.2), 2.3, false)
+	draw_line(ant_base, ant_tip, metal_hi, 1.3, false)
 	if glow_on and not is_dead:
 		draw_circle(ant_tip, 3.0, Color(accent2.r, accent2.g, accent2.b, 0.20))
 	draw_circle(ant_tip, 1.35, accent2 if not is_dead else Color(0.3, 0.25, 0.4))
 	# head shell
 	_draw_chamfer_rect(head_off, Vector2(20.0, 12.2), 2.3, metal_hi, outline, 1.2)
 	# top ridge highlight + brow bevel
-	draw_line(head_off + Vector2(-6.8, -5.2), head_off + Vector2(5.6, -5.2), Color(1, 1, 1, 0.36), 1.1, true)
-	draw_line(head_off + Vector2(-8.0, -3.4), head_off + Vector2(-8.0, 3.0), Color(1, 1, 1, 0.14), 1.0, true)
+	draw_line(head_off + Vector2(-6.8, -5.2), head_off + Vector2(5.6, -5.2), Color(1, 1, 1, 0.36), 1.1, false)
+	draw_line(head_off + Vector2(-8.0, -3.4), head_off + Vector2(-8.0, 3.0), Color(1, 1, 1, 0.14), 1.0, false)
 	# face visor
 	_draw_chamfer_rect(head_off + Vector2(0, 0.1), Vector2(15.4, 8.2), 1.6, visor, Color(accent.r, accent.g, accent.b, 0.5), 0.9)
 	# visor inner scanline
-	draw_line(head_off + Vector2(-6.4, 3.0), head_off + Vector2(6.4, 3.0), Color(accent.r, accent.g, accent.b, 0.16), 0.8, true)
+	draw_line(head_off + Vector2(-6.4, 3.0), head_off + Vector2(6.4, 3.0), Color(accent.r, accent.g, accent.b, 0.16), 0.8, false)
 	if _danger > 0.02 and not is_dead and not is_win:
 		# proximity warning: visor warms toward hazard amber with a scanning underline
 		var dk := clampf(_danger, 0.0, 1.0)
 		var warn := Color("#ffb257")
 		draw_rect(Rect2(head_off + Vector2(-7.2, -3.8), Vector2(14.4, 7.4)), Color(warn.r, warn.g, warn.b, 0.10 * dk), true)
 		var scan_x := -6.2 + fposmod(t * 1.8, 1.0) * 12.4
-		draw_line(head_off + Vector2(scan_x - 2.2, 3.4), head_off + Vector2(scan_x + 2.2, 3.4), Color(warn.r, warn.g, warn.b, 0.75 * dk), 1.1, true)
+		draw_line(head_off + Vector2(scan_x - 2.2, 3.4), head_off + Vector2(scan_x + 2.2, 3.4), Color(warn.r, warn.g, warn.b, 0.75 * dk), 1.1, false)
 		# twin brow ticks above the visor
-		draw_line(head_off + Vector2(-8.0, -5.2), head_off + Vector2(-5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, true)
-		draw_line(head_off + Vector2(8.0, -5.2), head_off + Vector2(5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, true)
+		draw_line(head_off + Vector2(-8.0, -5.2), head_off + Vector2(-5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, false)
+		draw_line(head_off + Vector2(8.0, -5.2), head_off + Vector2(5.6, -4.4), Color(warn.r, warn.g, warn.b, 0.78 * dk), 1.3, false)
 
 	# --- eyes / emotions ---
 	var eye_glow := 0.22 if glow_on else 0.0
@@ -947,16 +979,16 @@ func _draw() -> void:
 		for side in [-1.0, 1.0]:
 			var esf1: float = float(side)
 			var ec := head_off + Vector2(esf1 * 3.4, 0.0)
-			draw_line(ec + Vector2(-2.2, -2.4), ec + Vector2(2.2, 2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, true)
-			draw_line(ec + Vector2(-2.2, 2.4), ec + Vector2(2.2, -2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, true)
+			draw_line(ec + Vector2(-2.2, -2.4), ec + Vector2(2.2, 2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, false)
+			draw_line(ec + Vector2(-2.2, 2.4), ec + Vector2(2.2, -2.4), Color(0.45, 0.4, 0.55, 0.8), 1.7, false)
 	elif is_hurt:
 		for side in [-1.0, 1.0]:
 			var esf2: float = float(side)
 			var ec2 := head_off + Vector2(esf2 * 3.4, 0.0)
 			if glow_on:
 				draw_circle(ec2, 4.2, Color(1.0, 0.3, 0.45, 0.22))
-			draw_line(ec2 + Vector2(-2.4, -2.6), ec2 + Vector2(2.4, 2.6), eye_col, 2.0, true)
-			draw_line(ec2 + Vector2(-2.4, 2.6), ec2 + Vector2(2.4, -2.6), eye_col, 2.0, true)
+			draw_line(ec2 + Vector2(-2.4, -2.6), ec2 + Vector2(2.4, 2.6), eye_col, 2.0, false)
+			draw_line(ec2 + Vector2(-2.4, 2.6), ec2 + Vector2(2.4, -2.6), eye_col, 2.0, false)
 	elif is_win:
 		for side in [-1.0, 1.0]:
 			var esf3: float = float(side)
@@ -965,7 +997,7 @@ func _draw() -> void:
 				draw_circle(ec3, 4.6, Color(accent2.r, accent2.g, accent2.b, 0.22))
 			draw_polyline(PackedVector2Array([
 				ec3 + Vector2(-2.8, 1.6), ec3 + Vector2(0.0, -2.0), ec3 + Vector2(2.8, 1.6)
-			]), eye_col, 2.1, true)
+			]), eye_col, 2.1, false)
 	elif is_shift:
 		# narrow determined eyes
 		for side in [-1.0, 1.0]:
@@ -1022,16 +1054,16 @@ func _draw() -> void:
 			var a := t * 2.6 + TAU * float(i) / 5.0
 			var sp := Vector2(cos(a), sin(a)) * (17.0 + sin(t * 7.0 + i) * 2.0)
 			var sc := accent2 if i % 2 == 0 else accent
-			draw_line(sp, sp * 1.18, Color(sc.r, sc.g, sc.b, 0.75), 1.4, true)
+			draw_line(sp, sp * 1.18, Color(sc.r, sc.g, sc.b, 0.75), 1.4, false)
 			draw_circle(sp, 1.3, Color(sc.r, sc.g, sc.b, 0.9))
 	if is_hurt:
 		for i in range(4):
 			var sa := t * 9.0 + float(i) * 1.6
 			var p0 := Vector2(cos(sa), sin(sa)) * 13.0
 			var p1 := p0 + Vector2(cos(sa), sin(sa)) * 4.0
-			draw_line(p0, p1, Color(1.0, 0.45, 0.6, 0.75), 1.2, true)
+			draw_line(p0, p1, Color(1.0, 0.45, 0.6, 0.75), 1.2, false)
 	if dmg_k > 0.0:
 		draw_circle(Vector2(0, 1), 20.0, Color(1.0, 0.38, 0.5, 0.16 * dmg_k))
-		draw_arc(Vector2(0, 1), 17.0 + (1.0 - dmg_k) * 4.0, 0.0, TAU, 26, Color(1.0, 0.56, 0.66, 0.58 * dmg_k), 2.0, true)
+		draw_arc(Vector2(0, 1), 17.0 + (1.0 - dmg_k) * 4.0, 0.0, TAU, 26, Color(1.0, 0.56, 0.66, 0.58 * dmg_k), 2.0, false)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -15,6 +15,7 @@ var _hover := 0.0
 var _hovered := false
 var _held := false
 var _t := 0.0
+var _redraw_accum := 0.0
 
 func _ready() -> void:
 	text = ""
@@ -53,14 +54,17 @@ func _on_enter() -> void:
 func _on_exit() -> void:
 	_hovered = false
 	_held = false
+	queue_redraw()
 
 func _on_down() -> void:
 	if not disabled:
 		Audio.play_sfx("sfx_ui_press", 1.0)
 	_held = true
+	queue_redraw()
 
 func _on_up() -> void:
 	_held = false
+	queue_redraw()
 
 func _on_focus() -> void:
 	queue_redraw()
@@ -77,8 +81,16 @@ func set_label(txt: String) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var active := (_hovered or has_focus()) and not disabled
+	var prev := _hover
 	_hover = move_toward(_hover, 1.0 if active else 0.0, delta * 8.0)
-	queue_redraw()
+	if absf(_hover - prev) > 0.0004:
+		queue_redraw()
+	elif variant == "primary" and not disabled:
+		# Gentle idle pulse, throttled (~15 Hz) instead of redrawing every frame.
+		_redraw_accum += delta
+		if _redraw_accum >= 0.066:
+			_redraw_accum = 0.0
+			queue_redraw()
 
 func _round_pts(r: Rect2, rad: float) -> PackedVector2Array:
 	var rr := maxf(0.0, minf(rad, minf(r.size.x, r.size.y) * 0.5))
@@ -105,9 +117,9 @@ func _draw_icon(c: Vector2, r: float, fg: Color, neon: Color) -> void:
 		"back":
 			draw_polyline(PackedVector2Array([
 				c + Vector2(r * 0.28, -r * 0.55), c + Vector2(-r * 0.32, 0.0), c + Vector2(r * 0.28, r * 0.55)
-			]), fg, maxf(2.2, r * 0.22), true)
+			]), fg, maxf(2.2, r * 0.22), false)
 		"reset":
-			draw_arc(c, r * 0.62, -PI * 0.85, PI * 0.55, 18, fg, maxf(2.0, r * 0.18), true)
+			draw_arc(c, r * 0.62, -PI * 0.85, PI * 0.55, 18, fg, maxf(2.0, r * 0.18), false)
 			draw_colored_polygon(PackedVector2Array([
 				c + Vector2(r * 0.22, -r * 0.86), c + Vector2(r * 0.72, -r * 0.42), c + Vector2(r * 0.10, -r * 0.30)
 			]), fg)
@@ -118,7 +130,7 @@ func _draw_icon(c: Vector2, r: float, fg: Color, neon: Color) -> void:
 		"check":
 			draw_polyline(PackedVector2Array([
 				c + Vector2(-r * 0.55, 0.0), c + Vector2(-r * 0.10, r * 0.45), c + Vector2(r * 0.62, -r * 0.45)
-			]), fg, maxf(2.0, r * 0.20), true)
+			]), fg, maxf(2.0, r * 0.20), false)
 		_:
 			draw_circle(c, r * 0.32, fg)
 
@@ -183,7 +195,7 @@ func _draw() -> void:
 	# thin border
 	var outline := _round_pts(box, rad)
 	outline.append(outline[0])
-	draw_polyline(outline, border, 1.5, true)
+	draw_polyline(outline, border, 1.5, false)
 	# left accent marker (minimal line, not a frame)
 	if variant != "ghost" or hv > 0.05:
 		var bar_x := box.position.x + 8.0
@@ -195,7 +207,7 @@ func _draw() -> void:
 			bar_col = Color(UITheme.DANGER.r, UITheme.DANGER.g, UITheme.DANGER.b, (0.42 + 0.48 * hv) * live)
 		elif variant == "primary" and not disabled:
 			bar_col = Color(0.72, 0.94, 1.0, 0.78 + 0.20 * pulse)
-		draw_line(Vector2(bar_x, box.position.y + (h - bar_h) * 0.5), Vector2(bar_x, box.position.y + (h + bar_h) * 0.5), bar_col, 2.6, true)
+		draw_line(Vector2(bar_x, box.position.y + (h - bar_h) * 0.5), Vector2(bar_x, box.position.y + (h + bar_h) * 0.5), bar_col, 2.6, false)
 
 	# text layout
 	var fs := font_size
@@ -236,4 +248,4 @@ func _draw() -> void:
 		var cc := Color(accent2.r, accent2.g, accent2.b, 0.38 + 0.52 * live * hv + (0.20 if variant == "primary" else 0.0))
 		draw_polyline(PackedVector2Array([
 			Vector2(cx - 4.0, cy - 5.0), Vector2(cx + 1.5, cy), Vector2(cx - 4.0, cy + 5.0)
-		]), cc, 1.8, true)
+		]), cc, 1.8, false)

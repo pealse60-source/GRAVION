@@ -33,6 +33,7 @@ class GravionMenuButton:
 	var t := 0.0
 	var hover := 0.0
 	var held := false
+	var _redraw_accum := 0.0
 	var _hovered := false
 
 	func _ready() -> void:
@@ -49,6 +50,8 @@ class GravionMenuButton:
 		mouse_exited.connect(_on_mouse_exited)
 		button_down.connect(_on_button_down_evt)
 		button_up.connect(_on_button_up_evt)
+		if not resized.is_connected(_on_resized):
+			resized.connect(_on_resized)
 
 	func _on_mouse_entered() -> void:
 		_hovered = true
@@ -58,25 +61,39 @@ class GravionMenuButton:
 	func _on_mouse_exited() -> void:
 		_hovered = false
 		held = false
+		queue_redraw()
 
 	func _on_button_down_evt() -> void:
 		held = true
 		if not disabled:
 			Audio.play_sfx("sfx_ui_press", 1.0)
+		queue_redraw()
 
 	func _on_button_up_evt() -> void:
 		held = false
+		queue_redraw()
 
 	func set_label(txt: String) -> void:
 		label_text = txt
 		queue_redraw()
 
+	func _on_resized() -> void:
+		pivot_offset = size * 0.5
+		queue_redraw()
+
 	func _process(delta: float) -> void:
 		t += delta
 		var want := 1.0 if ((_hovered or has_focus()) and not disabled) else 0.0
+		var prev := hover
 		hover = move_toward(hover, want, delta * 13.0)
-		pivot_offset = size * 0.5
-		queue_redraw()
+		if absf(hover - prev) > 0.0004:
+			queue_redraw()
+		elif primary and not disabled:
+			# Idle pulse on the primary button only, throttled to ~15 Hz.
+			_redraw_accum += delta
+			if _redraw_accum >= 0.066:
+				_redraw_accum = 0.0
+				queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
@@ -128,7 +145,7 @@ class GravionMenuButton:
 			var bh := h * (0.34 + 0.24 * hv)
 			var bx := 3.0 + slide * 0.22
 			draw_line(Vector2(bx, row_y - bh * 0.5), Vector2(bx, row_y + bh * 0.5),
-				Color(accent2.r, accent2.g, accent2.b, bar_a), 2.6, true)
+				Color(accent2.r, accent2.g, accent2.b, bar_a), 2.6, false)
 
 	func _draw_icon(c: Vector2, r: float, fg: Color, neon: Color) -> void:
 		match icon_kind:
@@ -140,14 +157,14 @@ class GravionMenuButton:
 				draw_polyline(PackedVector2Array([
 					c + Vector2(-r * 0.38, -r * 0.62), c + Vector2(r * 0.62, 0.0),
 					c + Vector2(-r * 0.38, r * 0.62), c + Vector2(-r * 0.38, -r * 0.62)
-				]), fg, maxf(1.7, r * 0.15), true)
+				]), fg, maxf(1.7, r * 0.15), false)
 			"new":
 				draw_line(c + Vector2(-r * 0.62, 0.0), c + Vector2(r * 0.62, 0.0), fg,
-					maxf(2.0, r * 0.17), true)
+					maxf(2.0, r * 0.17), false)
 				draw_line(c + Vector2(0.0, -r * 0.62), c + Vector2(0.0, r * 0.62), fg,
-					maxf(2.0, r * 0.17), true)
-				draw_arc(c, r * 0.88, -0.66, 0.66, 10, neon, 1.5, true)
-				draw_arc(c, r * 0.88, PI - 0.66, PI + 0.66, 10, neon, 1.5, true)
+					maxf(2.0, r * 0.17), false)
+				draw_arc(c, r * 0.88, -0.66, 0.66, 10, neon, 1.5, false)
+				draw_arc(c, r * 0.88, PI - 0.66, PI + 0.66, 10, neon, 1.5, false)
 			"levels":
 				for gx in range(2):
 					for gy in range(2):
@@ -156,33 +173,33 @@ class GravionMenuButton:
 						var lit := gx == 1 and gy == 0
 						if lit:
 							draw_rect(rr, Color(neon.r, neon.g, neon.b, 0.30), true)
-						draw_rect(rr, neon if lit else Color(fg.r, fg.g, fg.b, 0.62), false, 1.5, true)
+						draw_rect(rr, neon if lit else Color(fg.r, fg.g, fg.b, 0.62), false, 1.5, false)
 			"archive":
 				draw_polyline(PackedVector2Array([
 					c + Vector2(-r * 0.72, -r * 0.50), c + Vector2(-r * 0.05, -r * 0.36),
 					c + Vector2(-r * 0.05, r * 0.58), c + Vector2(-r * 0.72, r * 0.42),
 					c + Vector2(-r * 0.72, -r * 0.50)
-				]), fg, 1.6, true)
+				]), fg, 1.6, false)
 				draw_polyline(PackedVector2Array([
 					c + Vector2(r * 0.72, -r * 0.50), c + Vector2(r * 0.05, -r * 0.36),
 					c + Vector2(r * 0.05, r * 0.58), c + Vector2(r * 0.72, r * 0.42),
 					c + Vector2(r * 0.72, -r * 0.50)
-				]), fg, 1.6, true)
-				draw_line(c + Vector2(0.0, -r * 0.38), c + Vector2(0.0, r * 0.56), neon, 1.5, true)
+				]), fg, 1.6, false)
+				draw_line(c + Vector2(0.0, -r * 0.38), c + Vector2(0.0, r * 0.56), neon, 1.5, false)
 			"settings":
-				draw_arc(c, r * 0.35, 0.0, TAU, 18, fg, maxf(1.8, r * 0.15), true)
+				draw_arc(c, r * 0.35, 0.0, TAU, 18, fg, maxf(1.8, r * 0.15), false)
 				draw_circle(c, r * 0.12, fg)
 				for i in range(6):
 					var a := TAU * float(i) / 6.0 + 0.35
 					draw_line(c + Vector2(cos(a), sin(a)) * r * 0.47,
-						c + Vector2(cos(a), sin(a)) * r * 0.80, fg, maxf(1.8, r * 0.15), true)
-				draw_arc(c, r * 0.84, 0.2, 1.55, 8, neon, 1.4, true)
+						c + Vector2(cos(a), sin(a)) * r * 0.80, fg, maxf(1.8, r * 0.15), false)
+				draw_arc(c, r * 0.84, 0.2, 1.55, 8, neon, 1.4, false)
 			"about":
-				draw_arc(c, r * 0.76, 0.0, TAU, 22, fg, maxf(1.8, r * 0.14), true)
+				draw_arc(c, r * 0.76, 0.0, TAU, 22, fg, maxf(1.8, r * 0.14), false)
 				draw_circle(c + Vector2(0.0, -r * 0.32), r * 0.11, fg)
 				draw_line(c + Vector2(0.0, -r * 0.06), c + Vector2(0.0, r * 0.40), fg,
-					maxf(2.0, r * 0.16), true)
-				draw_arc(c, r * 0.98, -0.48, 0.48, 10, neon, 1.4, true)
+					maxf(2.0, r * 0.16), false)
+				draw_arc(c, r * 0.98, -0.48, 0.48, 10, neon, 1.4, false)
 			_:
 				draw_circle(c, r * 0.42, fg)
 
@@ -202,6 +219,9 @@ var _glance_left := 0.0
 var _parallax := Vector2.ZERO
 var _parallax_target := Vector2.ZERO
 var _mouse_seen := false
+var _redraw_accum := 0.0
+var _veil_tex: GradientTexture2D = null
+var _veil_world := -1
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -220,9 +240,43 @@ func _ready() -> void:
 	call_deferred("_layout")
 	if not GameState.language_changed.is_connected(_rebuild_labels):
 		GameState.language_changed.connect(_rebuild_labels)
+	if not GameState.settings_changed.is_connected(_on_settings_changed):
+		GameState.settings_changed.connect(_on_settings_changed)
 	_blink_timer = randf_range(3.0, 6.0)
 	_glance_timer = randf_range(6.5, 11.0)
 	call_deferred("_play_intro")
+
+func _on_settings_changed() -> void:
+	if not GameState.fx_parallax_enabled():
+		_parallax_target = Vector2.ZERO
+		_parallax = Vector2.ZERO
+	_veil_tex = null
+	_veil_world = -1
+	queue_redraw()
+
+func _veil_texture(veil: Color) -> GradientTexture2D:
+	if _veil_tex != null and _veil_world == _world:
+		return _veil_tex
+	var g := Gradient.new()
+	var offs := PackedFloat32Array()
+	var cols := PackedColorArray()
+	var stops := 10
+	for i in range(stops):
+		var k := float(i) / float(stops - 1)
+		offs.append(k)
+		cols.append(Color(veil.r, veil.g, veil.b, 0.74 * pow(1.0 - k, 1.45)))
+	g.offsets = offs
+	g.colors = cols
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 2
+	tex.fill = GradientTexture2D.FILL_LINEAR
+	tex.fill_from = Vector2(0.0, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	_veil_tex = tex
+	_veil_world = _world
+	return tex
 
 func _theme() -> Dictionary:
 	# White typography like the reference; the veil, cloud drift, birds, particles and
@@ -409,8 +463,9 @@ func _input(event: InputEvent) -> void:
 		vp = get_viewport_rect().size
 	var nx := clampf((p.x / maxf(1.0, vp.x)) - 0.5, -0.5, 0.5) * 2.0
 	var ny := clampf((p.y / maxf(1.0, vp.y)) - 0.5, -0.5, 0.5) * 2.0
-	_parallax_target = Vector2(nx, ny)
-	_mouse_seen = true
+	if GameState.fx_parallax_enabled():
+		_parallax_target = Vector2(nx, ny)
+		_mouse_seen = true
 
 func _play_intro() -> void:
 	if _panel != null and is_instance_valid(_panel):
@@ -533,10 +588,23 @@ func _on_intro_closed() -> void:
 		main.show_gameplay(1)
 
 func _process(delta: float) -> void:
+	if not GameState.fx_ambient_enabled():
+		# Low quality: static prepared backdrop/logo, redrawn only on events.
+		# Advance past the intro reveal once so the wordmark is visible.
+		if _t < 0.5:
+			_t = 0.5
+			queue_redraw()
+		_blink_left = 0.0
+		_glance_left = 0.0
+		_parallax = Vector2.ZERO
+		return
 	_t += delta
-	if not _mouse_seen:
-		_parallax_target = Vector2(sin(_t * 0.224) * 0.30, sin(_t * 0.154) * 0.16)
-	_parallax = _parallax.lerp(_parallax_target, clampf(delta * 3.4, 0.0, 1.0))
+	if GameState.fx_parallax_enabled():
+		if not _mouse_seen:
+			_parallax_target = Vector2(sin(_t * 0.224) * 0.30, sin(_t * 0.154) * 0.16)
+		_parallax = _parallax.lerp(_parallax_target, clampf(delta * 3.4, 0.0, 1.0))
+	else:
+		_parallax = Vector2.ZERO
 	# Periodic blink (every 3-6 s) and occasional glance toward the menu column.
 	_blink_timer -= delta
 	if _blink_timer <= 0.0:
@@ -556,7 +624,13 @@ func _process(delta: float) -> void:
 	elif _glance_left > 0.0:
 		look_target = 0.62
 	_look = move_toward(_look, look_target, delta * 4.6)
-	queue_redraw()
+	# Menu backdrop/robot animation runs at 20 Hz (High) / ~12 Hz (Medium),
+	# never at full display refresh.
+	_redraw_accum += delta
+	var interval := 0.05 if GameState.quality_level() >= 2 else 0.085
+	if _redraw_accum >= interval:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 func _draw_cloud_puff(c: Vector2, s: float, col: Color, a: float) -> void:
 	draw_circle(c + Vector2(-s * 0.62, s * 0.10), s * 0.34, Color(col.r, col.g, col.b, a * 0.72))
@@ -566,6 +640,8 @@ func _draw_cloud_puff(c: Vector2, s: float, col: Color, a: float) -> void:
 	draw_circle(c + Vector2(s * 0.70, s * 0.04), s * 0.30, Color(col.r, col.g, col.b, a * 0.90))
 
 func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
+	if not GameState.fx_ambient_enabled():
+		return
 	var col: Color = th["cloud"]
 	var base_a: float = float(th["cloud_a"])
 	var span := vp.x * 0.82
@@ -584,10 +660,14 @@ func _draw_drifting_clouds(vp: Vector2, th: Dictionary) -> void:
 		_draw_cloud_puff(Vector2(cx, cy), cs, col, base_a * depth)
 
 func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
+	if not GameState.fx_ambient_enabled():
+		return
+	var q := GameState.quality_level()
 	var bird_col: Color = th["bird"]
 	var span := vp.x * 0.56
 	var left := vp.x * 0.32
-	for i in range(4):
+	var bird_count := 4 if q >= 2 else 2
+	for i in range(bird_count):
 		var bx := left + fposmod(float(i) * 131.0 + _t * (16.5 + float(i) * 4.8), span)
 		var by := vp.y * (0.15 + float(i) * 0.045) + sin(_t * 0.90 + float(i) * 1.7) * 11.0
 		var flap := sin(_t * 7.6 + float(i) * 1.3) * 0.62
@@ -595,9 +675,10 @@ func _draw_birds_and_motes(vp: Vector2, th: Dictionary) -> void:
 		draw_polyline(PackedVector2Array([
 			Vector2(bx - s, by - s * 0.42 * flap), Vector2(bx, by + s * 0.12),
 			Vector2(bx + s, by - s * 0.50 * flap)
-		]), bird_col, 1.5, true)
+		]), bird_col, 1.5, false)
 	var pcol: Color = th["particle"]
-	for i in range(18):
+	var mote_count := 18 if q >= 2 else 8
+	for i in range(mote_count):
 		var px := left + fposmod(float(i) * 73.1 + sin(_t * 0.58 + float(i)) * 26.0
 			+ _t * (5.6 + float(i % 5) * 2.8), vp.x - left)
 		var py := fposmod(float(i) * 59.7 - _t * (9.8 + float(i % 4) * 4.2), vp.y)
@@ -669,12 +750,7 @@ func _draw() -> void:
 
 	# --- 2. clean left readability gradient (deep reference navy, no blobs) ---
 	var veil_w := minf(vp.x * 0.66, col_x + col_w + vp.x * 0.19)
-	var steps := 48
-	for i in range(steps):
-		var k0 := float(i) / float(steps)
-		var a := 0.74 * pow(1.0 - k0, 1.45)
-		draw_rect(Rect2(veil_w * k0, 0.0, veil_w / float(steps) + 1.0, vp.y),
-			Color(veil.r, veil.g, veil.b, a))
+	draw_texture_rect(_veil_texture(veil), Rect2(0.0, 0.0, veil_w, vp.y), false)
 	# soft top-left corner wash behind the wordmark (smooth vertex gradient)
 	var wash_w := minf(vp.x * 0.58, logo_w + col_x + 60.0)
 	var wash_h := minf(vp.y * 0.32, logo_top + logo_h + 40.0)
@@ -709,9 +785,9 @@ func _draw() -> void:
 	var line_y := logo_top + logo_h + clampf(vp.y * 0.012, 4.0, 12.0)
 	var line_a := 0.30 * reveal
 	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + logo_w - 8.0, line_y),
-		Color(accent2.r, accent2.g, accent2.b, line_a), 1.0, true)
+		Color(accent2.r, accent2.g, accent2.b, line_a), 1.0, false)
 	draw_line(Vector2(col_x + 4.0, line_y), Vector2(col_x + logo_w * 0.26, line_y),
-		Color(accent2.r, accent2.g, accent2.b, 0.62 * reveal), 1.4, true)
+		Color(accent2.r, accent2.g, accent2.b, 0.62 * reveal), 1.4, false)
 	var dia := Vector2(col_x + logo_w - 6.0, line_y)
 	draw_colored_polygon(PackedVector2Array([
 		dia + Vector2(0, -3.5), dia + Vector2(3.5, 0),

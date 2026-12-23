@@ -118,6 +118,8 @@ func _build() -> void:
 	_add_cycle("Ограничение FPS", "FPS limit", "fps_limit", [
 		[30, "30", "30"], [60, "60", "60"], [0, "Без ограничения", "Unlimited"]
 	])
+	_add_toggle("Вертикальная синхронизация (VSync)", "VSync", "vsync")
+	_add_toggle("Монитор производительности", "Performance monitor", "debug_monitor")
 
 	_add_section(GameState.txt("Язык", "Language"), UITheme.ACCENT_VIOLET)
 	_add_cycle("Язык интерфейса", "Interface language", "language", [
